@@ -2,12 +2,14 @@
  * New Shandalar — Authentic 1997 MicroProse Isometric Dungeon & Castle Crawl (`dungeon-screen.ts`).
  *
  * Renders the REAL 1997 isometric 64x64 dungeon tiles (`dungeon1..3.png` / `dungeonw/u/b/r/g.png`)
- * over `cavebkgd.png` in strict back-to-front isometric painter's order, with:
+ * over `cavebkgd.png` in strict 3D isometric painter's order, with:
+ * - Accurate 4-sided 1997 wall topology (NW/NE tall back walls + SW/SE low front cutaway walls)
  * - Real 1997 hooded walking wizard (`overworld/ego_m.png` + `sego_m.png` shadow)
  * - Real 1997 monster guardian sprites (`overworld/{w_kht,bu_mwz,bk_kht,r_mwz,g_lrd}.png`)
  * - Real 1997 Guildlord sprites (frames `48..52` of color castle sheets)
  * - Real 1997 gold treasure chests (`frame 8`), event coffers (`frame 10`), pixel amulets (`amsprite.png`)
- * - Numbered `[1]-[4]` fork hotkeys + unambiguous visual-vector WASD/Arrow controls.
+ * - Continuous wall-respecting directional movement (WASD/Arrows), obstacle-aware BFS click/tap
+ *   pathfinding around walls & corridors, guardian barrier enforcement, and `[1]-[4]` chamber hotkeys.
  */
 
 import {
@@ -31,6 +33,21 @@ import {
   type Pack0CardEntry,
 } from '../contracts/index.ts';
 import { campaignStore } from '../state/index.ts';
+import {
+  DUNGEON_PLAYER_RADIUS,
+  buildDungeonMap,
+  computeActiveGuardianTileKeys,
+  computeGuardianBlockedPassages,
+  findDungeonTilePath,
+  resolveDungeonMove,
+  screenInputToDungeonGridDir,
+  screenToDungeonGrid,
+  tileKey,
+  validateDungeonReachability,
+  type DungeonGridPos,
+  type DungeonTile,
+  type DungeonTileWalls,
+} from './dungeon-navigation.ts';
 import {
   AMULET_FRAME_BY_COLOR,
   COLOR_LABELS,
@@ -65,21 +82,18 @@ export interface DungeonScreenProps {
   onChallengeArzakon?(): void | Promise<void>;
 }
 
-interface IsoTile {
-  readonly gx: number;
-  readonly gy: number;
-  readonly key: string;
-  readonly roomId: string | null;
-  readonly edgeRooms: readonly [string, string] | null;
+interface ProjectedPropHitbox {
+  readonly roomId: string;
+  readonly tile: DungeonTile;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
-interface ProjectedRoom {
-  readonly room: DungeonRoomDef;
-  readonly gx: number;
-  readonly gy: number;
-  readonly sx: number;
-  readonly sy: number;
-  readonly hitR: number;
+interface RenderEntity {
+  readonly depth: number;
+  readonly draw: (ctx: CanvasRenderingContext2D) => void;
 }
 
 const GUARDIAN_SHEET_BY_COLOR: Readonly<Record<ManaColor, string>> = {
@@ -119,6 +133,24 @@ const TREASURE_DUNGEON_SHEET_BY_ID: Readonly<Record<string, 'dungeon1' | 'dungeo
 /** Matches Overworld female portrait indices so Dungeon & Overworld share ego_f / ego_m. */
 const FEMALE_WIZARD_FACE_INDICES = new Set<number>([0, 2, 3, 6, 9]);
 
+const DIRECTIONAL_KEYS = new Set<string>([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'w',
+  'W',
+  'a',
+  'A',
+  's',
+  'S',
+  'd',
+  'D',
+]);
+
+const WALK_SPEED_TILES_PER_SEC = 4.6;
+const GUARDIAN_TOAST_COOLDOWN_MS = 1600;
+
 function getScreenDirectionLabel(dx: number, dy: number): string {
   if (Math.abs(dx) >= Math.abs(dy) * 1.6) {
     return dx >= 0 ? 'East' : 'West';
@@ -138,14 +170,63 @@ function vectorToEgoDir(dx: number, dy: number): number {
   return Math.floor(shifted / 45) % 8;
 }
 
+/**
+ * Selects the exact 1997 MicroProse `DUNGEON*.SPR` back-wall frame for `(nw, ne)`.
+ * Verified pixel-by-pixel across all 8 sheets (`dungeon1..3`, `dungeonw/u/b/r/g`):
+ * - Frame 0 / 4: floor only
+ * - Frame 1 / 5 / 25 / 29: NE (top-right) tall wall
+ * - Frame 2 / 6 / 26 / 30: NW (top-left) tall wall
+ * - Frame 3 / 7 / 27 / 31: BOTH NW + NE tall back walls
+ */
+function selectBackWallFrame(
+  walls: DungeonTileWalls,
+  isVisitedRoom: boolean,
+  gx: number,
+  gy: number,
+): number {
+  const { nw, ne } = walls;
+  let frame = 0;
+  if (nw && ne) frame = 3;
+  else if (ne) frame = 1;
+  else if (nw) frame = 2;
+
+  if (isVisitedRoom && frame > 0) {
+    const variant = Math.abs(gx + gy) % 2;
+    if (frame === 1) return variant === 0 ? 25 : 29;
+    if (frame === 2) return variant === 0 ? 26 : 30;
+    return variant === 0 ? 27 : 31;
+  }
+
+  return frame;
+}
+
+/**
+ * Selects the exact 1997 MicroProse `DUNGEON*.SPR` low front cutaway wall overlay for `(sw, se)`.
+ * - Frame 13: SE (bottom-right) low cutaway wall
+ * - Frame 14: SW (bottom-left) low cutaway wall
+ * - Frame 15: BOTH SW + SE low cutaway walls
+ */
+function selectFrontCutawayFrame(walls: DungeonTileWalls): number | null {
+  if (walls.sw && walls.se) return 15;
+  if (walls.se) return 13;
+  if (walls.sw) return 14;
+  return null;
+}
+
 export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   let destroyed = false;
   let revealedVaultCards: readonly string[] | null = null;
-  let projectedRooms: ProjectedRoom[] = [];
-  let hoveredRoomId: string | null = null;
+  let hoveredTileKey: string | null = null;
+  let propHitboxes: ProjectedPropHitbox[] = [];
   let rafId = 0;
+  let lastFrameMs = 0;
   let disposeVaultFaces: (() => void) | null = null;
   let activeInspectorClose: (() => void) | null = null;
+
+  // Last viewport projection parameters for exact screen <-> grid inverse mapping
+  let projOriginX = 0;
+  let projOriginY = 0;
+  let projScale = 1;
 
   registerScreenCardIndex(props.cardIndex);
 
@@ -155,24 +236,6 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   const disposeVaultCardFaces = () => {
     disposeVaultFaces?.();
     disposeVaultFaces = null;
-  };
-
-  let walkFromId: string | null = null;
-  let walkToId: string | null = null;
-  let walkStartMs = 0;
-  let wizardDir = 7; // Facing SE down the dungeon corridor initially
-  const WALK_DURATION_MS = 260;
-
-  const spriteCache = new Map<string, HTMLImageElement>();
-  const getSprite = (url: string): HTMLImageElement | null => {
-    const existing = spriteCache.get(url);
-    if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
-    const img = new Image();
-    img.decoding = 'sync';
-    img.src = url;
-    img.onload = () => drawCanvas();
-    spriteCache.set(url, img);
-    return null;
   };
 
   const getState = (): CampaignState => campaignStore.getState() ?? props.state;
@@ -185,6 +248,35 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   for (const room of props.dungeon.rooms) {
     roomById.set(room.id, room);
   }
+
+  // Build single source of truth for walkable floor tiles, explicit passages, and 4-sided wall masks
+  const isoMap = buildDungeonMap(props.dungeon);
+  const reachability = validateDungeonReachability(isoMap, props.dungeon.rooms);
+  if (!reachability.valid) {
+    console.warn(
+      `[dungeon] Unreachable rooms in ${props.dungeon.id}:`,
+      reachability.unreachableRoomIds,
+    );
+  }
+
+  // Initialize continuous wizard position on a guaranteed walkable floor tile
+  const initialProg = getProgress(getState());
+  const initialStartPos =
+    isoMap.roomGridPos.get(initialProg.currentRoomId) ??
+    isoMap.roomGridPos.get(isoMap.entranceRoomId) ?? { gx: 0, gy: 0 };
+  let playerX = initialStartPos.gx;
+  let playerY = initialStartPos.gy;
+  let wizardDir = 7; // Facing SE down the dungeon corridor initially
+  let isWalking = false;
+  let walkCycleAccum = 0;
+  let footstepDistAccum = 0;
+  let lastGuardianToastMs = 0;
+
+  // Movement inputs & active obstacle-aware BFS path
+  const keysDown = new Set<string>();
+  let walkPath: DungeonGridPos[] = [];
+  let walkPathIdx = 0;
+  let pathGoalKey: string | null = null;
 
   // Pick authentic 1997 dungeon / color-castle tileset
   const dungeonColor: ManaColor =
@@ -207,6 +299,18 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   const amspriteUrl = shandalar1997SpriteUrl('amsprite');
   const worldsUrl = shandalar1997SpriteUrl('worlds');
 
+  const spriteCache = new Map<string, HTMLImageElement>();
+  const getSprite = (url: string): HTMLImageElement | null => {
+    const existing = spriteCache.get(url);
+    if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
+    const img = new Image();
+    img.decoding = 'sync';
+    img.src = url;
+    img.onload = () => drawCanvas();
+    spriteCache.set(url, img);
+    return null;
+  };
+
   // Preload core 1997 sheets immediately
   getSprite(dungeonSheetUrl);
   getSprite(caveBgUrl);
@@ -216,64 +320,54 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   getSprite(worldsUrl);
   getSprite(shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[dungeonColor]));
 
-  // Build deterministic interlocking isometric floor tile grid (rooms at 2*x, 2*y + orthogonal hallway tiles)
-  const buildIsoFloorMap = () => {
-    const rooms = props.dungeon.rooms;
-    let minX = Infinity;
-    let minY = Infinity;
-    for (const r of rooms) {
-      if (r.x < minX) minX = r.x;
-      if (r.y < minY) minY = r.y;
-    }
-
-    const tiles = new Map<string, IsoTile>();
-    const roomGridPos = new Map<string, { gx: number; gy: number }>();
-
-    for (const r of rooms) {
-      const gx = (r.x - minX) * 2;
-      const gy = (r.y - minY) * 2;
-      const key = `${gx},${gy}`;
-      roomGridPos.set(r.id, { gx, gy });
-      tiles.set(key, { gx, gy, key, roomId: r.id, edgeRooms: null });
-    }
-
-    const drawnEdges = new Set<string>();
-    for (const r of rooms) {
-      const p1 = roomGridPos.get(r.id);
-      if (!p1) continue;
-      for (const cid of r.connections) {
-        const edgeKey = [r.id, cid].sort().join('--');
-        if (drawnEdges.has(edgeKey)) continue;
-        drawnEdges.add(edgeKey);
-        const p2 = roomGridPos.get(cid);
-        if (!p2) continue;
-
-        let cx = p1.gx;
-        let cy = p1.gy;
-        while (cx !== p2.gx) {
-          cx += cx < p2.gx ? 1 : -1;
-          const k = `${cx},${cy}`;
-          if (!tiles.has(k)) {
-            tiles.set(k, { gx: cx, gy: cy, key: k, roomId: null, edgeRooms: [r.id, cid] });
-          }
-        }
-        while (cy !== p2.gy) {
-          cy += cy < p2.gy ? 1 : -1;
-          const k = `${cx},${cy}`;
-          if (!tiles.has(k)) {
-            tiles.set(k, { gx: cx, gy: cy, key: k, roomId: null, edgeRooms: [r.id, cid] });
-          }
+  const buildVisibilitySets = (prog: DungeonProgressState) => {
+    const currentRoom = roomById.get(prog.currentRoomId) ?? props.dungeon.rooms[0]!;
+    const visitedSet = new Set(prog.visitedRoomIds);
+    visitedSet.add(currentRoom.id);
+    if (props.dungeon.rooms[0]) visitedSet.add(props.dungeon.rooms[0].id);
+    const clearedSet = new Set(prog.clearedRoomIds);
+    const scoutedSet = new Set<string>();
+    for (const vid of visitedSet) {
+      const r = roomById.get(vid);
+      if (r) {
+        for (const c of r.connections) {
+          if (!visitedSet.has(c)) scoutedSet.add(c);
         }
       }
     }
-
-    const sortedTiles = Array.from(tiles.values()).sort(
-      (a, b) => a.gx + a.gy - (b.gx + b.gy) || a.gx - b.gx,
+    const guardianBlocked = computeGuardianBlockedPassages(
+      isoMap,
+      props.dungeon.rooms,
+      visitedSet,
+      clearedSet,
     );
-    return { tiles, sortedTiles, roomGridPos };
+    return { currentRoom, visitedSet, clearedSet, scoutedSet, guardianBlocked };
   };
 
-  const isoMap = buildIsoFloorMap();
+  const getTileVisibility = (
+    tile: DungeonTile,
+    visitedSet: ReadonlySet<string>,
+    scoutedSet: ReadonlySet<string>,
+  ): 'visited' | 'scouted' | 'shrouded' => {
+    if (tile.roomId) {
+      if (visitedSet.has(tile.roomId)) return 'visited';
+      if (scoutedSet.has(tile.roomId)) return 'scouted';
+      return 'shrouded';
+    }
+    if (tile.edgePairs.length > 0) {
+      let anyScouted = false;
+      for (const [a, b] of tile.edgePairs) {
+        if (visitedSet.has(a) && visitedSet.has(b)) return 'visited';
+        if (visitedSet.has(a) || visitedSet.has(b)) anyScouted = true;
+      }
+      if (anyScouted) return 'scouted';
+    }
+    // If the player is physically standing on a corridor tile, ensure it is always lit
+    if (Math.round(playerX) === tile.gx && Math.round(playerY) === tile.gy) {
+      return 'visited';
+    }
+    return 'shrouded';
+  };
 
   const pickVaultCards = (st: CampaignState): readonly string[] => {
     if (props.vaultTreasureCards && props.vaultTreasureCards.length > 0) {
@@ -343,6 +437,57 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     );
   };
 
+  /**
+   * Draws ONLY the upper tall-wall half-polygon (NW or NE) of a tile frame without
+   * redrawing any floor diamond pixels, so walls strictly in front of the wizard
+   * cleanly occlude the wizard's sprite in 3D isometric order.
+   */
+  const drawClippedTallWallHalf = (
+    ctx: CanvasRenderingContext2D,
+    sheet: HTMLImageElement,
+    frameIdx: number,
+    centerX: number,
+    diamondCenterY: number,
+    scale: number,
+    side: 'nw' | 'ne',
+  ) => {
+    const destX = Math.round(centerX - (dungeonTileW / 2) * scale);
+    const destY = Math.round(diamondCenterY - dungeonTileH * 0.75 * scale);
+    const halfW = (dungeonTileW / 2) * scale;
+    const fullW = dungeonTileW * scale;
+    const topY = (dungeonTileH * 0.5) * scale; // y = 32 (diamond top vertex)
+    const midY = (dungeonTileH * 0.75) * scale; // y = 48 (diamond left/right corners)
+
+    ctx.save();
+    ctx.beginPath();
+    if (side === 'nw') {
+      ctx.moveTo(destX, destY);
+      ctx.lineTo(destX + halfW, destY);
+      ctx.lineTo(destX + halfW, destY + topY);
+      ctx.lineTo(destX, destY + midY);
+    } else {
+      ctx.moveTo(destX + halfW, destY);
+      ctx.lineTo(destX + fullW, destY);
+      ctx.lineTo(destX + fullW, destY + midY);
+      ctx.lineTo(destX + halfW, destY + topY);
+    }
+    ctx.closePath();
+    ctx.clip();
+    drawDungeonTileFrame(ctx, sheet, frameIdx, centerX, diamondCenterY, scale);
+    ctx.restore();
+  };
+
+  const syncDomTelemetry = (prog: DungeonProgressState) => {
+    const screenEl = props.container.querySelector<HTMLElement>('[data-screen="dungeon"]');
+    if (!screenEl) return;
+    screenEl.dataset.playerGx = playerX.toFixed(3);
+    screenEl.dataset.playerGy = playerY.toFixed(3);
+    screenEl.dataset.playerTileX = String(Math.round(playerX));
+    screenEl.dataset.playerTileY = String(Math.round(playerY));
+    screenEl.dataset.currentRoom = prog.currentRoomId;
+    screenEl.dataset.pathLength = String(Math.max(0, walkPath.length - walkPathIdx));
+  };
+
   const drawCanvas = () => {
     if (destroyed) return;
     const canvas = props.container.querySelector<HTMLCanvasElement>('#s97-dungeon-canvas');
@@ -394,27 +539,13 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
 
     const st = getState();
     const prog = getProgress(st);
-    const currentRoom = roomById.get(prog.currentRoomId) ?? props.dungeon.rooms[0]!;
-    const visitedSet = new Set(prog.visitedRoomIds);
-    visitedSet.add(currentRoom.id);
-    if (props.dungeon.rooms[0]) visitedSet.add(props.dungeon.rooms[0].id);
-    const clearedSet = new Set(prog.clearedRoomIds);
+    const { currentRoom, visitedSet, clearedSet, scoutedSet } = buildVisibilitySets(prog);
     const blockedByGuardian =
       (currentRoom.kind === 'guardian' || currentRoom.kind === 'boss') &&
       !clearedSet.has(currentRoom.id);
     const adjacentSet = new Set(currentRoom.connections);
-    const scoutedSet = new Set<string>();
-    for (const vid of visitedSet) {
-      const r = roomById.get(vid);
-      if (r) {
-        for (const c of r.connections) {
-          if (!visitedSet.has(c)) scoutedSet.add(c);
-        }
-      }
-    }
 
     // 2. Compute responsive isometric scale & camera centering
-    // On narrow portrait viewports, rotate grid 90 deg `(gx, gy) -> (-gy, gx)` if it fits taller!
     let minIsoX = Infinity;
     let maxIsoX = -Infinity;
     let minIsoY = Infinity;
@@ -438,17 +569,19 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       ? Math.max(1.05, Math.min(1.65, fitScale * 1.35))
       : Math.max(1.0, Math.min(2.15, fitScale));
 
-    // On Desktop/Fold center the entire dungeon; on narrow Phone gently bias camera toward the Wizard
-    const curGrid = isoMap.roomGridPos.get(currentRoom.id) ?? { gx: 0, gy: 0 };
+    // On Desktop/Fold center the entire dungeon; on narrow Phone smoothly bias camera toward the Wizard
     const midIsoX = (minIsoX + maxIsoX) / 2;
     const midIsoY = (minIsoY + maxIsoY) / 2;
-    const curIsoX = (curGrid.gx - curGrid.gy) * 32;
-    const curIsoY = (curGrid.gx + curGrid.gy) * 16;
+    const curIsoX = (playerX - playerY) * 32;
+    const curIsoY = (playerX + playerY) * 16;
     const focusIsoX = isNarrowPhone ? midIsoX * 0.35 + curIsoX * 0.65 : midIsoX;
     const focusIsoY = isNarrowPhone ? midIsoY * 0.35 + curIsoY * 0.65 : midIsoY;
 
     const originX = width / 2 - focusIsoX * scale;
     const originY = height / 2 - focusIsoY * scale + 10 * scale;
+    projOriginX = originX;
+    projOriginY = originY;
+    projScale = scale;
 
     const project = (gx: number, gy: number) => ({
       sx: originX + (gx - gy) * 32 * scale,
@@ -461,39 +594,41 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     const amspriteImg = getSprite(amspriteUrl);
     const worldsImg = getSprite(worldsUrl);
 
-    projectedRooms = [];
-    const projByRoomId = new Map<string, ProjectedRoom>();
+    propHitboxes = [];
     const pendingCaptions: { caption: string; sx: number; sy: number; isCurrent: boolean }[] = [];
 
-    // 3. Draw all isometric dungeon tiles in strict back-to-front painter's order
+    // Precompute per-tile render state and group tiles by isometric depth band `d = gx + gy`
+    interface TileRenderInfo {
+      readonly tile: DungeonTile;
+      readonly sx: number;
+      readonly sy: number;
+      readonly lit: 'visited' | 'scouted' | 'shrouded';
+      readonly walls: DungeonTileWalls;
+      readonly backFrame: number;
+      readonly frontFrame: number | null;
+    }
+
+    const tilesByDepth = new Map<number, TileRenderInfo[]>();
+    let minDepth = Infinity;
+    let maxDepth = -Infinity;
+
+    // 3. PASS 1: Draw all floors & back walls in strict painter's order (`gx + gy` ascending)
     for (const tile of isoMap.sortedTiles) {
       const { sx, sy } = project(tile.gx, tile.gy);
+      const lit = getTileVisibility(tile, visitedSet, scoutedSet);
+      const walls = isoMap.wallMasks.get(tile.key) ?? { nw: true, ne: true, se: true, sw: true };
+      const backFrame = selectBackWallFrame(walls, lit === 'visited' && Boolean(tile.roomId), tile.gx, tile.gy);
+      const frontFrame = lit === 'shrouded' ? null : selectFrontCutawayFrame(walls);
 
-      // Determine visibility (visited / scouted / shrouded)
-      let lit: 'visited' | 'scouted' | 'shrouded' = 'shrouded';
-      if (tile.roomId) {
-        if (visitedSet.has(tile.roomId)) lit = 'visited';
-        else if (scoutedSet.has(tile.roomId)) lit = 'scouted';
-      } else if (tile.edgeRooms) {
-        const [a, b] = tile.edgeRooms;
-        if (visitedSet.has(a) && visitedSet.has(b)) lit = 'visited';
-        else if (visitedSet.has(a) || visitedSet.has(b)) lit = 'scouted';
+      const d = tile.gx + tile.gy;
+      if (d < minDepth) minDepth = d;
+      if (d > maxDepth) maxDepth = d;
+      let list = tilesByDepth.get(d);
+      if (!list) {
+        list = [];
+        tilesByDepth.set(d, list);
       }
-
-      const hasNWWall = !isoMap.tiles.has(`${tile.gx - 1},${tile.gy}`);
-      const hasNEWall = !isoMap.tiles.has(`${tile.gx},${tile.gy - 1}`);
-      let baseFrame = 0;
-      if (hasNWWall && hasNEWall) baseFrame = 3;
-      else if (hasNWWall) baseFrame = 1;
-      else if (hasNEWall) baseFrame = 2;
-
-      // Add 1997 torchlit / spiderweb / chain decorated chamber walls on visited chambers
-      if (lit === 'visited' && tile.roomId) {
-        const variant = Math.abs(tile.gx + tile.gy) % 2;
-        if (baseFrame === 1) baseFrame = variant === 0 ? 25 : 29;
-        else if (baseFrame === 2) baseFrame = 26;
-        else if (baseFrame === 3) baseFrame = variant === 0 ? 27 : 30;
-      }
+      list.push({ tile, sx, sy, lit, walls, backFrame, frontFrame });
 
       if (dungeonSheet) {
         if (lit === 'shrouded') {
@@ -501,13 +636,12 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         } else if (lit === 'scouted') {
           ctx.save();
           ctx.globalAlpha = 0.62;
-          drawDungeonTileFrame(ctx, dungeonSheet, baseFrame, sx, sy, scale);
+          drawDungeonTileFrame(ctx, dungeonSheet, backFrame, sx, sy, scale);
           ctx.restore();
         } else {
-          drawDungeonTileFrame(ctx, dungeonSheet, baseFrame, sx, sy, scale);
+          drawDungeonTileFrame(ctx, dungeonSheet, backFrame, sx, sy, scale);
         }
       } else {
-        // Minimal fallback diamond while sheet loads
         ctx.fillStyle = lit === 'visited' ? '#5c4e3e' : '#241e18';
         ctx.beginPath();
         ctx.moveTo(sx, sy - 16 * scale);
@@ -518,33 +652,24 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         ctx.fill();
       }
 
-      if (!tile.roomId) continue;
-      const room = roomById.get(tile.roomId)!;
-      const proj: ProjectedRoom = {
-        room,
-        gx: tile.gx,
-        gy: tile.gy,
-        sx,
-        sy,
-        hitR: Math.max(24, 30 * scale),
-      };
-      projectedRooms.push(proj);
-      projByRoomId.set(room.id, proj);
+      // Highlight current chamber, hovered walkable tile, active destination, or reachable scouted chamber
+      const isCurrentRoomTile = Boolean(tile.roomId && tile.roomId === currentRoom.id);
+      const isHovered = hoveredTileKey === tile.key && lit !== 'shrouded';
+      const isGoalTile = pathGoalKey === tile.key && walkPath.length > walkPathIdx;
+      const canStepScoutedRoom =
+        Boolean(tile.roomId) &&
+        lit === 'scouted' &&
+        adjacentSet.has(tile.roomId!) &&
+        !blockedByGuardian;
 
-      const isCurrent = room.id === currentRoom.id;
-      const isCleared = clearedSet.has(room.id);
-      const canStep = adjacentSet.has(room.id) && (!blockedByGuardian || visitedSet.has(room.id));
-      const isHovered = hoveredRoomId === room.id;
-
-      // Highlight clickable adjacent chamber or current chamber diamond rim
-      if (isCurrent || (canStep && (isHovered || lit === 'scouted'))) {
+      if (isCurrentRoomTile || isHovered || isGoalTile || canStepScoutedRoom) {
         ctx.save();
-        ctx.strokeStyle = isCurrent
+        ctx.strokeStyle = isCurrentRoomTile
           ? '#f4d278'
-          : isHovered
+          : isHovered || isGoalTile
             ? '#ffe294'
             : 'rgba(232, 199, 118, 0.72)';
-        ctx.lineWidth = isCurrent || isHovered ? 2.5 : 1.5;
+        ctx.lineWidth = isCurrentRoomTile || isHovered || isGoalTile ? 2.2 : 1.5;
         ctx.beginPath();
         ctx.moveTo(sx, sy - 15 * scale);
         ctx.lineTo(sx + 30 * scale, sy);
@@ -554,161 +679,273 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         ctx.stroke();
         ctx.restore();
       }
-
-      if (lit === 'scouted' && canStep) {
-        if (dungeonSheet) {
-          // Real 1997 golden `?` clue scroll sprite (frame 9 of dungeon*.png)!
-          drawDungeonTileFrame(ctx, dungeonSheet, 9, sx, sy, scale * 0.94);
-        }
-      }
-
-      if (lit !== 'visited') continue;
-
-      // 4. Draw authentic 1997 in-world room props directly on the isometric stone tile!
-      if (room.kind === 'vault' && dungeonSheet) {
-        if (!prog.vaultOpened && !isCleared) {
-          drawDungeonTileFrame(ctx, dungeonSheet, 8, sx, sy, scale);
-        }
-      } else if (room.kind === 'corridor' && room.rewardGold && !isCleared && dungeonSheet) {
-        drawDungeonTileFrame(ctx, dungeonSheet, 10, sx, sy, scale);
-      } else if ((room.kind === 'shrine' || room.kind === 'fountain') && !isCleared && worldsImg) {
-        // Real 1997 Sacred Ankh sprite (worlds.png frame 58: col 10, row 4, 52x54)!
-        const aw = Math.round(25 * scale);
-        const ah = Math.round(26 * scale);
-        ctx.drawImage(
-          worldsImg,
-          10 * 52,
-          4 * 54,
-          52,
-          54,
-          Math.round(sx - aw / 2),
-          Math.round(sy - ah + 11 * scale),
-          aw,
-          ah,
-        );
-      } else if (room.kind === 'amulet_alcove' && !isCleared && amspriteImg) {
-        const aColor: ManaColor = room.amuletColor ?? dungeonColor;
-        const fIdx = AMULET_FRAME_BY_COLOR[aColor];
-        const aw = Math.round(12 * scale * 1.45);
-        const ah = Math.round(17 * scale * 1.45);
-        ctx.drawImage(
-          amspriteImg,
-          fIdx * 12,
-          0,
-          12,
-          17,
-          Math.round(sx - aw / 2),
-          Math.round(sy - ah + 4 * scale),
-          aw,
-          ah,
-        );
-      } else if ((room.kind === 'guardian' || room.kind === 'boss') && !isCleared) {
-        const offsetX = isCurrent ? 11 * scale : 0;
-        if (room.kind === 'boss' && isCastle && dungeonSheet) {
-          // Real 1997 animated Color Castle Guildlord sprite (frame 48)!
-          drawDungeonTileFrame(ctx, dungeonSheet, 48, sx + offsetX, sy, scale * 1.05);
-        } else {
-          const enemy = room.enemyId ? props.resolveEnemy?.(room.enemyId) : undefined;
-          const enemyColor: ManaColor = enemy?.colors[0] ?? dungeonColor;
-          const monsterSheet = getSprite(
-            shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[enemyColor]),
-          );
-          if (monsterSheet) {
-            const mw = Math.round(54 * scale * 0.78);
-            const mh = Math.round(72 * scale * 0.78);
-            ctx.drawImage(
-              monsterSheet,
-              60,
-              22,
-              54,
-              72,
-              Math.round(sx + offsetX - mw / 2),
-              Math.round(sy - mh + 10 * scale),
-              mw,
-              mh,
-            );
-          }
-        }
-      }
-
-      // Queue room caption for final top pass so back walls never cover room names!
-      const caption =
-        room.kind === 'entrance'
-          ? room.label
-          : room.kind === 'vault'
-            ? prog.vaultOpened
-              ? 'Vault (Open)'
-              : 'Vault'
-            : room.kind === 'boss'
-              ? isCleared
-                ? 'Throne'
-                : 'Guildlord'
-              : room.kind === 'guardian'
-                ? isCleared
-                  ? 'Cleared'
-                  : 'Guardian'
-                : room.kind === 'shrine' || room.kind === 'fountain'
-                  ? isCleared
-                    ? 'Shrine'
-                    : 'Healing Shrine'
-                  : room.kind === 'amulet_alcove'
-                    ? isCleared
-                      ? 'Alcove'
-                      : 'Amulet'
-                    : '';
-      if (caption) {
-        pendingCaptions.push({ caption, sx, sy, isCurrent });
-      }
     }
 
-    // 5. Draw REAL 1997 Hooded Walking Wizard (`ego_m.png` + `sego_m.png` shadow)
-    const curProj = projByRoomId.get(currentRoom.id);
-    if (curProj) {
-      let wx = curProj.sx;
-      let wy = curProj.sy;
-      const hasCombatFoe =
-        (currentRoom.kind === 'guardian' || currentRoom.kind === 'boss') &&
-        !clearedSet.has(currentRoom.id);
-      if (hasCombatFoe) {
-        wx -= 11 * scale;
-      }
+    // 4. PASS 2: Depth-banded entities, wizard, foreground tall-wall occlusion, and front cutaway walls
+    const wizardTileX = Math.round(playerX);
+    const wizardTileY = Math.round(playerY);
+    const wizardBand = wizardTileX + wizardTileY;
+    const wizardExactDepth = playerX + playerY;
 
-      let walkFrame = 0;
-      const now = performance.now();
-      if (walkFromId && walkToId === currentRoom.id) {
-        const fromProj = projByRoomId.get(walkFromId);
-        const t = Math.min(1, (now - walkStartMs) / WALK_DURATION_MS);
-        if (fromProj && t < 1) {
-          const ease = 1 - (1 - t) * (1 - t);
-          wx = fromProj.sx + (wx - fromProj.sx) * ease;
-          wy = fromProj.sy + (wy - fromProj.sy) * ease;
-          walkFrame = Math.floor(t * 5) % 5;
-        } else {
-          walkFromId = null;
-          walkToId = null;
-        }
-      }
+    const currentTileHasActiveFoe = (() => {
+      const t = isoMap.tiles.get(tileKey(wizardTileX, wizardTileY));
+      if (!t?.roomId) return false;
+      const r = roomById.get(t.roomId);
+      if (!r) return false;
+      return (r.kind === 'guardian' || r.kind === 'boss') && !clearedSet.has(r.id);
+    })();
 
+    const drawWizardSprite = (targetCtx: CanvasRenderingContext2D) => {
+      const { sx: baseWx, sy: wy } = project(playerX, playerY);
+      const wx = currentTileHasActiveFoe && !isWalking ? baseWx - 10 * scale : baseWx;
+      const walkFrame = isWalking ? Math.floor(walkCycleAccum * 12) % 5 : 0;
       const frameIdx = wizardDir * 5 + walkFrame;
       const fCol = frameIdx % 8;
       const fRow = Math.floor(frameIdx / 8);
       const dw = Math.round(40 * scale * 0.92);
       const dh = Math.round(56 * scale * 0.92);
       const dx = Math.round(wx - dw / 2);
-      const dy = Math.round(wy - dh + 8 * scale);
+      // Feet pixel sits at y=51 inside 56px crop -> anchor feet squarely at ground contact `wy`
+      const dy = Math.round(wy - 50 * scale * 0.92);
 
       if (segoImg) {
-        ctx.save();
-        ctx.globalAlpha = 0.45;
-        ctx.drawImage(segoImg, fCol * 194 + 65, fRow * 134 + 24, 40, 56, dx + 2, dy + 2, dw, dh);
-        ctx.restore();
+        targetCtx.save();
+        targetCtx.globalAlpha = 0.45;
+        targetCtx.drawImage(
+          segoImg,
+          fCol * 194 + 65,
+          fRow * 134 + 24,
+          40,
+          56,
+          dx + 2,
+          dy + 2,
+          dw,
+          dh,
+        );
+        targetCtx.restore();
       }
       if (egoImg) {
-        ctx.drawImage(egoImg, fCol * 194 + 65, fRow * 134 + 24, 40, 56, dx, dy, dw, dh);
+        targetCtx.drawImage(
+          egoImg,
+          fCol * 194 + 65,
+          fRow * 134 + 24,
+          40,
+          56,
+          dx,
+          dy,
+          dw,
+          dh,
+        );
+      }
+    };
+
+    for (let d = minDepth; d <= maxDepth; d++) {
+      const band = tilesByDepth.get(d);
+      if (!band) continue;
+
+      // 4a. Foreground tall back wall occlusion: if a tall back wall on a tile at depth `d`
+      // sits strictly in front of the wizard's plane, clip-draw only that tall wall half on top.
+      if (dungeonSheet && d > wizardBand) {
+        for (const info of band) {
+          if (info.lit === 'shrouded') continue;
+          const prevAlpha = ctx.globalAlpha;
+          if (info.lit === 'scouted') ctx.globalAlpha = 0.62;
+          if (info.walls.nw && playerX < info.tile.gx - 0.5) {
+            drawClippedTallWallHalf(
+              ctx,
+              dungeonSheet,
+              info.backFrame,
+              info.sx,
+              info.sy,
+              scale,
+              'nw',
+            );
+          }
+          if (info.walls.ne && playerY < info.tile.gy - 0.5) {
+            drawClippedTallWallHalf(
+              ctx,
+              dungeonSheet,
+              info.backFrame,
+              info.sx,
+              info.sy,
+              scale,
+              'ne',
+            );
+          }
+          ctx.globalAlpha = prevAlpha;
+        }
+      }
+
+      // 4b. Collect and depth-sort all entities standing in depth band `d`
+      const entities: RenderEntity[] = [];
+
+      for (const info of band) {
+        const { tile, sx, sy, lit } = info;
+        if (!tile.roomId) continue;
+        const room = roomById.get(tile.roomId)!;
+        const isCurrent = room.id === currentRoom.id;
+        const isCleared = clearedSet.has(room.id);
+        const canStep = adjacentSet.has(room.id) && (!blockedByGuardian || visitedSet.has(room.id));
+
+        if (lit === 'scouted' && canStep && dungeonSheet) {
+          entities.push({
+            depth: tile.gx + tile.gy,
+            draw: (c) => {
+              drawDungeonTileFrame(c, dungeonSheet, 9, sx, sy, scale * 0.94);
+            },
+          });
+        }
+
+        if (lit !== 'visited') continue;
+
+        if (room.kind === 'vault' && dungeonSheet && !prog.vaultOpened && !isCleared) {
+          propHitboxes.push({
+            roomId: room.id,
+            tile,
+            x: sx - 22 * scale,
+            y: sy - 20 * scale,
+            w: 44 * scale,
+            h: 32 * scale,
+          });
+          entities.push({
+            depth: tile.gx + tile.gy,
+            draw: (c) => drawDungeonTileFrame(c, dungeonSheet, 8, sx, sy, scale),
+          });
+        } else if (room.kind === 'corridor' && room.rewardGold && !isCleared && dungeonSheet) {
+          propHitboxes.push({
+            roomId: room.id,
+            tile,
+            x: sx - 16 * scale,
+            y: sy - 16 * scale,
+            w: 32 * scale,
+            h: 26 * scale,
+          });
+          entities.push({
+            depth: tile.gx + tile.gy,
+            draw: (c) => drawDungeonTileFrame(c, dungeonSheet, 10, sx, sy, scale),
+          });
+        } else if ((room.kind === 'shrine' || room.kind === 'fountain') && !isCleared && worldsImg) {
+          const aw = Math.round(25 * scale);
+          const ah = Math.round(26 * scale);
+          const ax = Math.round(sx - aw / 2);
+          const ay = Math.round(sy - ah + 10 * scale);
+          propHitboxes.push({ roomId: room.id, tile, x: ax, y: ay, w: aw, h: ah });
+          entities.push({
+            depth: tile.gx + tile.gy,
+            draw: (c) => c.drawImage(worldsImg, 10 * 52, 4 * 54, 52, 54, ax, ay, aw, ah),
+          });
+        } else if (room.kind === 'amulet_alcove' && !isCleared && amspriteImg) {
+          const aColor: ManaColor = room.amuletColor ?? dungeonColor;
+          const fIdx = AMULET_FRAME_BY_COLOR[aColor];
+          const aw = Math.round(12 * scale * 1.45);
+          const ah = Math.round(17 * scale * 1.45);
+          const ax = Math.round(sx - aw / 2);
+          const ay = Math.round(sy - ah + 4 * scale);
+          propHitboxes.push({ roomId: room.id, tile, x: ax, y: ay, w: aw, h: ah });
+          entities.push({
+            depth: tile.gx + tile.gy,
+            draw: (c) => c.drawImage(amspriteImg, fIdx * 12, 0, 12, 17, ax, ay, aw, ah),
+          });
+        } else if ((room.kind === 'guardian' || room.kind === 'boss') && !isCleared) {
+          const wizardSharingTile =
+            wizardTileX === tile.gx && wizardTileY === tile.gy && !isWalking;
+          const offsetX = wizardSharingTile ? 10 * scale : 0;
+
+          if (room.kind === 'boss' && isCastle && dungeonSheet) {
+            propHitboxes.push({
+              roomId: room.id,
+              tile,
+              x: sx + offsetX - 18 * scale,
+              y: sy - 38 * scale,
+              w: 36 * scale,
+              h: 44 * scale,
+            });
+            entities.push({
+              depth: tile.gx + tile.gy + 0.05,
+              draw: (c) =>
+                drawDungeonTileFrame(c, dungeonSheet, 48, sx + offsetX, sy, scale * 1.05),
+            });
+          } else {
+            const enemy = room.enemyId ? props.resolveEnemy?.(room.enemyId) : undefined;
+            const enemyColor: ManaColor = enemy?.colors[0] ?? dungeonColor;
+            const monsterSheet = getSprite(
+              shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[enemyColor]),
+            );
+            const mw = Math.round(54 * scale * 0.78);
+            const mh = Math.round(72 * scale * 0.78);
+            const mx = Math.round(sx + offsetX - mw / 2);
+            const my = Math.round(sy - mh + 9 * scale);
+            propHitboxes.push({ roomId: room.id, tile, x: mx, y: my, w: mw, h: mh });
+            if (monsterSheet) {
+              entities.push({
+                depth: tile.gx + tile.gy + 0.05,
+                draw: (c) => c.drawImage(monsterSheet, 60, 22, 54, 72, mx, my, mw, mh),
+              });
+            }
+          }
+        }
+
+        // Queue room caption for final top pass so walls never cover room labels
+        const caption =
+          room.kind === 'entrance'
+            ? room.label
+            : room.kind === 'vault'
+              ? prog.vaultOpened
+                ? 'Vault (Open)'
+                : 'Vault'
+              : room.kind === 'boss'
+                ? isCleared
+                  ? 'Throne'
+                  : isCastle
+                    ? 'Guildlord'
+                    : 'Vault Guardian'
+                : room.kind === 'guardian'
+                  ? isCleared
+                    ? 'Cleared'
+                    : 'Guardian'
+                  : room.kind === 'shrine' || room.kind === 'fountain'
+                    ? isCleared
+                      ? 'Shrine'
+                      : 'Healing Shrine'
+                    : room.kind === 'amulet_alcove'
+                      ? isCleared
+                        ? 'Alcove'
+                        : 'Amulet'
+                      : '';
+        if (caption) {
+          pendingCaptions.push({ caption, sx, sy, isCurrent });
+        }
+      }
+
+      if (d === wizardBand) {
+        entities.push({
+          depth: wizardExactDepth,
+          draw: drawWizardSprite,
+        });
+      }
+
+      entities.sort((a, b) => a.depth - b.depth);
+      for (const ent of entities) {
+        ent.draw(ctx);
+      }
+
+      // 4c. Draw authentic 1997 low front cutaway walls (SW / SE) for tiles in depth band `d`
+      if (dungeonSheet) {
+        for (const info of band) {
+          if (info.frontFrame === null) continue;
+          if (info.lit === 'scouted') {
+            ctx.save();
+            ctx.globalAlpha = 0.62;
+            drawDungeonTileFrame(ctx, dungeonSheet, info.frontFrame, info.sx, info.sy, scale);
+            ctx.restore();
+          } else {
+            drawDungeonTileFrame(ctx, dungeonSheet, info.frontFrame, info.sx, info.sy, scale);
+          }
+        }
       }
     }
 
-    // 6. Final top pass: draw all room captions ABOVE every wall & sprite, clamped inside [8, width - 8]
+    // 5. PASS 3: Draw all room captions ABOVE every wall & sprite, clamped inside [8, width - 8]
     const captionPad = 8;
     for (const item of pendingCaptions) {
       if (item.sx < -24 || item.sx > width + 24 || item.sy < -24 || item.sy > height + 24) {
@@ -739,21 +976,293 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     }
 
     ctx.restore();
+    syncDomTelemetry(prog);
   };
 
-  const startAnimLoop = () => {
-    const tick = () => {
-      if (destroyed) return;
+  const notifyGuardianBlocked = () => {
+    const now = performance.now();
+    if (now - lastGuardianToastMs < GUARDIAN_TOAST_COOLDOWN_MS) return;
+    lastGuardianToastMs = now;
+    showScreenToast(props.container, 'Defeat the chamber guardian before advancing.', 'warn');
+  };
+
+  const enterRoomIfChanged = (roomId: string) => {
+    const st = getState();
+    const prog = getProgress(st);
+    if (prog.currentRoomId === roomId) return;
+    prog.currentRoomId = roomId;
+    if (!prog.visitedRoomIds.includes(roomId)) {
+      prog.visitedRoomIds.push(roomId);
+    }
+    void props.onMoveToRoom(roomId);
+    refreshActionBarInPlace();
+  };
+
+  const stepSimulation = (dtSec: number) => {
+    const st = getState();
+    const prog = getProgress(st);
+    const { guardianBlocked } = buildVisibilitySets(prog);
+
+    // 1. Resolve continuous keyboard directional input (WASD / Arrow keys)
+    let ix = 0;
+    let iy = 0;
+    if (keysDown.has('ArrowUp') || keysDown.has('w') || keysDown.has('W')) iy -= 1;
+    if (keysDown.has('ArrowDown') || keysDown.has('s') || keysDown.has('S')) iy += 1;
+    if (keysDown.has('ArrowLeft') || keysDown.has('a') || keysDown.has('A')) ix -= 1;
+    if (keysDown.has('ArrowRight') || keysDown.has('d') || keysDown.has('D')) ix += 1;
+
+    let movedDist = 0;
+
+    if (ix !== 0 || iy !== 0) {
+      // Manual directional input cancels any active click-to-move route cleanly
+      walkPath = [];
+      walkPathIdx = 0;
+      pathGoalKey = null;
+
+      const dir = screenInputToDungeonGridDir(ix, iy);
+      const step = WALK_SPEED_TILES_PER_SEC * dtSec;
+      const prevX = playerX;
+      const prevY = playerY;
+      const res = resolveDungeonMove(
+        isoMap,
+        playerX,
+        playerY,
+        dir.gx * step,
+        dir.gy * step,
+        guardianBlocked,
+        DUNGEON_PLAYER_RADIUS,
+      );
+      playerX = res.x;
+      playerY = res.y;
+      movedDist = Math.hypot(playerX - prevX, playerY - prevY);
+
+      if (movedDist > 1e-4) {
+        const mdx = playerX - prevX;
+        const mdy = playerY - prevY;
+        wizardDir = vectorToEgoDir((mdx - mdy) * 32, (mdx + mdy) * 16);
+      } else {
+        wizardDir = vectorToEgoDir(ix, iy);
+      }
+
+      if (res.hitGuardianBarrier) {
+        notifyGuardianBlocked();
+      }
+    } else if (walkPathIdx < walkPath.length) {
+      // 2. Follow obstacle-aware BFS corridor waypoints tile-by-tile
+      let remaining = WALK_SPEED_TILES_PER_SEC * dtSec;
+      while (remaining > 1e-4 && walkPathIdx < walkPath.length) {
+        const wp = walkPath[walkPathIdx]!;
+        const dx = wp.gx - playerX;
+        const dy = wp.gy - playerY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= remaining) {
+          const prevX = playerX;
+          const prevY = playerY;
+          const res = resolveDungeonMove(
+            isoMap,
+            playerX,
+            playerY,
+            dx,
+            dy,
+            guardianBlocked,
+            DUNGEON_PLAYER_RADIUS,
+          );
+          playerX = res.x;
+          playerY = res.y;
+          const actual = Math.hypot(playerX - prevX, playerY - prevY);
+          movedDist += actual;
+          remaining -= dist;
+
+          if (actual > 1e-4) {
+            wizardDir = vectorToEgoDir(
+              (playerX - prevX - (playerY - prevY)) * 32,
+              (playerX - prevX + (playerY - prevY)) * 16,
+            );
+          }
+
+          if (Math.hypot(wp.gx - playerX, wp.gy - playerY) <= 0.04) {
+            walkPathIdx += 1;
+          } else {
+            // Path was obstructed mid-walk (e.g. guardian barrier); halt cleanly
+            if (res.hitGuardianBarrier) notifyGuardianBlocked();
+            walkPath = [];
+            walkPathIdx = 0;
+            pathGoalKey = null;
+            break;
+          }
+        } else {
+          const prevX = playerX;
+          const prevY = playerY;
+          const res = resolveDungeonMove(
+            isoMap,
+            playerX,
+            playerY,
+            (dx / dist) * remaining,
+            (dy / dist) * remaining,
+            guardianBlocked,
+            DUNGEON_PLAYER_RADIUS,
+          );
+          playerX = res.x;
+          playerY = res.y;
+          const actual = Math.hypot(playerX - prevX, playerY - prevY);
+          movedDist += actual;
+          if (actual > 1e-4) {
+            wizardDir = vectorToEgoDir(
+              (playerX - prevX - (playerY - prevY)) * 32,
+              (playerX - prevX + (playerY - prevY)) * 16,
+            );
+          } else {
+            if (res.hitGuardianBarrier) notifyGuardianBlocked();
+            walkPath = [];
+            walkPathIdx = 0;
+            pathGoalKey = null;
+          }
+          remaining = 0;
+        }
+      }
+
+      if (walkPathIdx >= walkPath.length) {
+        walkPath = [];
+        walkPathIdx = 0;
+        pathGoalKey = null;
+      }
+    }
+
+    isWalking = movedDist > 1e-4;
+    if (isWalking) {
+      walkCycleAccum += dtSec;
+      footstepDistAccum += movedDist;
+      if (footstepDistAccum >= 1.15) {
+        footstepDistAccum = 0;
+        props.audio.playSfx('footstep');
+      }
+    }
+
+    // Check if the wizard entered a chamber tile
+    const curTile = isoMap.tiles.get(tileKey(Math.round(playerX), Math.round(playerY)));
+    if (curTile?.roomId) {
+      enterRoomIfChanged(curTile.roomId);
+    }
+  };
+
+  const hasActiveMotion = (): boolean =>
+    keysDown.size > 0 || walkPathIdx < walkPath.length;
+
+  const ensureSimLoop = () => {
+    if (rafId || destroyed) return;
+    lastFrameMs = performance.now();
+    const tick = (now: number) => {
+      if (destroyed) {
+        rafId = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
+      lastFrameMs = now;
+      stepSimulation(dt);
       drawCanvas();
-      if (walkFromId !== null) {
+      if (hasActiveMotion()) {
         rafId = window.requestAnimationFrame(tick);
       } else {
+        isWalking = false;
+        drawCanvas();
         rafId = 0;
       }
     };
-    if (!rafId) {
-      rafId = window.requestAnimationFrame(tick);
+    rafId = window.requestAnimationFrame(tick);
+  };
+
+  /**
+   * Routes the wizard along obstacle-aware corridor tiles to `targetTile`.
+   * Never cuts through walls, corners, or undefeated guardians.
+   */
+  const walkToTile = (targetTile: DungeonTile): boolean => {
+    const st = getState();
+    const prog = getProgress(st);
+    const { clearedSet, guardianBlocked } = buildVisibilitySets(prog);
+    const activeGuardianTiles = computeActiveGuardianTileKeys(
+      isoMap,
+      props.dungeon.rooms,
+      clearedSet,
+    );
+
+    const startPos: DungeonGridPos = {
+      gx: Math.round(playerX),
+      gy: Math.round(playerY),
+    };
+    const result = findDungeonTilePath(
+      isoMap,
+      startPos,
+      { gx: targetTile.gx, gy: targetTile.gy },
+      guardianBlocked,
+      activeGuardianTiles,
+    );
+
+    if (result.waypoints.length >= 2) {
+      walkPath = [...result.waypoints];
+      walkPathIdx = 1;
+      pathGoalKey = targetTile.key;
+      props.audio.playSfx('footstep');
+      ensureSimLoop();
+      return true;
     }
+
+    if (result.waypoints.length === 1) {
+      // Already on target tile — gently center on tile center if slightly off-center
+      if (Math.hypot(targetTile.gx - playerX, targetTile.gy - playerY) > 0.08) {
+        walkPath = [{ gx: targetTile.gx, gy: targetTile.gy }];
+        walkPathIdx = 0;
+        pathGoalKey = targetTile.key;
+        ensureSimLoop();
+        return true;
+      }
+      return false;
+    }
+
+    if (result.blockedByGuardian) {
+      notifyGuardianBlocked();
+    }
+    return false;
+  };
+
+  const walkToRoom = (targetRoomId: string) => {
+    const targetPos = isoMap.roomGridPos.get(targetRoomId);
+    if (!targetPos) return;
+    const tile = isoMap.tiles.get(tileKey(targetPos.gx, targetPos.gy));
+    if (!tile) return;
+    walkToTile(tile);
+  };
+
+  /**
+   * Resolves a canvas pointer position to a walkable dungeon tile, strictly rejecting
+   * solid wall and cavern void clicks.
+   */
+  const hitTestWalkableTile = (
+    canvas: HTMLCanvasElement,
+    clientX: number,
+    clientY: number,
+  ): DungeonTile | null => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+
+    // 1. Exact isometric diamond floor test
+    const grid = screenToDungeonGrid(mx, my, projOriginX, projOriginY, projScale);
+    const exactTile = isoMap.tiles.get(tileKey(grid.tileX, grid.tileY));
+    if (exactTile) {
+      return exactTile;
+    }
+
+    // 2. Allow clicking directly on a visible chamber prop / guardian sprite whose head rises above its floor diamond
+    for (let i = propHitboxes.length - 1; i >= 0; i--) {
+      const box = propHitboxes[i]!;
+      if (mx >= box.x && mx <= box.x + box.w && my >= box.y && my <= box.y + box.h) {
+        return box.tile;
+      }
+    }
+
+    // Clicked on a solid wall or empty cavern void
+    return null;
   };
 
   const renderVaultRevealModal = (): string => {
@@ -813,8 +1322,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       (props.container.clientWidth || window.innerWidth) <= 680 ||
       (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
     let desc = isTouchOrNarrow
-      ? 'Tap an adjacent chamber or direction button below to explore.'
-      : 'Click an adjacent stone chamber or press 1-4 / WASD to explore.';
+      ? 'Tap a floor chamber or corridor button below to explore.'
+      : 'Click any open chamber or press 1-4 / WASD to explore.';
     let primaryBtn = '';
 
     if (prog.isCastle && prog.bossDefeated && isBossRoom) {
@@ -891,17 +1400,110 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     `;
   };
 
+  const wireActionBarEvents = (st: CampaignState, currentRoom: DungeonRoomDef) => {
+    for (const btn of props.container.querySelectorAll<HTMLButtonElement>('[data-move-room]')) {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.moveRoom;
+        if (targetId && targetId !== currentRoom.id) {
+          walkToRoom(targetId);
+        }
+      });
+    }
+
+    props.container.querySelector('#dungeon-victory-exit-btn')?.addEventListener('click', () => {
+      void props.onRetreat();
+    });
+
+    props.container.querySelector('#dungeon-arzakon-btn')?.addEventListener('click', () => {
+      void props.onChallengeArzakon?.();
+    });
+
+    props.container.querySelector('#dungeon-engage-btn')?.addEventListener('click', () => {
+      void props.onStartRoomDuel(currentRoom);
+    });
+
+    props.container.querySelector('#dungeon-heal-btn')?.addEventListener('click', async () => {
+      const amt = currentRoom.healAmount ?? 8;
+      await props.onClaimShrineHeal(currentRoom, amt);
+      props.audio.playSfx('heal');
+      showScreenToast(props.container, `Restored +${amt} life.`, 'success');
+      refreshActionBarInPlace();
+      drawCanvas();
+    });
+
+    props.container.querySelector('#dungeon-amulet-btn')?.addEventListener('click', async () => {
+      const color: ManaColor = currentRoom.amuletColor ?? dungeonColor;
+      await props.onClaimAmulet(currentRoom, color);
+      props.audio.playSfx('goldCoin');
+      showScreenToast(props.container, `Taken ${COLOR_LABELS[color]} Amulet.`, 'success');
+      refreshActionBarInPlace();
+      drawCanvas();
+    });
+
+    props.container.querySelector('#dungeon-gold-btn')?.addEventListener('click', async () => {
+      const gold = currentRoom.rewardGold ?? 0;
+      if (gold <= 0) return;
+      await props.onClaimCorridorGold?.(currentRoom, gold);
+      props.audio.playSfx('goldCoin');
+      showScreenToast(props.container, `Collected ${gold} Gold.`, 'success');
+      refreshActionBarInPlace();
+      drawCanvas();
+    });
+
+    props.container.querySelector('#dungeon-vault-btn')?.addEventListener('click', async () => {
+      const cards = pickVaultCards(st);
+      props.audio.playSfx('chestOpen');
+      await props.onOpenVault(currentRoom, cards);
+      revealedVaultCards = cards;
+      render();
+    });
+  };
+
+  /**
+   * Updates the bottom action bar and topbar life display in place without tearing
+   * down the active `<canvas>`, keeping continuous movement silky smooth.
+   */
+  const refreshActionBarInPlace = () => {
+    if (destroyed) return;
+    const st = getState();
+    const prog = getProgress(st);
+    const maxLife = Math.max(1, st.baseLife + st.manaLinkedTownIds.length);
+    const { currentRoom, visitedSet, clearedSet } = buildVisibilitySets(prog);
+
+    const lifeEl = props.container.querySelector<HTMLElement>('#dungeon-life-readout');
+    if (lifeEl) {
+      lifeEl.textContent = `${Math.round(prog.carryOverLife)}/${maxLife}`;
+    }
+
+    const oldFooter = props.container.querySelector('.s97-dungeon-actionbar');
+    if (oldFooter) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = renderActionArea(st, prog, currentRoom, visitedSet, clearedSet).trim();
+      const nextFooter = tpl.content.firstElementChild;
+      if (nextFooter) {
+        oldFooter.replaceWith(nextFooter);
+        wireActionBarEvents(st, currentRoom);
+      }
+    }
+    syncDomTelemetry(prog);
+  };
+
   const render = () => {
     if (destroyed) return;
     disposeVaultCardFaces();
     const st = getState();
     const prog = getProgress(st);
     const maxLife = Math.max(1, st.baseLife + st.manaLinkedTownIds.length);
-    const currentRoom = roomById.get(prog.currentRoomId) ?? props.dungeon.rooms[0]!;
-    const visitedSet = new Set(prog.visitedRoomIds);
-    visitedSet.add(currentRoom.id);
-    if (props.dungeon.rooms[0]) visitedSet.add(props.dungeon.rooms[0].id);
-    const clearedSet = new Set(prog.clearedRoomIds);
+    const { currentRoom, visitedSet, clearedSet } = buildVisibilitySets(prog);
+
+    // Ensure wizard stands on a walkable tile (handles reload/resync cleanly)
+    if (!isoMap.tiles.has(tileKey(Math.round(playerX), Math.round(playerY)))) {
+      const safePos =
+        isoMap.roomGridPos.get(currentRoom.id) ??
+        isoMap.roomGridPos.get(isoMap.entranceRoomId) ?? { gx: 0, gy: 0 };
+      playerX = safePos.gx;
+      playerY = safePos.gy;
+    }
 
     const ruleSummary = formatRuleSummary();
     const advantageCardExists = props.cardIndex.has(prog.advantagePermanent);
@@ -938,7 +1540,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="s97-stat-cell tabular-nums">
-              Life <strong>${Math.round(prog.carryOverLife)}/${maxLife}</strong>
+              Life <strong id="dungeon-life-readout">${Math.round(prog.carryOverLife)}/${maxLife}</strong>
             </span>
             <button type="button" class="s97-btn s97-btn--sm s97-btn--quiet" id="dungeon-retreat-btn">
               Leave Dungeon
@@ -966,83 +1568,56 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       }
     }
 
-    wireEvents(st, prog, currentRoom, visitedSet, clearedSet);
+    wireStaticEvents(st, currentRoom);
     drawCanvas();
   };
 
-  const stepToRoom = async (targetRoomId: string) => {
-    const st = getState();
-    const prog = getProgress(st);
-    const fromGrid = isoMap.roomGridPos.get(prog.currentRoomId);
-    const toGrid = isoMap.roomGridPos.get(targetRoomId);
-    if (fromGrid && toGrid) {
-      const isoDx = (toGrid.gx - toGrid.gy) - (fromGrid.gx - fromGrid.gy);
-      const isoDy = (toGrid.gx + toGrid.gy) - (fromGrid.gx + fromGrid.gy);
-      wizardDir = vectorToEgoDir(isoDx, isoDy);
-    }
-    walkFromId = prog.currentRoomId;
-    walkToId = targetRoomId;
-    walkStartMs = performance.now();
-    props.audio.playSfx('footstep');
-    await props.onMoveToRoom(targetRoomId);
-    render();
-    startAnimLoop();
-  };
-
-  const hitTestRoom = (
-    canvas: HTMLCanvasElement,
-    clientX: number,
-    clientY: number,
-  ): ProjectedRoom | null => {
-    const rect = canvas.getBoundingClientRect();
-    const mx = clientX - rect.left;
-    const my = clientY - rect.top;
-    let best: ProjectedRoom | null = null;
-    let bestDist = Infinity;
-    for (const pr of projectedRooms) {
-      const dist = Math.hypot(mx - pr.sx, my - pr.sy);
-      if (dist <= pr.hitR && dist < bestDist) {
-        best = pr;
-        bestDist = dist;
-      }
-    }
-    return best;
-  };
-
-  const wireEvents = (
-    st: CampaignState,
-    prog: DungeonProgressState,
-    currentRoom: DungeonRoomDef,
-    visitedSet: ReadonlySet<string>,
-    clearedSet: ReadonlySet<string>,
-  ) => {
+  const wireStaticEvents = (st: CampaignState, currentRoom: DungeonRoomDef) => {
     const canvas = props.container.querySelector<HTMLCanvasElement>('#s97-dungeon-canvas');
-    const blockedByGuardian =
-      (currentRoom.kind === 'guardian' || currentRoom.kind === 'boss') &&
-      !clearedSet.has(currentRoom.id);
 
     canvas?.addEventListener('mousemove', (e) => {
-      const hit = hitTestRoom(canvas, e.clientX, e.clientY);
-      const nextHover = hit?.room.id ?? null;
-      if (nextHover !== hoveredRoomId) {
-        hoveredRoomId = nextHover;
+      const hit = hitTestWalkableTile(canvas, e.clientX, e.clientY);
+      const liveProg = getProgress(getState());
+      const { visitedSet, scoutedSet } = buildVisibilitySets(liveProg);
+      const validHover =
+        hit && getTileVisibility(hit, visitedSet, scoutedSet) !== 'shrouded' ? hit.key : null;
+      canvas.style.cursor = validHover ? 'pointer' : 'default';
+      if (validHover !== hoveredTileKey) {
+        hoveredTileKey = validHover;
         drawCanvas();
       }
     });
 
     canvas?.addEventListener('mouseleave', () => {
-      if (hoveredRoomId !== null) {
-        hoveredRoomId = null;
+      canvas.style.cursor = 'default';
+      if (hoveredTileKey !== null) {
+        hoveredTileKey = null;
         drawCanvas();
       }
     });
 
     canvas?.addEventListener('click', (e) => {
-      const hit = hitTestRoom(canvas, e.clientX, e.clientY);
-      if (!hit) return;
-      const targetId = hit.room.id;
+      const hit = hitTestWalkableTile(canvas, e.clientX, e.clientY);
+      if (!hit) {
+        // Clicked on a solid wall or empty cavern void: safely ignore without entering walls
+        return;
+      }
 
-      if (targetId === currentRoom.id) {
+      const liveProg = getProgress(getState());
+      const { currentRoom: liveRoom, visitedSet, scoutedSet } = buildVisibilitySets(liveProg);
+      const vis = getTileVisibility(hit, visitedSet, scoutedSet);
+      if (vis === 'shrouded') {
+        return;
+      }
+
+      const playerTileX = Math.round(playerX);
+      const playerTileY = Math.round(playerY);
+      if (
+        hit.roomId &&
+        hit.roomId === liveRoom.id &&
+        hit.gx === playerTileX &&
+        hit.gy === playerTileY
+      ) {
         const primaryBtn = props.container.querySelector<HTMLButtonElement>(
           '#dungeon-engage-btn, #dungeon-heal-btn, #dungeon-amulet-btn, #dungeon-vault-btn, #dungeon-gold-btn',
         );
@@ -1050,23 +1625,10 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         return;
       }
 
-      if (currentRoom.connections.includes(targetId)) {
-        if (!blockedByGuardian || visitedSet.has(targetId)) {
-          void stepToRoom(targetId);
-        } else {
-          showScreenToast(props.container, 'Defeat the chamber guardian before advancing.', 'warn');
-        }
-      }
+      walkToTile(hit);
     });
 
-    for (const btn of props.container.querySelectorAll<HTMLButtonElement>('[data-move-room]')) {
-      btn.addEventListener('click', () => {
-        const targetId = btn.dataset.moveRoom;
-        if (targetId && targetId !== currentRoom.id) {
-          void stepToRoom(targetId);
-        }
-      });
-    }
+    wireActionBarEvents(st, currentRoom);
 
     for (const el of props.container.querySelectorAll<HTMLElement>('[data-inspect-card]')) {
       el.addEventListener('click', () => {
@@ -1086,60 +1648,17 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       void props.onRetreat();
     });
 
-    props.container.querySelector('#dungeon-victory-exit-btn')?.addEventListener('click', () => {
-      void props.onRetreat();
-    });
-
-    props.container.querySelector('#dungeon-arzakon-btn')?.addEventListener('click', () => {
-      void props.onChallengeArzakon?.();
-    });
-
-    props.container.querySelector('#dungeon-engage-btn')?.addEventListener('click', () => {
-      void props.onStartRoomDuel(currentRoom);
-    });
-
-    props.container.querySelector('#dungeon-heal-btn')?.addEventListener('click', async () => {
-      const amt = currentRoom.healAmount ?? 8;
-      await props.onClaimShrineHeal(currentRoom, amt);
-      props.audio.playSfx('heal');
-      showScreenToast(props.container, `Restored +${amt} life.`, 'success');
-      render();
-    });
-
-    props.container.querySelector('#dungeon-amulet-btn')?.addEventListener('click', async () => {
-      const color: ManaColor = currentRoom.amuletColor ?? dungeonColor;
-      await props.onClaimAmulet(currentRoom, color);
-      props.audio.playSfx('goldCoin');
-      showScreenToast(props.container, `Taken ${COLOR_LABELS[color]} Amulet.`, 'success');
-      render();
-    });
-
-    props.container.querySelector('#dungeon-gold-btn')?.addEventListener('click', async () => {
-      const gold = currentRoom.rewardGold ?? 0;
-      if (gold <= 0) return;
-      await props.onClaimCorridorGold?.(currentRoom, gold);
-      props.audio.playSfx('goldCoin');
-      showScreenToast(props.container, `Collected ${gold} Gold.`, 'success');
-      render();
-    });
-
-    props.container.querySelector('#dungeon-vault-btn')?.addEventListener('click', async () => {
-      const cards = pickVaultCards(st);
-      props.audio.playSfx('chestOpen');
-      await props.onOpenVault(currentRoom, cards);
-      revealedVaultCards = cards;
-      render();
-    });
-
     props.container.querySelector('#vault-reveal-close-btn')?.addEventListener('click', () => {
       revealedVaultCards = null;
       render();
     });
-
-    void prog;
   };
 
   const onResize = () => drawCanvas();
+
+  const onWindowBlur = () => {
+    keysDown.clear();
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (destroyed) return;
@@ -1157,80 +1676,69 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       const targetId = btn?.dataset.moveRoom;
       if (targetId) {
         e.preventDefault();
-        void stepToRoom(targetId);
+        walkToRoom(targetId);
       }
       return;
     }
 
-    const dirMap: Record<string, { dx: number; dy: number }> = {
-      ArrowUp: { dx: 0, dy: -1 },
-      w: { dx: 0, dy: -1 },
-      W: { dx: 0, dy: -1 },
-      ArrowDown: { dx: 0, dy: 1 },
-      s: { dx: 0, dy: 1 },
-      S: { dx: 0, dy: 1 },
-      ArrowLeft: { dx: -1, dy: 0 },
-      a: { dx: -1, dy: 0 },
-      A: { dx: -1, dy: 0 },
-      ArrowRight: { dx: 1, dy: 0 },
-      d: { dx: 1, dy: 0 },
-      D: { dx: 1, dy: 0 },
-    };
-
-    const vec = dirMap[e.key];
-    if (!vec) return;
-
-    const st = getState();
-    const prog = getProgress(st);
-    const currentRoom = roomById.get(prog.currentRoomId);
-    if (!currentRoom) return;
-
-    const curGrid = isoMap.roomGridPos.get(currentRoom.id);
-    if (!curGrid) return;
-
-    const visitedSet = new Set(prog.visitedRoomIds);
-    const clearedSet = new Set(prog.clearedRoomIds);
-    const blocked =
-      (currentRoom.kind === 'guardian' || currentRoom.kind === 'boss') &&
-      !clearedSet.has(currentRoom.id);
-
-    const scored: { id: string; score: number }[] = [];
-    for (const cid of currentRoom.connections) {
-      if (blocked && !visitedSet.has(cid)) continue;
-      const targetGrid = isoMap.roomGridPos.get(cid);
-      if (!targetGrid) continue;
-      const rx = (targetGrid.gx - targetGrid.gy) - (curGrid.gx - curGrid.gy);
-      const ry = (targetGrid.gx + targetGrid.gy) - (curGrid.gx + curGrid.gy);
-      const len = Math.hypot(rx, ry) || 1;
-      const score = (rx / len) * vec.dx + (ry / len) * vec.dy;
-      if (score > 0.25) {
-        scored.push({ id: cid, score });
+    if (e.key === 'Enter' || e.key === ' ') {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag !== 'BUTTON') {
+        const primaryBtn = props.container.querySelector<HTMLButtonElement>(
+          '#dungeon-engage-btn, #dungeon-heal-btn, #dungeon-amulet-btn, #dungeon-vault-btn, #dungeon-gold-btn',
+        );
+        if (primaryBtn && !primaryBtn.disabled) {
+          e.preventDefault();
+          primaryBtn.click();
+        }
       }
+      return;
     }
 
-    if (scored.length === 0) return;
-    scored.sort((a, b) => b.score - a.score);
-
-    if (scored.length >= 2 && Math.abs(scored[0]!.score - scored[1]!.score) < 0.08) {
+    if (DIRECTIONAL_KEYS.has(e.key)) {
       e.preventDefault();
-      showScreenToast(props.container, 'Fork ahead: press keys 1-4 or click a chamber.', 'info');
-      return;
+      keysDown.add(e.key);
+      ensureSimLoop();
     }
+  };
 
-    e.preventDefault();
-    void stepToRoom(scored[0]!.id);
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (DIRECTIONAL_KEYS.has(e.key)) {
+      keysDown.delete(e.key);
+    }
   };
 
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
   window.addEventListener('resize', onResize);
   render();
 
   return {
-    refresh: render,
+    refresh: () => {
+      // Re-sync player position if external state moved rooms (e.g. reload/duel return)
+      const prog = getProgress(getState());
+      const curTile = isoMap.tiles.get(tileKey(Math.round(playerX), Math.round(playerY)));
+      if (!curTile || (curTile.roomId && curTile.roomId !== prog.currentRoomId)) {
+        const p = isoMap.roomGridPos.get(prog.currentRoomId);
+        if (p) {
+          playerX = p.gx;
+          playerY = p.gy;
+        }
+      }
+      walkPath = [];
+      walkPathIdx = 0;
+      pathGoalKey = null;
+      keysDown.clear();
+      render();
+    },
     destroy() {
       destroyed = true;
+      keysDown.clear();
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('resize', onResize);
       activeInspectorClose?.();
       activeInspectorClose = null;
