@@ -1,0 +1,463 @@
+/* ==========================================================================
+   New Shandalar — Authentic 1997 Fourth Edition / Beta Vector Card Frame
+   Lazy-loaded ONLY when `CardViewMode === 'vector'` (Cut Art).
+   ========================================================================== */
+
+.sh-vface {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 5 / 7;
+  container-type: inline-size;
+  container-name: sh-vface;
+  overflow: hidden;
+  border-radius: 4.2% / 3%;
+  box-sizing: border-box;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: 'MPlantin', 'Atkinson Hyperlegible', Georgia, serif;
+  color: #19130c;
+  background: #f2eee4;
+}
+
+.sh-vface.is-beta {
+  background: #17130f;
+}
+
+.sh-vface.is-inspect {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sh-vface-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Title & Right-Aligned Mana Cost Bar (SVG well: x=19..231, y=18..39)
+   -------------------------------------------------------------------------- */
+.sh-vface-header {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 5.2%;
+  height: 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2.5%;
+  padding: 0 2.4%;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sh-vface-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: 'Goudy Medieval', 'Magic Medieval', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(7.5px, 6.2cqi, 22px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--vf-ink, #1a140c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sh-vface.is-long-title .sh-vface-title {
+  font-size: clamp(7px, 5.2cqi, 19px);
+}
+
+.sh-vface.is-inspect .sh-vface-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.02;
+}
+
+.sh-vface-cost {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(1px, 0.7cqi, 2.5px);
+}
+
+/* --------------------------------------------------------------------------
+   Classic Inline SVG Mana Pips
+   -------------------------------------------------------------------------- */
+.sh-mpip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.14em;
+  line-height: 1;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.sh-mpip svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sh-mpip-xs {
+  width: clamp(8px, 4.9cqi, 15px);
+  height: clamp(8px, 4.9cqi, 15px);
+}
+
+.sh-mpip-sm {
+  width: clamp(9px, 5.4cqi, 18px);
+  height: clamp(9px, 5.4cqi, 18px);
+}
+
+.sh-mpip-md {
+  width: clamp(13px, 5.8cqi, 21px);
+  height: clamp(13px, 5.8cqi, 21px);
+}
+
+.sh-mpip-inline {
+  width: 1.02em;
+  height: 1.02em;
+  margin: 0 0.08em;
+}
+
+/* --------------------------------------------------------------------------
+   Cut-Art Illustration Aperture (SVG well: x=20..230, y=42..204)
+   ONLY Scryfall `art_crop` ever enters this aperture!
+   -------------------------------------------------------------------------- */
+.sh-vface-artwell {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 12%;
+  height: 46.3%;
+  overflow: hidden;
+  background: var(--vf-inner, #2e2418);
+  pointer-events: none;
+}
+
+.sh-vface-art-ornament {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0.72;
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+.sh-vface-artwell[data-art-state='loaded'] .sh-vface-art-ornament {
+  opacity: 0;
+}
+
+.sh-vface-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 42%;
+  display: block;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.sh-vface-artwell[data-art-state='loaded'] .sh-vface-art-img {
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+   Type Line Bar (SVG well: x=19..231, y=207..227)
+   -------------------------------------------------------------------------- */
+.sh-vface-typebar {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 59.1%;
+  height: 5.8%;
+  display: flex;
+  align-items: center;
+  padding: 0 2.6%;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sh-vface-type {
+  font-family: 'MPlantin', 'Atkinson Hyperlegible', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(7px, 4.7cqi, 16px);
+  line-height: 1.05;
+  color: var(--vf-ink, #1a140c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sh-vface.is-inspect .sh-vface-type {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* --------------------------------------------------------------------------
+   Rules Text Box (SVG well: x=20..230, y=230..315)
+   -------------------------------------------------------------------------- */
+.sh-vface-rulesbox {
+  position: absolute;
+  left: 8.2%;
+  right: 8.2%;
+  top: 66%;
+  bottom: 10.2%;
+  padding: 2.2% 3.2%;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.28em;
+  color: var(--vf-ink, #19130c);
+  font-family: 'MPlantin', 'Atkinson Hyperlegible', Georgia, serif;
+  font-size: clamp(8.5px, 4.3cqi, 16px);
+  line-height: 1.24;
+  pointer-events: none;
+}
+
+.sh-vface.is-rules-md .sh-vface-rulesbox {
+  font-size: clamp(8.2px, 3.75cqi, 14px);
+  line-height: 1.19;
+  gap: 0.22em;
+  padding: 2% 3%;
+}
+
+.sh-vface.is-rules-lg .sh-vface-rulesbox {
+  font-size: clamp(7.8px, 3.05cqi, 11.6px);
+  line-height: 1.12;
+  gap: 0.16em;
+  padding: 1.6% 2.8%;
+}
+
+.sh-vface.is-rules-xl .sh-vface-rulesbox {
+  font-size: clamp(7.4px, 2.75cqi, 10.4px);
+  line-height: 1.09;
+  gap: 0.14em;
+  padding: 1.5% 2.6%;
+}
+
+.sh-vface.has-pt .sh-vface-rulesbox {
+  padding-bottom: 7%;
+}
+
+.sh-vface.is-inspect .sh-vface-rulesbox {
+  overflow-y: auto;
+  pointer-events: auto;
+  font-size: clamp(12.5px, 4.35cqi, 16px);
+  line-height: 1.28;
+  padding: 2.4% 3.4%;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(64, 48, 28, 0.55) transparent;
+}
+
+.sh-vface.is-inspect.is-rules-md .sh-vface-rulesbox {
+  font-size: clamp(11.5px, 3.8cqi, 14.2px);
+  line-height: 1.2;
+  gap: 0.22em;
+  padding: 2% 3.2%;
+}
+
+.sh-vface.is-inspect.is-rules-lg .sh-vface-rulesbox {
+  font-size: clamp(10px, 3.08cqi, 11.8px);
+  line-height: 1.13;
+  gap: 0.16em;
+  padding: 1.7% 3%;
+}
+
+.sh-vface.is-inspect.is-rules-xl .sh-vface-rulesbox {
+  font-size: clamp(9.4px, 2.78cqi, 10.6px);
+  line-height: 1.1;
+  gap: 0.14em;
+  padding: 1.5% 2.8%;
+}
+
+.sh-vface.is-inspect.has-pt .sh-vface-rulesbox {
+  padding-bottom: 7.5%;
+}
+
+.sh-vface-para {
+  margin: 0;
+  word-break: break-word;
+}
+
+.sh-vface-land-mark {
+  margin: auto;
+  width: 34%;
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 0.34;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sh-vface-land-mark .sh-mpip {
+  width: 100%;
+  height: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   Lower-Right Boxed Power / Toughness (Tabular Numerals)
+   -------------------------------------------------------------------------- */
+.sh-vface-pt {
+  position: absolute;
+  right: 7.4%;
+  bottom: 5.6%;
+  min-width: 19.5%;
+  padding: 1.1% 2.6%;
+  box-sizing: border-box;
+  text-align: center;
+  background: var(--vf-box, #f3ebd8);
+  border: 1.5px solid #18130e;
+  box-shadow: inset 0 0 0 1px rgba(255, 250, 235, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35);
+  border-radius: 2px;
+  font-family: 'CinzelDigits', 'MPlantin', 'Inter', system-ui, sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(8.5px, 6.4cqi, 21px);
+  line-height: 1;
+  color: var(--vf-ink, #19130c);
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Container-Query Responsive Density Gates
+   - <105px:  Compact art + title + pips + bold P/T (zero cramped micro-rules)
+   - 105-229: Adds type line + crisp 2-3 line rules cue / keywords
+   - >=230px: Full 1997 rules box
+   -------------------------------------------------------------------------- */
+@container sh-vface (max-width: 104px) {
+  .sh-vface-header {
+    top: 4.5%;
+    height: 11.5%;
+    left: 6.5%;
+    right: 6.5%;
+    padding: 0 2%;
+  }
+
+  .sh-vface-title {
+    font-size: clamp(7.5px, 11.5cqi, 12px);
+  }
+
+  .sh-vface-cost .sh-mpip-xs,
+  .sh-vface-cost .sh-mpip-sm {
+    width: clamp(8px, 10.5cqi, 11px);
+    height: clamp(8px, 10.5cqi, 11px);
+  }
+
+  .sh-vface-artwell {
+    top: 17%;
+    left: 7%;
+    right: 7%;
+    height: 67%;
+  }
+
+  .sh-vface-typebar,
+  .sh-vface-rulesbox {
+    display: none;
+  }
+
+  .sh-vface-pt {
+    right: 6%;
+    bottom: 5%;
+    min-width: 30%;
+    padding: 2% 4%;
+    font-size: clamp(9px, 13.5cqi, 13px);
+  }
+}
+
+@container sh-vface (min-width: 105px) and (max-width: 229px) {
+  .sh-vface-title {
+    font-size: clamp(8.5px, 7.2cqi, 15px);
+  }
+
+  .sh-vface.is-long-title .sh-vface-title {
+    font-size: clamp(7.5px, 6.2cqi, 13px);
+  }
+
+  .sh-vface-type {
+    font-size: clamp(7.5px, 5.4cqi, 11.5px);
+  }
+
+  .sh-vface-rulesbox {
+    font-size: clamp(8px, 5.1cqi, 11px);
+    line-height: 1.15;
+    padding: 2.2% 3%;
+  }
+
+  .sh-vface:not(.is-inspect) .sh-vface-para {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .sh-vface:not(.is-inspect) .sh-vface-para:nth-child(n + 2) {
+    display: none;
+  }
+}
+
+@container sh-vface (min-width: 230px) {
+  .sh-vface-rulesbox {
+    font-size: clamp(11px, 4.3cqi, 16px);
+    line-height: 1.25;
+  }
+
+  .sh-vface.is-rules-md .sh-vface-rulesbox {
+    font-size: clamp(10px, 3.75cqi, 14px);
+    line-height: 1.19;
+  }
+
+  .sh-vface.is-rules-lg .sh-vface-rulesbox {
+    font-size: clamp(9px, 3.05cqi, 11.6px);
+    line-height: 1.12;
+  }
+
+  .sh-vface.is-rules-xl .sh-vface-rulesbox {
+    font-size: clamp(8.4px, 2.75cqi, 10.4px);
+    line-height: 1.09;
+  }
+
+  .sh-vface.is-inspect .sh-vface-rulesbox {
+    font-size: clamp(13px, 4.35cqi, 16px);
+    line-height: 1.28;
+  }
+
+  .sh-vface.is-inspect.is-rules-md .sh-vface-rulesbox {
+    font-size: clamp(11.8px, 3.8cqi, 14.2px);
+    line-height: 1.2;
+  }
+
+  .sh-vface.is-inspect.is-rules-lg .sh-vface-rulesbox {
+    font-size: clamp(10.2px, 3.08cqi, 11.8px);
+    line-height: 1.13;
+  }
+
+  .sh-vface.is-inspect.is-rules-xl .sh-vface-rulesbox {
+    font-size: clamp(9.5px, 2.78cqi, 10.6px);
+    line-height: 1.1;
+  }
+}

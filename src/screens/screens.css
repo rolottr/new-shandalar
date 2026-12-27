@@ -1,0 +1,1744 @@
+/* ==========================================================================
+   New Shandalar — Authentic 1997 MicroProse Shandalar Campaign Screens
+   100% Real 1997 MicroProse Assets (`/assets/shandalar1997/*`),
+   Real 5:7 Classic 4ED/Beta Scryfall Cards, `Goudy Medieval` / `MPlantin`.
+   Zero AI paintings, zero SaaS pills, zero emojis.
+   Responsive across Desktop (1440×900), Fold (768×820), Phone (390×844).
+   ========================================================================== */
+
+:root {
+  --s97-bevel-light: #a69577;
+  --s97-bevel-dark: #110e0a;
+  --s97-gold: #e8c776;
+  --s97-gold-dim: #b89548;
+  --s97-parchment: #e2d2b0;
+  --s97-parchment-deep: #cab589;
+  --s97-parchment-ink: #1b1209;
+  --s97-parchment-muted: #4a3822;
+  --s97-ink: #f1e8d6;
+  --s97-ink-dim: #c4b79e;
+}
+
+.s97-screen {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #14110d;
+  color: var(--s97-ink);
+  font-family: var(--font-body);
+}
+
+.s97-sprite-slice {
+  display: inline-block;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.s97-face-portrait {
+  border: 2px solid;
+  border-color: var(--s97-bevel-dark) #8a785c #8a785c var(--s97-bevel-dark);
+  background-color: #16120e;
+}
+
+/* ==========================================================================
+   AUTHENTIC 1997 MICROPROSE ENGRAVED SLATE, PARCHMENT & PLAQUE CHROME
+   ========================================================================== */
+.s97-stone-window {
+  background: linear-gradient(180deg, #24201b 0%, #15120f 100%);
+  border: 1px solid var(--plaque-border);
+  border-radius: 1px;
+  box-shadow:
+    inset 0 1px 0 var(--plaque-gleam),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.75),
+    0 10px 28px rgba(0, 0, 0, 0.82);
+  color: var(--s97-ink);
+}
+
+.s97-stone-inset {
+  background: rgba(13, 11, 9, 0.84);
+  border: 1px solid rgba(111, 90, 61, 0.55);
+  border-radius: 1px;
+  padding: 3px 7px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.72);
+}
+
+.s97-parchment {
+  background: linear-gradient(180deg, #e7d8b7 0%, #d4be93 100%);
+  border: 1px solid #8a7044;
+  outline: 1px solid rgba(20, 14, 8, 0.85);
+  border-radius: 1px;
+  color: var(--s97-parchment-ink);
+  box-shadow: inset 0 0 18px rgba(92, 64, 26, 0.24);
+}
+
+.s97-buycards-bg {
+  background-color: #172434;
+  background-image:
+    linear-gradient(180deg, rgba(16, 22, 34, 0.45) 0%, rgba(12, 18, 28, 0.62) 100%),
+    url('/assets/shandalar1997/screens/buycards.webp');
+  background-size: auto, cover;
+  background-position: center;
+  image-rendering: pixelated;
+  border: 1px solid rgba(111, 90, 61, 0.62);
+}
+
+.s97-tradscrn-bg {
+  background-color: #0e1815;
+  background-image:
+    linear-gradient(180deg, rgba(10, 18, 15, 0.56) 0%, rgba(8, 14, 12, 0.72) 100%),
+    url('/assets/shandalar1997/screens/tradscrn.webp');
+  background-size: auto, cover;
+  background-position: center;
+  image-rendering: pixelated;
+  border: 1px solid rgba(111, 90, 61, 0.62);
+}
+
+.s97-seedeck-bg {
+  background-color: #142d1e;
+  background-image:
+    linear-gradient(180deg, rgba(12, 26, 17, 0.22) 0%, rgba(10, 22, 15, 0.42) 100%),
+    url('/assets/shandalar1997/screens/seedeck.webp');
+  background-size: auto, 320px 240px;
+  background-repeat: repeat;
+  border-top: 1px solid rgba(111, 90, 61, 0.48);
+}
+
+.s97-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: linear-gradient(180deg, #2d2830 0%, #17141a 100%);
+  border-bottom: 1px solid rgba(111, 90, 61, 0.65);
+  color: var(--s97-gold);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+
+.s97-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 1px;
+  border: 1px solid var(--plaque-border);
+  background: var(--plaque-bg);
+  color: var(--plaque-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.78rem;
+  line-height: 1.15;
+  letter-spacing: 0.045em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.78);
+  box-shadow:
+    inset 0 1px 0 var(--plaque-gleam),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 1px 3px rgba(0, 0, 0, 0.52);
+  transition:
+    border-color 90ms ease,
+    background 90ms ease,
+    color 90ms ease,
+    transform 60ms ease;
+}
+
+.s97-btn:hover:not(:disabled) {
+  border-color: var(--plaque-border-hover);
+  background: var(--plaque-bg-hover);
+  color: #fff6e2;
+  box-shadow:
+    inset 0 1px 0 rgba(240, 214, 158, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.62),
+    0 1px 5px rgba(0, 0, 0, 0.66);
+}
+
+.s97-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  background: var(--plaque-bg-active);
+  border-color: var(--plaque-border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.s97-btn:focus-visible {
+  outline: 1px solid var(--s97-gold);
+  outline-offset: 1px;
+}
+
+.s97-btn--primary {
+  min-height: 31px;
+  background: var(--plaque-primary-bg);
+  border-color: var(--plaque-primary-border);
+  color: var(--plaque-primary-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(248, 221, 164, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.68),
+    0 1px 4px rgba(0, 0, 0, 0.64);
+}
+
+.s97-btn--primary:hover:not(:disabled) {
+  background: var(--plaque-primary-bg-hover);
+  border-color: #d4ae69;
+  color: #fffaf0;
+}
+
+.s97-btn--primary:active:not(:disabled) {
+  background: var(--plaque-primary-bg-active);
+}
+
+.s97-btn--danger {
+  min-height: 31px;
+  background: var(--plaque-crimson-bg);
+  border-color: var(--plaque-crimson-border);
+  color: var(--plaque-crimson-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(244, 198, 178, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 1px 4px rgba(0, 0, 0, 0.66);
+}
+
+.s97-btn--danger:hover:not(:disabled) {
+  background: var(--plaque-crimson-bg-hover);
+  border-color: #d18a6c;
+  color: #fff4ef;
+}
+
+.s97-btn--danger:active:not(:disabled) {
+  background: var(--plaque-crimson-bg-active);
+}
+
+.s97-btn--quiet {
+  background: var(--plaque-quiet-bg);
+  border-color: var(--plaque-border-quiet);
+  color: var(--plaque-ink-muted);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 208, 150, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.s97-btn--quiet:hover:not(:disabled) {
+  background: var(--plaque-quiet-bg-hover);
+  border-color: var(--plaque-border-hover);
+  color: var(--plaque-ink);
+}
+
+.s97-btn--active {
+  background: linear-gradient(180deg, #402a16 0%, #24160b 100%);
+  border-color: var(--plaque-primary-border);
+  color: #fcebc0;
+  box-shadow:
+    inset 0 1px 0 rgba(244, 214, 150, 0.2),
+    inset 0 0 8px rgba(0, 0, 0, 0.55);
+}
+
+.s97-btn--sm {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 0.74rem;
+}
+
+.s97-btn:disabled {
+  background: rgba(20, 17, 14, 0.72);
+  border-color: rgba(94, 79, 57, 0.35);
+  color: #796f5e;
+  text-shadow: none;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.s97-mana-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.s97-mana {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 0.7rem;
+  border: 1px solid #14100b;
+  flex-shrink: 0;
+}
+
+.s97-mana--sm {
+  width: 16px;
+  height: 16px;
+  font-size: 0.64rem;
+}
+
+.s97-mana--W { background: #f4ebd0; color: #2a2110; }
+.s97-mana--U { background: #367ec9; color: #fff; }
+.s97-mana--B { background: #4f3a5c; color: #f2e8fa; }
+.s97-mana--R { background: #c94430; color: #fff; }
+.s97-mana--G { background: #30874c; color: #fff; }
+.s97-mana--C { background: #b4aba0; color: #191510; }
+
+/* Toast */
+.s97-toast {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 960;
+  pointer-events: none;
+  padding: 7px 14px;
+  background: #221d17;
+  border: 2px solid;
+  border-color: var(--s97-gold-dim) var(--s97-bevel-dark) var(--s97-bevel-dark) var(--s97-gold-dim);
+  color: var(--s97-ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.8);
+  max-width: min(92vw, 480px);
+  text-align: center;
+  transition: opacity 180ms ease;
+}
+
+.s97-toast--success { border-color: #6ab07c #142819 #142819 #6ab07c; color: #dcf5e3; }
+.s97-toast--warn { border-color: #d9b15b #30220a #30220a #d9b15b; color: #fff0cc; }
+.s97-toast--error { border-color: #d96b59 #30120c #30120c #d96b59; color: #ffd9d2; }
+.s97-toast--leaving { opacity: 0; }
+
+/* Modal Backdrop & Card Zoom */
+.s97-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(8, 6, 4, 0.8);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.s97-inspector-window {
+  width: min(360px, 100%);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.s97-inspector-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.s97-inspector-card-img {
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  border: 2px solid #0e0b08;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+}
+
+.s97-inspector-meta {
+  width: 100%;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.84rem;
+}
+
+/* ==========================================================================
+   1. AUTHENTIC 1997 MAIN MENU & NEW WIZARD SCREEN (`title.png`)
+   ========================================================================== */
+.s97-title-screen {
+  background-color: #16131c;
+  background-image:
+    linear-gradient(180deg, rgba(10, 8, 14, 0.12) 0%, rgba(10, 8, 14, 0.34) 55%, rgba(8, 6, 10, 0.72) 100%),
+    url('/assets/shandalar1997/screens/title.webp');
+  background-size: auto, cover;
+  background-position: center, center top;
+  image-rendering: pixelated;
+  overflow-y: auto;
+}
+
+.s97-title-top-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.s97-title-sound-btn {
+  position: static;
+}
+
+.s97-settings-window {
+  width: min(460px, 100%);
+  margin-top: clamp(72px, 12vh, 140px);
+}
+
+.s97-settings-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.s97-title-stage {
+  position: relative;
+  z-index: 2;
+  width: min(980px, 100%);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 12px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+}
+
+.s97-title-plaque-wrap {
+  margin-top: clamp(372px, 63.5vh, 578px);
+  padding-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.s97-title-plaque-wrap.has-continue {
+  margin-top: clamp(366px, 62.5vh, 566px);
+}
+
+.s97-title-plaque-wrap.has-continue .s97-title-menu {
+  gap: 5px;
+}
+
+.s97-title-plaque-wrap.has-continue .s97-title-menu-btn {
+  min-height: 31px;
+  padding: 4px 18px;
+  font-size: 0.81rem;
+}
+
+.s97-title-plaque {
+  width: min(292px, 88%);
+  min-height: 46px;
+  background-image: url('/assets/shandalar1997/screens/endplak.webp');
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  display: grid;
+  place-items: center;
+  padding: 5px 20px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+}
+
+.s97-title-plaque-text {
+  font-family: var(--font-title-1997);
+  font-size: clamp(1.25rem, 2.8vw, 1.72rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f4d682;
+  text-shadow: 2px 2px 0 #120d08;
+  margin: 0;
+}
+
+.s97-title-menu {
+  width: min(228px, 84%);
+  padding: 2px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.s97-title-menu-btn {
+  position: relative;
+  width: 100%;
+  min-height: 32px;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 18px;
+  background: linear-gradient(180deg, rgba(24, 20, 17, 0.9) 0%, rgba(12, 10, 8, 0.94) 100%);
+  border: 1px solid rgba(132, 107, 70, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 208, 150, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 3px 10px rgba(0, 0, 0, 0.65);
+}
+
+.s97-title-menu-btn.s97-btn--primary {
+  min-height: 34px;
+  background: var(--plaque-primary-bg);
+  border-color: var(--plaque-primary-border);
+}
+
+.s97-title-menu-btn::before,
+.s97-title-menu-btn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgba(184, 145, 79, 0.72);
+  background: rgba(18, 14, 10, 0.9);
+  transform: translateY(-50%) rotate(45deg);
+  pointer-events: none;
+  transition: border-color 90ms ease, background 90ms ease;
+}
+
+.s97-title-menu-btn::before { left: 7px; }
+.s97-title-menu-btn::after { right: 7px; }
+
+.s97-title-menu-btn:hover:not(:disabled)::before,
+.s97-title-menu-btn:hover:not(:disabled)::after,
+.s97-title-menu-btn.s97-btn--primary::before,
+.s97-title-menu-btn.s97-btn--primary::after {
+  border-color: #d9b56c;
+  background: rgba(184, 145, 79, 0.32);
+}
+
+.s97-title-menu-sub {
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #d6ba78;
+}
+
+/* Classic 1-Screen New Wizard & Load Game Dialogs */
+.s97-creator-window {
+  width: min(740px, 100%);
+  margin: auto;
+}
+
+.s97-creator-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.s97-creator-top {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.s97-creator-portrait-frame {
+  width: 118px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+}
+
+.s97-field-label {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--s97-gold);
+  margin-bottom: 4px;
+}
+
+.s97-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 0;
+  border: 2px solid;
+  border-color: var(--s97-bevel-dark) #8a795c #8a795c var(--s97-bevel-dark);
+  background: var(--s97-parchment);
+  color: var(--s97-parchment-ink);
+  font-family: var(--font-body);
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.s97-btn-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.s97-btn-strip .s97-btn {
+  flex: 1 1 82px;
+  min-height: 28px;
+  padding: 3px 9px;
+}
+
+.s97-creator-summary {
+  padding: 8px 10px;
+  font-size: 0.86rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.s97-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.s97-checkbox-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: #997434;
+}
+
+.s97-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 2px solid var(--s97-bevel-dark);
+}
+
+.s97-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+/* ==========================================================================
+   2. AUTHENTIC 1997 TOWN / VILLAGE SCREEN (`village.png`, `city.png`, `buycards.png`, `wiseman3.png`)
+   ========================================================================== */
+.s97-town-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #221e19 0%, #13100d 100%);
+  border-bottom: 1px solid var(--plaque-border);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  z-index: 4;
+}
+
+.s97-town-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.s97-town-title-group h1 {
+  font-size: 1.12rem;
+  color: var(--s97-gold);
+}
+
+.s97-town-tag {
+  font-size: 0.76rem;
+  color: var(--s97-ink-dim);
+  padding: 2px 6px;
+}
+
+.s97-town-tag--linked { color: #a8e6b8; }
+.s97-town-tag--siege { color: #ff9c8a; }
+
+.s97-town-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.s97-stat-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: rgba(14, 11, 8, 0.82);
+  border: 1px solid #665845;
+}
+
+.s97-stat-cell strong {
+  color: var(--s97-gold);
+}
+
+.s97-town-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background-color: #16130f;
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+  border-left: 4px solid #352e25;
+  border-right: 4px solid #352e25;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.s97-town-viewport-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 46px rgba(0, 0, 0, 0.52);
+}
+
+/* Sleek Unified 1997 Engraved Ledger Bar (Zero bloated bricks!) */
+.s97-town-bottom-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  background: linear-gradient(180deg, #1b1713 0%, #0f0d0a 100%);
+  border-top: 1px solid var(--plaque-border);
+  box-shadow: inset 0 1px 0 var(--plaque-gleam);
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  z-index: 4;
+}
+
+.s97-town-bottom-bar .s97-btn {
+  flex: 1 1 0;
+  max-width: 156px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: none;
+  border-right: 1px solid rgba(111, 90, 61, 0.42);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  color: var(--plaque-ink);
+}
+
+.s97-town-bottom-bar .s97-btn:first-child {
+  border-left: 1px solid rgba(111, 90, 61, 0.42);
+}
+
+.s97-town-bottom-bar .s97-btn:hover:not(:disabled) {
+  background: rgba(186, 149, 86, 0.12);
+  color: #fff6df;
+  box-shadow: inset 0 1px 0 rgba(235, 208, 150, 0.2);
+}
+
+.s97-town-bottom-bar .s97-btn:active:not(:disabled) {
+  transform: none;
+  background: rgba(10, 8, 6, 0.65);
+}
+
+.s97-town-bottom-bar .s97-btn--active {
+  background: linear-gradient(180deg, rgba(83, 50, 25, 0.72) 0%, rgba(42, 24, 11, 0.86) 100%);
+  color: #fcebc0;
+  box-shadow: inset 0 2px 0 var(--plaque-primary-border);
+}
+
+.s97-town-bottom-bar .s97-btn--primary {
+  background: linear-gradient(180deg, rgba(83, 50, 25, 0.78) 0%, rgba(49, 27, 12, 0.92) 100%);
+  color: var(--plaque-primary-ink);
+  box-shadow: inset 0 1px 0 rgba(248, 221, 164, 0.22);
+}
+
+.s97-town-bottom-bar .s97-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(100, 61, 32, 0.88) 0%, rgba(60, 34, 15, 0.96) 100%);
+  color: #fffaf0;
+}
+
+/* Town Overlays */
+.s97-town-overlay {
+  position: relative;
+  z-index: 3;
+  width: min(1080px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.s97-town-overlay--narrow {
+  width: min(640px, 100%);
+}
+
+.s97-shop-layout {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.s97-shop-zoom-col {
+  padding: 10px;
+  border-right: 2px solid var(--s97-bevel-dark);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1f1b17 0%, #13100d 100%);
+}
+
+.s97-zoom-card-img {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  border: 2px solid #0b0806;
+  background: #14100c;
+  display: block;
+}
+
+.s97-shop-shelf-col {
+  padding: 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.s97-card-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 10px;
+}
+
+.s97-card-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(12, 10, 8, 0.66);
+  border: 2px solid transparent;
+  cursor: pointer;
+  text-align: center;
+}
+
+.s97-card-slot:hover {
+  border-color: #b5975a;
+  background: rgba(24, 19, 14, 0.84);
+}
+
+.s97-card-slot.is-selected {
+  border-color: var(--s97-gold);
+  background: rgba(54, 41, 20, 0.88);
+}
+
+.s97-card-slot.is-sold {
+  opacity: 0.42;
+}
+
+.s97-card-slot img {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  display: block;
+  border: 1px solid #090705;
+}
+
+.s97-card-price-bar {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 4px;
+  background: #1c1813;
+  border: 1px solid #594d3b;
+  font-size: 0.76rem;
+  color: var(--s97-gold);
+}
+
+.s97-card-slot .s97-btn--sm {
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 0.72rem;
+}
+
+.s97-scroll-body {
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.s97-wiseman-banner {
+  height: 118px;
+  background-color: #0b0908;
+  background-image: url('/assets/shandalar1997/screens/wiseman3.webp');
+  background-size: contain;
+  background-position: right center;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  border: 2px solid;
+  border-color: var(--s97-bevel-dark) #75654e #75654e var(--s97-bevel-dark);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.s97-tavern-entry {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.s97-tavern-entry--framed {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.s97-newsback-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background-color: #24100c;
+  background-image:
+    linear-gradient(90deg, rgba(22, 10, 8, 0.84) 0%, rgba(28, 14, 10, 0.48) 55%, rgba(22, 10, 8, 0.78) 100%),
+    url('/assets/shandalar1997/screens/newsback.webp');
+  background-size: auto, cover;
+  background-position: center, center 42%;
+  image-rendering: pixelated;
+  border-bottom: 1px solid #6b5332;
+  color: #fcebc0;
+  font-size: 0.96rem;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.88);
+}
+
+.s97-newsback-sub {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  color: #e6caa0;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.s97-tavern-entry-body {
+  padding: 8px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.s97-clueback-panel {
+  background-color: #16100c;
+  background-image:
+    linear-gradient(180deg, rgba(16, 12, 9, 0.72) 0%, rgba(12, 9, 7, 0.86) 100%),
+    url('/assets/shandalar1997/screens/clueback.webp');
+  background-size: auto, cover;
+  background-position: center;
+  image-rendering: pixelated;
+  border: 1px solid var(--plaque-border);
+  color: var(--s97-ink);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.65);
+}
+
+.s97-clue-item {
+  font-size: 0.84rem;
+  border-left: 2px solid var(--plaque-primary-border);
+  padding: 3px 0 3px 9px;
+  background: rgba(10, 8, 6, 0.48);
+  color: var(--s97-ink);
+}
+
+.s97-tavern-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.s97-wm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+/* ==========================================================================
+   3. AUTHENTIC 1997 ISOMETRIC DUNGEON & CASTLE CRAWL (`cavebkgd.png`, `dungeon*.png`)
+   ========================================================================== */
+.s97-dungeon-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #221e19 0%, #13100d 100%);
+  border-bottom: 1px solid var(--plaque-border);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  z-index: 3;
+}
+
+.s97-dungeon-rule-line {
+  font-size: 0.84rem;
+  color: var(--s97-ink-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.s97-dungeon-rule-btn {
+  background: none;
+  border: none;
+  border-bottom: 1px dotted var(--s97-gold);
+  color: var(--s97-gold);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.s97-dungeon-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #100d0b url('/assets/shandalar1997/screens/cavebkgd.webp') repeat;
+  image-rendering: pixelated;
+  overflow: hidden;
+}
+
+.s97-dungeon-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+
+.s97-dungeon-actionbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, #1e1a16 0%, #100e0b 100%);
+  border-top: 1px solid var(--plaque-border);
+  box-shadow: inset 0 1px 0 var(--plaque-gleam);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  z-index: 3;
+}
+
+.s97-dungeon-chamber-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.s97-dungeon-chamber-name {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  color: var(--s97-gold);
+}
+
+.s97-dungeon-chamber-desc {
+  font-size: 0.84rem;
+  color: var(--s97-ink-dim);
+}
+
+.s97-dungeon-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Vault Treasure Reveal */
+.s97-vault-window {
+  width: min(560px, 100%);
+}
+
+.s97-vault-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.s97-vault-cards {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.s97-vault-card {
+  width: 190px;
+  padding: 4px;
+  background: #14100c;
+  border: 2px solid var(--s97-gold);
+  box-shadow: 0 0 24px rgba(230, 194, 110, 0.35);
+  cursor: pointer;
+}
+
+.s97-vault-card img {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  display: block;
+}
+
+/* ==========================================================================
+   4. AUTHENTIC 1997 `DECK.EXE` 3-COLUMN DECK BUILDER (`seedeck.png`, `face_black.png`)
+   ========================================================================== */
+.s97-deck-screen {
+  background: #181512;
+}
+
+.s97-deck-mobile-bar {
+  display: none;
+  padding: 5px 8px;
+  background: linear-gradient(180deg, #201c18 0%, #12100d 100%);
+  border-bottom: 1px solid var(--plaque-border);
+  gap: 5px;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.s97-deck-mobile-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.s97-deck-grid-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 262px 1fr 236px;
+  overflow: hidden;
+}
+
+.s97-deck-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: linear-gradient(180deg, #25211c 0%, #161310 100%);
+  border-right: 2px solid var(--s97-bevel-dark);
+  overflow-y: auto;
+}
+
+.s97-deck-zoom-frame {
+  padding: 4px;
+  background: #110e0b;
+  border: 2px solid;
+  border-color: var(--s97-bevel-dark) #786952 #786952 var(--s97-bevel-dark);
+}
+
+.s97-deck-stats-box {
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+
+.s97-legality-line {
+  font-weight: 700;
+  color: #8ee0a3;
+}
+
+.s97-legality-line.is-illegal {
+  color: #ff9a8a;
+}
+
+.s97-pip-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #3c3429;
+  font-size: 0.74rem;
+  color: var(--s97-ink-dim);
+}
+
+.s97-deck-left-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.s97-deck-left-actions-row {
+  display: flex;
+  gap: 6px;
+}
+
+.s97-deck-left-actions-row > * {
+  flex: 1 1 0;
+}
+
+.s97-deck-center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.s97-deck-filterbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  background: linear-gradient(180deg, #201c18 0%, #12100d 100%);
+  border-bottom: 1px solid rgba(111, 90, 61, 0.55);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.s97-mana-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.s97-filter-btn {
+  min-height: 26px;
+  min-width: 26px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+
+.s97-deck-search {
+  flex: 1 1 130px;
+  min-width: 104px;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  border: 1px solid rgba(111, 90, 61, 0.65);
+}
+
+.s97-select {
+  min-height: 26px;
+  padding: 2px 7px;
+  border-radius: 1px;
+  border: 1px solid var(--plaque-border);
+  background: #171310;
+  color: var(--plaque-ink);
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.s97-deck-collection-felt {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.s97-collection-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+}
+
+.s97-coll-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px;
+  background: rgba(12, 10, 8, 0.62);
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.s97-coll-card:hover {
+  border-color: var(--s97-gold);
+  background: rgba(28, 22, 15, 0.88);
+}
+
+.s97-coll-card.is-in-deck {
+  border-color: #79a86b;
+}
+
+.s97-coll-card img {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  display: block;
+  border: 1px solid #0a0806;
+}
+
+.s97-coll-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 4px;
+  background: #1c1813;
+  border: 1px solid #4e4436;
+  font-size: 0.72rem;
+  color: var(--s97-ink);
+}
+
+.s97-coll-card-foot strong {
+  color: var(--s97-gold);
+}
+
+.s97-new-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: #7c5617;
+  border: 1px solid #e6c26e;
+  color: #fff6d9;
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 4px;
+  letter-spacing: 0.05em;
+}
+
+.s97-zoom-tap-btn {
+  display: none;
+  position: absolute;
+  bottom: 27px;
+  left: 6px;
+  background: rgba(18, 15, 11, 0.92);
+  border: 1px solid var(--s97-gold-dim);
+  color: var(--s97-gold);
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.s97-deck-right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: linear-gradient(180deg, #25211c 0%, #161310 100%);
+  border-left: 2px solid var(--s97-bevel-dark);
+}
+
+.s97-deck-slots-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  border-bottom: 1px solid rgba(111, 90, 61, 0.55);
+  background: #171310;
+  flex-shrink: 0;
+}
+
+.s97-deck-slots-bar .s97-btn {
+  flex: 1 1 0;
+  min-height: 28px;
+  padding: 3px 5px;
+  font-size: 0.73rem;
+  border: none;
+  border-right: 1px solid rgba(111, 90, 61, 0.4);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.s97-deck-slots-bar .s97-btn:last-child {
+  border-right: none;
+}
+
+.s97-deck-name-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #483e31;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  color: var(--s97-gold);
+  flex-shrink: 0;
+}
+
+.s97-deck-list-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.s97-deck-group-title {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s97-gold-dim);
+  border-bottom: 1px solid #493f32;
+  padding-bottom: 2px;
+  margin-bottom: 3px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.s97-deck-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 5px;
+  background: rgba(16, 13, 10, 0.65);
+  border: 1px solid #3c342a;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.s97-deck-row:hover {
+  background: rgba(68, 53, 30, 0.66);
+  border-color: var(--s97-gold-dim);
+}
+
+.s97-deck-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.s97-lock-btn {
+  padding: 1px 5px;
+  font-size: 0.68rem;
+  background: #2b251d;
+  border: 1px solid #6b5d47;
+  color: var(--s97-ink-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.s97-lock-btn.is-locked {
+  background: #5b431c;
+  border-color: var(--s97-gold);
+  color: #fff6dc;
+}
+
+/* ==========================================================================
+   5. AUTHENTIC 1997 VICTORY (`wingame.png`) & GAME OVER (`losedul2.png`)
+   ========================================================================== */
+.s97-endgame-screen {
+  overflow-y: auto;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background:
+    linear-gradient(180deg, rgba(16, 12, 8, 0.55) 0%, rgba(12, 9, 6, 0.82) 100%),
+    url('/assets/shandalar1997/screens/wingame.webp');
+  background-size: auto, cover;
+  background-position: center;
+  image-rendering: pixelated;
+}
+
+.s97-endgame-screen--defeat {
+  background:
+    linear-gradient(180deg, rgba(10, 8, 10, 0.45) 0%, rgba(8, 6, 8, 0.85) 100%),
+    url('/assets/shandalar1997/screens/losedul2.webp');
+  background-size: auto, cover;
+  background-position: center;
+}
+
+.s97-endgame-frame {
+  width: min(720px, 100%);
+  padding: 10px;
+}
+
+.s97-endgame-banner-pair {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 4px;
+  background: #0d0a08;
+}
+
+.s97-endgame-banner-img {
+  width: 100%;
+  height: 176px;
+  object-fit: cover;
+  border: 1px solid var(--plaque-border);
+  image-rendering: pixelated;
+  display: block;
+}
+
+.s97-endgame-banner-img--celeb {
+  object-position: center 18%;
+}
+
+.s97-endgame-banner-img--horizon {
+  object-position: center 55%;
+}
+
+.s97-endgame-scroll {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  text-align: center;
+}
+
+.s97-endgame-score {
+  width: 100%;
+  padding: 10px 14px;
+  border-top: 2px double #735a33;
+  border-bottom: 2px double #735a33;
+}
+
+.s97-endgame-score--sanctum {
+  background-color: #14111b;
+  background-image:
+    linear-gradient(180deg, rgba(16, 13, 24, 0.72) 0%, rgba(12, 10, 18, 0.86) 100%),
+    url('/assets/shandalar1997/screens/winbak01.webp');
+  background-size: auto, cover;
+  background-position: center, center 25%;
+  image-rendering: pixelated;
+  border: 1px solid var(--plaque-primary-border);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.65);
+}
+
+.s97-endgame-years {
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 3.4vw, 2.2rem);
+  font-weight: 700;
+  color: #f4d682;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.s97-chronicle-ledger {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 20px;
+  text-align: left;
+  font-size: 0.88rem;
+  border-bottom: 1px solid #8c7248;
+  padding-bottom: 12px;
+}
+
+.s97-ledger-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px dotted rgba(90, 68, 36, 0.4);
+  padding-bottom: 2px;
+}
+
+.s97-endgame-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS: FOLD (768×820) & PHONE (390×844)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .s97-title-screen {
+    background-image:
+      linear-gradient(180deg, rgba(16, 13, 24, 0.16) 0%, rgba(16, 13, 24, 0.04) 48%, rgba(12, 9, 16, 0.9) 68%, #0d0a10 100%),
+      url('/assets/shandalar1997/screens/title.webp');
+    background-size: auto, 100% auto;
+    background-position: center, center 24px;
+    background-repeat: no-repeat, no-repeat;
+  }
+
+  .s97-title-plaque-wrap,
+  .s97-title-plaque-wrap.has-continue {
+    margin-top: clamp(360px, 46vh, 420px);
+  }
+}
+
+@media (max-width: 960px) {
+  .s97-deck-grid-shell {
+    grid-template-columns: 184px 1fr 236px;
+  }
+
+  .s97-deck-left {
+    padding: 7px;
+  }
+
+  .s97-deck-row {
+    padding: 3px 4px;
+    gap: 4px;
+    font-size: 0.77rem;
+  }
+
+  .s97-deck-row .s97-mana--sm {
+    width: 14px;
+    height: 14px;
+    font-size: 0.6rem;
+  }
+
+  .s97-shop-layout {
+    grid-template-columns: 205px 1fr;
+  }
+
+  .s97-collection-card-grid,
+  .s97-card-shelf-grid {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .s97-title-screen {
+    background-image:
+      linear-gradient(180deg, rgba(16, 13, 24, 0.2) 0%, rgba(16, 13, 24, 0.05) 38%, rgba(12, 9, 16, 0.92) 50%, #0d0a10 100%),
+      url('/assets/shandalar1997/screens/title.webp');
+    background-size: auto, 100% auto;
+    background-position: center, center 42px;
+    background-repeat: no-repeat, no-repeat;
+  }
+
+  .s97-title-stage {
+    padding: 44px 12px 18px;
+  }
+
+  .s97-title-plaque-wrap,
+  .s97-title-plaque-wrap.has-continue {
+    margin-top: clamp(248px, 34vh, 300px);
+    padding-top: 0;
+  }
+
+  .s97-creator-top {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .s97-town-topbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .s97-town-bottom-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+  }
+
+  .s97-town-bottom-bar .s97-btn {
+    max-width: none;
+    min-height: 31px;
+    padding: 4px 4px;
+    font-size: 0.72rem;
+    border-left: none;
+    border-right: 1px solid rgba(111, 90, 61, 0.38);
+    border-bottom: 1px solid rgba(111, 90, 61, 0.34);
+  }
+
+  .s97-town-bottom-bar .s97-btn:nth-child(4),
+  .s97-town-bottom-bar .s97-btn:last-child {
+    border-right: none;
+  }
+
+  .s97-town-bottom-bar .s97-btn:nth-child(n + 5) {
+    border-bottom: none;
+  }
+
+  .s97-town-bottom-bar #town-leave-btn {
+    grid-column: span 2;
+  }
+
+  .s97-shop-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .s97-shop-zoom-col {
+    display: none;
+  }
+
+  .s97-zoom-tap-btn {
+    display: inline-block;
+  }
+
+  .s97-wiseman-banner {
+    height: auto;
+    background-image: none;
+  }
+
+  /* Deck Builder Phone Mode */
+  .s97-deck-mobile-bar {
+    display: flex;
+  }
+
+  .s97-deck-grid-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .s97-deck-left {
+    display: none;
+  }
+
+  .s97-deck-center.is-mobile-hidden,
+  .s97-deck-right.is-mobile-hidden {
+    display: none;
+  }
+
+  .s97-deck-slots-bar {
+    display: none;
+  }
+
+  .s97-collection-card-grid,
+  .s97-card-shelf-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .s97-chronicle-ledger {
+    grid-template-columns: 1fr;
+  }
+
+  .s97-endgame-banner-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .s97-endgame-banner-img--horizon {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .s97-screen[data-town-kind="city"] .s97-town-viewport {
+    background-position: 32% center;
+  }
+}

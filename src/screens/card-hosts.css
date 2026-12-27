@@ -1,0 +1,95 @@
+/* ==========================================================================
+   New Shandalar — Shared Card Face Host & Deck Builder Toggle Layout
+   Imported directly by `src/screens/ui-helpers.ts` so Town, Deck Builder,
+   Dungeon Vault, and Card Inspector all render crisp 5:7 Classic & Vector
+   card faces without touching `screens.css`.
+   ========================================================================== */
+
+.s97-card-slot .sh-cface-host,
+.s97-coll-card .sh-cface-host,
+.s97-vault-card .sh-cface-host {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  background: #14100c;
+  border: 1px solid #090705;
+  overflow: hidden;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.s97-coll-card .s97-zoom-tap-btn,
+.s97-coll-card .s97-new-tag {
+  z-index: 3;
+}
+
+.s97-vault-card .sh-cface-host {
+  border: none;
+}
+
+.s97-zoom-card-host {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border: 2px solid #0b0806;
+  background: #14100c;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.s97-inspector-card-host {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 5 / 7;
+  border: 2px solid #0e0b08;
+  background: #14100c;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+/* Ensure inline SVG mana pips from `src/cards/mana-svg.ts` sit cleanly in deck rows & inspector */
+.s97-mana-row .sh-mana-pip {
+  vertical-align: middle;
+}
+
+/* Deck Builder toolbar Card View toggle (Desktop/Fold filterbar + Phone header above Cards|Deck) */
+.s97-deck-desktop-cv {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.s97-deck-mobile-cv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.s97-deck-mobile-cv .sh-cv-control {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.s97-deck-mobile-cv .sh-cv-radiogroup {
+  flex: 1 1 auto;
+}
+
+.s97-deck-mobile-cv .sh-cv-option {
+  flex: 1 1 0;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 680px) {
+  .s97-deck-desktop-cv {
+    display: none;
+  }
+}

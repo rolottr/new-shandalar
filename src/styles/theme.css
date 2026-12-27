@@ -1,0 +1,629 @@
+/* Latin-only WOFF2 font faces (drops 351 KB legacy .woff + 181 KB non-Latin subsets) */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/cinzel/files/cinzel-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/cinzel/files/cinzel-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Crisp unmistakable digits (0-9) inside Cinzel display headers & buttons */
+@font-face {
+  font-family: 'CinzelDigits';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'CinzelDigits';
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+/* Authentic 1997 MicroProse Magic: The Gathering (Shandalar) Full WOFF2 Fonts */
+@font-face {
+  font-family: 'Goudy Medieval';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/assets/shandalar1997/fonts/GoudyMedieval-Pre8th.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Magic Medieval';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/assets/shandalar1997/fonts/MagicMedieval.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'MPlantin';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('/assets/shandalar1997/fonts/MPlantin-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'MPlantin';
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url('/assets/shandalar1997/fonts/MPlantin-Bold.woff2') format('woff2');
+}
+
+/* ==========================================================================
+   New Shandalar — Authentic 1997 MicroProse PC RPG Chrome
+   Real 1997 MicroProse Shandalar sprites, marble/stone bevels & MTG fonts.
+   ========================================================================== */
+
+:root {
+  /* Authentic 1997 MTG Typography (crisp numerals via CinzelDigits / Inter) */
+  --font-display: 'CinzelDigits', 'Goudy Medieval', 'Magic Medieval', 'Cinzel', Georgia, serif;
+  --font-title-1997: 'Magic Medieval', 'Goudy Medieval', 'Cinzel', Georgia, serif;
+  --font-body: 'MPlantin', 'Atkinson Hyperlegible', Georgia, serif;
+  --font-ui: 'Atkinson Hyperlegible', system-ui, -apple-system, sans-serif;
+  --font-num: 'Inter', system-ui, sans-serif;
+
+  /* 1997 MicroProse Carved Stone & Bronze Bevels */
+  --bevel-hi: #9a8868;
+  --bevel-hi-soft: #7b6c52;
+  --bevel-mid: #5a4c3a;
+  --bevel-lo: #18130d;
+  --bevel-deep: #0e0b08;
+
+  --stone-bg: #23201b;
+  --stone-surface: #2f2a22;
+  --stone-raised: #3a342a;
+  --stone-inset: #191612;
+
+  /* Backward-compatible stone token aliases */
+  --bg-obsidian: #15120e;
+  --stone-deep: #23201b;
+  --stone-dark: #28241d;
+  --stone-mid: #2f2a22;
+  --stone-elevated: #3a342a;
+  --stone-border: #6f5f47;
+  --stone-border-hi: #9a8868;
+  --stone-shadow: rgba(0, 0, 0, 0.72);
+
+  /* Classic 1997 Aged Parchment Scrolls */
+  --parchment-bg: #dccba8;
+  --parchment-light: #e5d6b7;
+  --parchment-mid: #dccba8;
+  --parchment-dark: #c5b085;
+  --parchment-edge: #7c6744;
+  --parchment-ink: #1b1209;
+  --parchment-ink-muted: #4c3b25;
+
+  /* Classic 1997 Tabletop Felt */
+  --felt-bg: #183726;
+  --felt-mid: #1e422e;
+  --felt-dark: #10261a;
+
+  /* Antique Bronze, Gold & Iron Accents */
+  --gold-bright: #e4c472;
+  --gold-mid: #bfa054;
+  --gold-antique: #8c7036;
+  --gold-deep: #523e1b;
+  --ember-red: #9e2d22;
+  --ember-glow: #d44d3c;
+  --emerald-ok: #388856;
+
+  /* Refined 1997 MicroProse Engraved Slate & Antique-Bronze Plaque Tokens */
+  --plaque-bg: linear-gradient(180deg, #221d1a 0%, #13100e 100%);
+  --plaque-bg-hover: linear-gradient(180deg, #2c2520 0%, #191512 100%);
+  --plaque-bg-active: linear-gradient(180deg, #110e0c 0%, #1c1815 100%);
+  --plaque-quiet-bg: rgba(15, 12, 10, 0.78);
+  --plaque-quiet-bg-hover: rgba(26, 21, 17, 0.88);
+  --plaque-border: #6f5a3d;
+  --plaque-border-quiet: rgba(120, 99, 68, 0.55);
+  --plaque-border-hover: #ba9556;
+  --plaque-gleam: rgba(235, 208, 150, 0.14);
+  --plaque-ink: #efe4cc;
+  --plaque-ink-muted: #c2b296;
+
+  /* Burnished Bronze-Amber & Crimson-Garnet Primary Enamel */
+  --plaque-primary-bg: linear-gradient(180deg, #533219 0%, #311b0c 100%);
+  --plaque-primary-bg-hover: linear-gradient(180deg, #643d20 0%, #3c220f 100%);
+  --plaque-primary-bg-active: linear-gradient(180deg, #291609 0%, #442812 100%);
+  --plaque-primary-border: #b8914f;
+  --plaque-primary-ink: #fdf3dc;
+
+  --plaque-crimson-bg: linear-gradient(180deg, #5d1d19 0%, #360f0d 100%);
+  --plaque-crimson-bg-hover: linear-gradient(180deg, #70241f 0%, #431310 100%);
+  --plaque-crimson-bg-active: linear-gradient(180deg, #2d0c0a 0%, #4d1713 100%);
+  --plaque-crimson-border: #b87456;
+  --plaque-crimson-ink: #fcece6;
+
+  /* Text on Carved Stone */
+  --ink-light: #f0e6cf;
+  --ink-secondary: #cbbda2;
+  --ink-muted: #9b8e77;
+
+  /* Five Colors of Magic (Classic 1997 Palette) */
+  --mana-w: #f3e9c8;
+  --mana-w-ink: #2c2411;
+  --mana-u: #2e76c4;
+  --mana-u-deep: #15375f;
+  --mana-b: #78559e;
+  --mana-b-deep: #231630;
+  --mana-r: #c94430;
+  --mana-r-deep: #5e1b11;
+  --mana-g: #358c52;
+  --mana-g-deep: #163d23;
+  --mana-c: #ada596;
+
+  /* Sharp Classic 1997 Geometry */
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --shadow-stone: 0 4px 12px rgba(0, 0, 0, 0.7);
+  --shadow-card: 2px 3px 6px rgba(0, 0, 0, 0.65);
+
+  /* Crisp Mechanical Motion */
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg-obsidian);
+  color: var(--ink-light);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+#app,
+.shandalar-root {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-obsidian);
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+.tabular-nums {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp Pixel-Art Scaling for Authentic 1997 .PIC & .SPR Bitmaps */
+.pixel-art,
+.sh1997-pixel {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ==========================================================================
+   Authentic 1997 MicroProse Carved-Stone, Inset & Parchment Chrome
+   ========================================================================== */
+
+.stone-frame {
+  background-color: var(--stone-surface);
+  background-image: linear-gradient(180deg, #2b2620 0%, #1b1814 100%);
+  border-style: solid;
+  border-width: 2px;
+  border-top-color: var(--bevel-hi);
+  border-left-color: var(--bevel-hi);
+  border-right-color: var(--bevel-lo);
+  border-bottom-color: var(--bevel-lo);
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 240, 205, 0.14),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.55),
+    0 3px 10px rgba(0, 0, 0, 0.65);
+  color: var(--ink-light);
+}
+
+.stone-inset {
+  background-color: var(--stone-inset);
+  border-style: solid;
+  border-width: 2px;
+  border-top-color: var(--bevel-lo);
+  border-left-color: var(--bevel-lo);
+  border-right-color: var(--bevel-hi-soft);
+  border-bottom-color: var(--bevel-hi-soft);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 4px rgba(0, 0, 0, 0.75);
+  color: var(--ink-light);
+}
+
+.parchment-panel {
+  font-family: var(--font-body);
+  background-color: var(--parchment-bg);
+  background-image: linear-gradient(180deg, #e8d9ba 0%, #d2be94 100%);
+  border-style: solid;
+  border-width: 2px;
+  border-top-color: var(--bevel-hi);
+  border-left-color: var(--bevel-hi);
+  border-right-color: var(--bevel-lo);
+  border-bottom-color: var(--bevel-lo);
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 18px rgba(92, 66, 28, 0.25),
+    0 4px 14px rgba(0, 0, 0, 0.6);
+  color: var(--parchment-ink);
+}
+
+.leather-panel {
+  background-color: #2b231c;
+  background-image: linear-gradient(180deg, #2e251d 0%, #1c1611 100%);
+  border-style: solid;
+  border-width: 2px;
+  border-top-color: var(--bevel-hi);
+  border-left-color: var(--bevel-hi);
+  border-right-color: var(--bevel-lo);
+  border-bottom-color: var(--bevel-lo);
+  border-radius: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+  color: var(--ink-light);
+}
+
+.table-felt-surface {
+  background-color: var(--felt-bg);
+  background-image: url('/assets/shandalar1997/duel/terr_greenpatt.webp');
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+
+/* Refined 1997 MicroProse Engraved Slate & Antique-Bronze Plaques */
+.ornate-btn,
+.s97-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: 1px;
+  border: 1px solid var(--plaque-border);
+  background: var(--plaque-bg);
+  color: var(--plaque-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.78rem;
+  line-height: 1.15;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  user-select: none;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.78);
+  box-shadow:
+    inset 0 1px 0 var(--plaque-gleam),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 1px 3px rgba(0, 0, 0, 0.55);
+  transition:
+    border-color 90ms ease,
+    background 90ms ease,
+    color 90ms ease,
+    transform 60ms ease;
+}
+
+.ornate-btn:hover:not(:disabled),
+.s97-btn:hover:not(:disabled) {
+  border-color: var(--plaque-border-hover);
+  background: var(--plaque-bg-hover);
+  color: #fff6e2;
+  box-shadow:
+    inset 0 1px 0 rgba(240, 214, 158, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 1px 5px rgba(0, 0, 0, 0.65);
+}
+
+.ornate-btn:active:not(:disabled),
+.s97-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  background: var(--plaque-bg-active);
+  border-color: var(--plaque-border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.78);
+}
+
+.ornate-btn:focus-visible,
+.s97-btn:focus-visible {
+  outline: 1px solid var(--gold-bright);
+  outline-offset: 1px;
+}
+
+.ornate-btn:disabled,
+.s97-btn:disabled {
+  background: rgba(20, 17, 14, 0.72);
+  border-color: rgba(94, 79, 57, 0.35);
+  color: #796f5e;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.ornate-btn--primary,
+.s97-btn--primary {
+  min-height: 32px;
+  background: var(--plaque-primary-bg);
+  border-color: var(--plaque-primary-border);
+  color: var(--plaque-primary-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(248, 221, 164, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.68),
+    0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.ornate-btn--primary:hover:not(:disabled),
+.s97-btn--primary:hover:not(:disabled) {
+  background: var(--plaque-primary-bg-hover);
+  border-color: #d4ae69;
+  color: #fffaf0;
+}
+
+.ornate-btn--primary:active:not(:disabled),
+.s97-btn--primary:active:not(:disabled) {
+  background: var(--plaque-primary-bg-active);
+}
+
+.ornate-btn--danger,
+.s97-btn--danger {
+  background: var(--plaque-crimson-bg);
+  border-color: var(--plaque-crimson-border);
+  color: var(--plaque-crimson-ink);
+}
+
+.ornate-btn--danger:hover:not(:disabled),
+.s97-btn--danger:hover:not(:disabled) {
+  background: var(--plaque-crimson-bg-hover);
+  border-color: #d18a6c;
+  color: #fff4ef;
+}
+
+.ornate-btn--danger:active:not(:disabled),
+.s97-btn--danger:active:not(:disabled) {
+  background: var(--plaque-crimson-bg-active);
+}
+
+.ornate-btn--quiet,
+.s97-btn--quiet {
+  background: var(--plaque-quiet-bg);
+  border-color: var(--plaque-border-quiet);
+  color: var(--plaque-ink-muted);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 208, 150, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.ornate-btn--quiet:hover:not(:disabled),
+.s97-btn--quiet:hover:not(:disabled) {
+  background: var(--plaque-quiet-bg-hover);
+  border-color: var(--plaque-border-hover);
+  color: var(--plaque-ink);
+}
+
+/* Classic Mana Symbol Pips */
+.mana-pip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 0.72rem;
+  border: 1px solid #18130d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.mana-pip--W { background: var(--mana-w); color: var(--mana-w-ink); }
+.mana-pip--U { background: var(--mana-u); color: #fff; }
+.mana-pip--B { background: var(--mana-b); color: #fff; }
+.mana-pip--R { background: var(--mana-r); color: #fff; }
+.mana-pip--G { background: var(--mana-g); color: #fff; }
+.mana-pip--C { background: var(--mana-c); color: #1b1713; }
+
+/* Classic Square Carved Scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--stone-inset);
+  border-left: 1px solid var(--bevel-lo);
+}
+::-webkit-scrollbar-thumb {
+  background: #4e4538;
+  border: 1px solid;
+  border-top-color: var(--bevel-hi);
+  border-left-color: var(--bevel-hi);
+  border-right-color: var(--bevel-lo);
+  border-bottom-color: var(--bevel-lo);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #615646;
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Loading / Boot Shell */
+.boot-shell {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background-color: var(--bg-obsidian);
+}
+
+.boot-card {
+  max-width: 480px;
+  width: 100%;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.boot-title {
+  font-size: 1.45rem;
+  color: var(--gold-bright);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Classic 1997 Pause / System Dialog */
+.shandalar-pause-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(10, 8, 6, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.shandalar-pause-dialog {
+  width: min(370px, 100%);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-width: 1px;
+  border-color: var(--plaque-border);
+}
+
+.shandalar-pause-settings {
+  padding: 6px 0 2px;
+}
+
+.shandalar-route-error {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2500;
+  width: min(460px, calc(100vw - 24px));
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.shandalar-pause-title {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--gold-bright);
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(111, 90, 61, 0.55);
+}
+
+.shandalar-pause-meta {
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.shandalar-pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shandalar-pause-status {
+  min-height: 18px;
+  font-size: 0.82rem;
+  color: var(--gold-bright);
+}

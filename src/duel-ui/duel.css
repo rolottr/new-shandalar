@@ -1,0 +1,2355 @@
+/* ==========================================================================
+   New Shandalar — Iconic 1997 MicroProse Shandalar Duel Tabletop
+   Sharp 2px 3D beveled carved stone, aged bronze, parchment scroll, and calm
+   classic dark forest-green tabletop felt with REAL 5:7 classic MTG cards
+   and TRUE 90° sideways tapping.
+   ========================================================================== */
+
+.sh-duel-root {
+  --sh-font-title: 'Goudy Medieval', 'Magic Medieval', 'Cinzel', Georgia, serif;
+  --sh-font-body: 'MPlantin', Georgia, 'Palatino Linotype', 'Times New Roman', serif;
+  --sh-font-num: 'MPlantin', Georgia, 'Palatino Linotype', 'Times New Roman', serif;
+
+  --sh-bevel-hi: var(--bevel-hi, #9a8868);
+  --sh-bevel-lo: var(--bevel-lo, #18130d);
+  --sh-stone-bg: var(--stone-bg, #23201b);
+  --sh-stone-surface: var(--stone-surface, #2f2a22);
+  --sh-stone-inset: var(--stone-inset, #181511);
+  --sh-parchment: var(--parchment-bg, #dccba8);
+  --sh-parchment-ink: var(--parchment-ink, #1b1209);
+  --sh-gold: #d8b25c;
+  --sh-gold-bright: #f2d488;
+  --sh-text: #efe5cf;
+  --sh-text-muted: #bfb296;
+  --sh-felt-base: var(--felt-bg, #183726);
+
+  /* Classic 5:7 MTG Card Dimensions (Desktop 1440×900) */
+  --tcard-w: 84px;
+  --tcard-h: 118px;
+  --land-w: 76px;
+  --land-h: 106px;
+  --hand-w: 102px;
+  --hand-h: 142px;
+
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--sh-font-body);
+  color: var(--sh-text);
+  background: #14120f;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+
+.sh-duel-root [hidden] {
+  display: none !important;
+}
+
+/* Per-color readability glazes for authentic 5-color 1997 marble slabs (face_{white,blue,black,red,green}.png) */
+.sh-duel-root {
+  --sh-column-glaze: linear-gradient(180deg, rgba(24, 21, 17, 0.36) 0%, rgba(13, 11, 9, 0.54) 100%);
+  --sh-frame-glaze: linear-gradient(180deg, rgba(24, 20, 16, 0.5) 0%, rgba(12, 10, 8, 0.68) 100%);
+}
+.sh-duel-root[data-player-color='W'] {
+  --sh-column-glaze: linear-gradient(180deg, rgba(24, 22, 26, 0.28) 0%, rgba(16, 15, 19, 0.42) 100%);
+  --sh-frame-glaze: linear-gradient(180deg, rgba(16, 14, 13, 0.68) 0%, rgba(10, 9, 9, 0.8) 100%);
+}
+.sh-duel-root[data-player-color='U'] {
+  --sh-column-glaze: linear-gradient(180deg, rgba(10, 17, 28, 0.44) 0%, rgba(6, 11, 19, 0.6) 100%);
+  --sh-frame-glaze: linear-gradient(180deg, rgba(10, 16, 26, 0.6) 0%, rgba(6, 10, 18, 0.74) 100%);
+}
+.sh-duel-root[data-player-color='R'] {
+  --sh-column-glaze: linear-gradient(180deg, rgba(26, 11, 8, 0.42) 0%, rgba(15, 7, 5, 0.58) 100%);
+  --sh-frame-glaze: linear-gradient(180deg, rgba(24, 10, 8, 0.58) 0%, rgba(14, 6, 5, 0.72) 100%);
+}
+.sh-duel-root[data-player-color='G'] {
+  --sh-column-glaze: linear-gradient(180deg, rgba(9, 20, 13, 0.42) 0%, rgba(6, 13, 8, 0.58) 100%);
+  --sh-frame-glaze: linear-gradient(180deg, rgba(9, 18, 12, 0.58) 0%, rgba(6, 12, 8, 0.72) 100%);
+}
+
+/* Override any global chrome textures inside Duel Screen with ONLY the player's own 1997 marble face */
+.sh-duel-root .stone-frame {
+  background-color: #1f1b16;
+  background-image:
+    var(--sh-frame-glaze),
+    var(--sh-marble-face-url, none);
+  background-size: auto, 345px 260px;
+}
+
+.sh-duel-root .parchment-panel {
+  background-color: #dfd0ad;
+  background-image:
+    radial-gradient(ellipse 92% 88% at 48% 42%, rgba(248, 239, 214, 0.92) 0%, rgba(224, 203, 162, 0.88) 62%, rgba(193, 166, 118, 0.96) 100%),
+    linear-gradient(135deg, rgba(145, 112, 62, 0.14) 0%, rgba(255, 248, 228, 0.18) 48%, rgba(128, 96, 48, 0.16) 100%);
+  background-size: 100% 100%, 100% 100%;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+}
+
+.sh-duel-root.is-full-control .sh-tabletop {
+  box-shadow: inset 0 0 0 3px #d9a43b;
+}
+
+.sh-duel-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Subtle damped hit-shake */
+.sh-duel-shell.sh-hit-shake {
+  animation: sh-damped-shake 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes sh-damped-shake {
+  0% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-2px, 1.5px, 0); }
+  55% { transform: translate3d(2px, -1.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+/* Overlays */
+.sh-duel-svg-overlay,
+.sh-vfx-canvas-wrap,
+.sh-vfx-floater-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sh-duel-svg-overlay { z-index: 15; overflow: visible; }
+.sh-vfx-canvas-wrap { z-index: 25; }
+.sh-vfx-canvas { width: 100%; height: 100%; display: block; }
+.sh-vfx-floater-layer { z-index: 30; overflow: hidden; }
+
+.sh-svg-line {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+.sh-svg-line.is-attack { stroke: #f24b36; stroke-width: 2.9; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)); }
+.sh-svg-line.is-attack.is-blocked-muted { stroke: #ff624a; stroke-width: 2.3; stroke-dasharray: 6 4; opacity: 0.76; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)); }
+.sh-svg-line.is-block { stroke: #52b8f5; stroke-width: 2.6; }
+.sh-svg-line.is-tentative { stroke-dasharray: 7 4; opacity: 0.92; }
+.sh-svg-line.is-stack-ribbon { stroke: #e8c266; stroke-width: 2.2; opacity: 0.9; }
+.sh-svg-line.is-target-line { stroke: #f2d488; stroke-width: 2.6; }
+.sh-svg-line.is-drag-tether { stroke: #f2d488; stroke-width: 3; stroke-dasharray: 8 4; }
+
+.sh-dmg-floater {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800;
+  font-size: 1.2rem;
+  padding: 2px 7px;
+  border-radius: 2px;
+  border: 1px solid #18130d;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  animation: sh-float-up 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.sh-dmg-floater.is-heavy { font-size: 1.5rem; }
+.sh-dmg-floater--damage { color: #ff7a5c; background: rgba(42, 10, 7, 0.9); border-color: #d95238; }
+.sh-dmg-floater--heal { color: #79e899; background: rgba(10, 38, 19, 0.9); border-color: #49b068; }
+.sh-dmg-floater--mana_burn { color: #d69cff; background: rgba(34, 14, 48, 0.92); border-color: #9e62c7; }
+.sh-dmg-floater--prevented { color: #c7e8ff; background: rgba(14, 32, 48, 0.9); border-color: #62a8d9; font-size: 0.88rem; }
+@keyframes sh-float-up {
+  0% { opacity: 0; transform: translate(-50%, -25%) scale(0.8); }
+  20% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -135%) scale(0.96); }
+}
+
+/* ==========================================================================
+   Refined 1997 MicroProse Engraved Slate & Antique-Bronze Plaques
+   ========================================================================== */
+
+.sh-bevel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 1px;
+  border: 1px solid var(--plaque-border, #6f5a3d);
+  background: var(--plaque-bg, linear-gradient(180deg, #221d1a 0%, #13100e 100%));
+  box-shadow:
+    inset 0 1px 0 var(--plaque-gleam, rgba(235, 208, 150, 0.14)),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 1px 3px rgba(0, 0, 0, 0.52);
+  color: var(--plaque-ink, #efe4cc);
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+  font-size: 0.76rem;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+.sh-bevel-btn:hover:not(:disabled) {
+  border-color: var(--plaque-border-hover, #ba9556);
+  background: var(--plaque-bg-hover, linear-gradient(180deg, #2e2721 0%, #1a1512 100%));
+  box-shadow:
+    inset 0 1px 0 rgba(246, 224, 168, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 0 8px rgba(186, 149, 86, 0.18);
+  color: #f8e8c0;
+}
+.sh-bevel-btn:active:not(:disabled) {
+  border-color: #8f7245;
+  background: var(--plaque-bg-active, linear-gradient(180deg, #161210 0%, #241e19 100%));
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
+  transform: translateY(1px);
+}
+.sh-bevel-btn:disabled {
+  border-color: rgba(88, 75, 56, 0.36);
+  background: rgba(16, 13, 11, 0.68);
+  box-shadow: none;
+  color: #776c5b;
+  text-shadow: none;
+  cursor: not-allowed;
+}
+.sh-bevel-btn.is-active {
+  border-color: var(--plaque-primary-border, #b8914f);
+  background: linear-gradient(180deg, #4a3118 0%, #2c1c0c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(244, 216, 158, 0.26),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+  color: var(--plaque-primary-ink, #f7e7c2);
+}
+.sh-bevel-btn--primary {
+  border-color: var(--plaque-primary-border, #b8914f);
+  background: var(--plaque-primary-bg, linear-gradient(180deg, #533219 0%, #311b0c 100%));
+  box-shadow:
+    inset 0 1px 0 rgba(244, 216, 158, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.68),
+    0 1px 4px rgba(0, 0, 0, 0.62);
+  color: var(--plaque-primary-ink, #f8ecd2);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.sh-bevel-btn--primary:hover:not(:disabled) {
+  border-color: #d4ad64;
+  background: var(--plaque-primary-bg-hover, linear-gradient(180deg, #684020 0%, #3f2310 100%));
+  box-shadow:
+    inset 0 1px 0 rgba(252, 232, 184, 0.36),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    0 0 10px rgba(184, 145, 79, 0.28);
+  color: #fff8e6;
+}
+.sh-bevel-btn--combat {
+  border-color: var(--plaque-crimson-border, #a95b4b);
+  background: var(--plaque-crimson-bg, linear-gradient(180deg, #5d1d19 0%, #360f0d 100%));
+  box-shadow:
+    inset 0 1px 0 rgba(244, 182, 166, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    0 1px 4px rgba(0, 0, 0, 0.62);
+  color: var(--plaque-crimson-ink, #fbeee9);
+}
+.sh-bevel-btn--combat:hover:not(:disabled) {
+  border-color: #cf7662;
+  background: var(--plaque-crimson-bg-hover, linear-gradient(180deg, #742520 0%, #461411 100%));
+  color: #ffffff;
+}
+.sh-bevel-btn--danger {
+  border-color: var(--plaque-crimson-border, #9e4f42);
+  background: var(--plaque-crimson-bg, linear-gradient(180deg, #521916 0%, #2f0d0b 100%));
+  box-shadow:
+    inset 0 1px 0 rgba(235, 168, 152, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7);
+  color: var(--plaque-crimson-ink, #f7e6e2);
+}
+.sh-bevel-btn--danger:hover:not(:disabled) {
+  border-color: #c76959;
+  background: var(--plaque-crimson-bg-hover, linear-gradient(180deg, #69211d 0%, #3d120f 100%));
+  color: #ffffff;
+}
+.sh-bevel-btn--done {
+  width: 100%;
+  min-height: 34px;
+  height: 34px;
+  font-size: 0.84rem;
+  letter-spacing: 0.05em;
+}
+.sh-bevel-btn--sm {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.73rem;
+}
+.sh-bevel-btn--xs {
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+}
+.sh-key-hint {
+  font-family: var(--sh-font-num);
+  font-size: 0.66rem;
+  opacity: 0.72;
+}
+
+.sh-text-link {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  color: #e6ca86;
+  font-family: var(--sh-font-num);
+  font-size: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sh-text-link:hover { color: #fff0c2; }
+
+/* Loading State */
+.sh-duel-loading {
+  margin: auto;
+  text-align: center;
+  padding: 24px 30px;
+  max-width: 380px;
+}
+.sh-loading-sigil {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 12px;
+  border: 3px solid #4d4131;
+  border-top-color: var(--sh-gold);
+  border-radius: 50%;
+  animation: sh-spin 900ms linear infinite;
+}
+@keyframes sh-spin { to { transform: rotate(360deg); } }
+.sh-loading-title {
+  margin: 0 0 6px;
+  font-family: var(--sh-font-title);
+  font-size: 1.15rem;
+  color: var(--sh-gold-bright);
+}
+.sh-loading-sub {
+  margin: 0 0 12px;
+  font-size: 0.88rem;
+  color: var(--sh-text-muted);
+}
+
+/* ==========================================================================
+   ICONIC 1997 TWO-COLUMN SPLIT: Left Carved-Stone Column | Right Green Felt
+   ========================================================================== */
+
+.sh-1997-layout {
+  display: grid;
+  grid-template-columns: 282px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* LEFT VERTICAL CARVED-MARBLE COLUMN (Real 1997 5-color face_{white,blue,black,red,green}.png marble!) */
+.sh-stone-column {
+  position: relative;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+  border-top: 2px solid #a89470;
+  border-left: 2px solid #a89470;
+  border-right: 3px solid #120e09;
+  border-bottom: 2px solid #120e09;
+  background-color: #1e1a15;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 240, 200, 0.16),
+    inset -2px 0 0 rgba(0, 0, 0, 0.55),
+    2px 0 10px rgba(0, 0, 0, 0.68);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.sh-duel-root .sh-stone-column.stone-frame {
+  background-image:
+    var(--sh-column-glaze),
+    var(--sh-marble-face-url, none);
+  background-size: auto, 345px 260px;
+}
+
+/* 1. Permanent Large Full-Card Zoom Panel at Top */
+.sh-zoom-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.sh-zoom-frame {
+  width: 100%;
+  padding: 4px;
+  background: #12100d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sh-zoom-img,
+.sh-zoom-face {
+  width: 100%;
+  max-width: 248px;
+  aspect-ratio: 488 / 680;
+  object-fit: contain;
+  display: block;
+  border-radius: 5px;
+  background: #14110e;
+  image-rendering: auto;
+  overflow: hidden;
+}
+.sh-zoom-status {
+  min-height: 24px;
+  padding: 3px 6px;
+  font-family: var(--sh-font-body);
+  font-size: 0.74rem;
+  color: var(--sh-gold-bright);
+  text-align: center;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-zoom-status.is-muted {
+  color: #a89b82;
+  font-style: italic;
+}
+
+/* 2. Classic Opponent & Player Stone Profile Boxes */
+.sh-profiles-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.sh-profile-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background-color: var(--sh-stone-inset);
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  image-rendering: pixelated;
+}
+.sh-profile-box--opp {
+  background-image:
+    linear-gradient(180deg, rgba(14, 11, 9, 0.72) 0%, rgba(10, 8, 7, 0.82) 100%),
+    var(--sh-opp-life-patt, none);
+}
+.sh-profile-box--player {
+  background-image:
+    linear-gradient(180deg, rgba(14, 11, 9, 0.72) 0%, rgba(10, 8, 7, 0.82) 100%),
+    var(--sh-player-life-patt, none);
+}
+.sh-portrait-btn {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-top: 2px solid var(--sh-bevel-hi);
+  border-left: 2px solid var(--sh-bevel-hi);
+  border-right: 2px solid var(--sh-bevel-lo);
+  border-bottom: 2px solid var(--sh-bevel-lo);
+  background-color: #16130f;
+  background-image:
+    linear-gradient(180deg, rgba(30, 25, 19, 0.35), rgba(10, 8, 6, 0.72)),
+    var(--sh-marble-face-url, none);
+  background-size: cover;
+  cursor: pointer;
+}
+.sh-portrait-btn--sm { width: 38px; height: 38px; }
+.sh-portrait-btn.is-legal-target {
+  outline: 2px solid #f2d488;
+  box-shadow: 0 0 12px rgba(242, 212, 136, 0.8);
+}
+.sh-portrait-btn.is-selected-target {
+  outline: 3px solid #e04632;
+}
+.sh-portrait-crop {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+.sh-portrait-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 700%;
+  height: auto;
+  max-width: none;
+  display: block;
+  image-rendering: pixelated;
+}
+.sh-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sh-portrait-img--arzakon {
+  object-position: 50% 22%;
+  transform: scale(1.45);
+  transform-origin: 50% 24%;
+}
+
+.sh-profile-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sh-profile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sh-profile-name {
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+  font-size: 0.82rem;
+  line-height: 1.15;
+  color: var(--sh-gold-bright);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+}
+
+/* Classic Carved Bronze / Crimson Life Globe */
+.sh-life-globe {
+  min-width: 38px;
+  height: 28px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50% / 44%;
+  background: radial-gradient(circle at 35% 30%, #7a261c, #300c08 75%);
+  border: 2px solid #c9a252;
+  color: #fff8e6;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800;
+  font-size: 1.06rem;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 2px rgba(255, 220, 160, 0.35), 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+.sh-life-globe--sm {
+  min-width: 32px;
+  height: 24px;
+  font-size: 0.9rem;
+  padding: 0 5px;
+}
+.sh-life-globe.is-critical {
+  background: radial-gradient(circle at 35% 30%, #b52414, #4f0a04 75%);
+  border-color: #ff8c70;
+}
+.sh-life-globe.is-legal-target {
+  cursor: pointer;
+  border-color: #fff0b8;
+  box-shadow: 0 0 0 2px #f2d488, 0 0 12px rgba(242, 212, 136, 0.85);
+}
+.sh-life-globe.is-selected-target {
+  border-color: #ff8c70;
+  box-shadow: 0 0 0 2px #e04632, 0 0 12px rgba(224, 70, 50, 0.9);
+}
+.sh-life-globe.is-life-down { background: #c93220; }
+.sh-life-globe.is-life-up { background: #267d43; }
+
+.sh-profile-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  color: #ecdec2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+.sh-arzakon-readout {
+  font-family: var(--sh-font-title);
+  font-size: 0.72rem;
+  color: #f2d488;
+}
+
+.sh-mana-pool {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 2px 5px;
+  background-color: #131c24;
+  background-image:
+    linear-gradient(180deg, rgba(14, 24, 34, 0.72), rgba(8, 14, 22, 0.86)),
+    var(--sh-manapool-url, none);
+  background-size: auto, 172px 260px;
+  border: 1px solid #6b7c8e;
+}
+.sh-mana-pool.is-burn-risk { border-color: #c98c38; }
+.sh-pool-gem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+/* 3. Classic 1997 Horizontal Engraved Phase Ribbon (Top of Tabletop) */
+.sh-phase-ribbon {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 27px;
+  padding: 0 10px;
+  background: linear-gradient(180deg, rgba(28, 24, 18, 0.94) 0%, rgba(17, 15, 11, 0.96) 100%);
+  border-bottom: 2px solid #14100b;
+  box-shadow:
+    inset 0 1px 0 rgba(164, 142, 102, 0.24),
+    0 1px 0 rgba(164, 142, 102, 0.18);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sh-phase-ribbon::-webkit-scrollbar { display: none; }
+.sh-phase-dot {
+  color: #6f6046;
+  font-family: var(--sh-font-body);
+  font-size: 0.72rem;
+  user-select: none;
+  flex-shrink: 0;
+}
+.sh-phase-step {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: #d8c9a8;
+  font-family: var(--sh-font-title);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.88);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.sh-phase-icon {
+  --sh-pi-w: 14px;
+  display: inline-block;
+  width: var(--sh-pi-w);
+  height: calc(var(--sh-pi-w) * 80 / 70);
+  flex-shrink: 0;
+  background-size: calc(var(--sh-pi-w) * 164 / 70) calc(var(--sh-pi-w) * 1520 / 70);
+  background-position: calc(var(--sh-phase-x) * var(--sh-pi-w) / -70) calc(var(--sh-phase-y) * var(--sh-pi-w) / -70);
+  background-repeat: no-repeat;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  image-rendering: pixelated;
+}
+.sh-phase-step.is-current .sh-phase-icon {
+  border-color: #f0d48a;
+}
+.sh-phase-step:hover {
+  color: #efe2c4;
+}
+.sh-phase-step.is-current {
+  color: #fff3cc;
+  background: linear-gradient(180deg, rgba(168, 124, 44, 0.36) 0%, rgba(102, 72, 18, 0.18) 100%);
+  box-shadow: inset 0 -2px 0 #e6c470;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.sh-phase-step.has-stop {
+  color: #f0d080;
+}
+.sh-phase-short,
+.sh-phase-xs { display: none; }
+.sh-phone-ante-readout { display: none; }
+.sh-stop-mark {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: #f2cf66;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+/* 4. Classic Action Controls */
+.sh-controls-dock {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.sh-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sh-controls-row .sh-bevel-btn {
+  flex: 1 1 auto;
+  min-width: 54px;
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 0.73rem;
+}
+.sh-controls-row--footer .sh-bevel-btn {
+  background: var(--plaque-quiet-bg, rgba(15, 12, 10, 0.78));
+  border-color: var(--plaque-border-quiet, rgba(120, 99, 68, 0.52));
+  color: var(--plaque-ink-muted, #c2b296);
+}
+.sh-controls-row--footer .sh-bevel-btn:hover:not(:disabled) {
+  border-color: var(--plaque-border-hover, #ba9556);
+  background: var(--plaque-quiet-bg-hover, rgba(28, 23, 19, 0.9));
+  color: var(--plaque-ink, #efe4cc);
+}
+
+/* ==========================================================================
+   RIGHT PLAYFIELD: REAL 1997 MICROPROSE 5-COLOR PLAYMAT (`terr_*patt.png`)
+   ========================================================================== */
+
+.sh-tabletop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background-color: #162e20;
+  background-image:
+    radial-gradient(ellipse 92% 86% at 50% 48%, rgba(10, 18, 13, 0.16), rgba(6, 12, 8, 0.54) 100%),
+    var(--sh-playmat-url, url('/assets/shandalar1997/duel/terr_greenpatt.webp'));
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  image-rendering: pixelated;
+}
+.sh-duel-root[data-playmat-tone='red'] .sh-tabletop {
+  background-color: #361c17;
+  background-image:
+    radial-gradient(ellipse 92% 86% at 50% 48%, rgba(22, 10, 8, 0.24), rgba(12, 6, 4, 0.62) 100%),
+    var(--sh-playmat-url, url('/assets/shandalar1997/duel/terr_redpatt.webp'));
+}
+.sh-duel-root[data-playmat-tone='blue'] .sh-tabletop {
+  background-color: #162440;
+  background-image:
+    radial-gradient(ellipse 92% 86% at 50% 48%, rgba(10, 16, 30, 0.26), rgba(6, 10, 22, 0.64) 100%),
+    var(--sh-playmat-url, url('/assets/shandalar1997/duel/terr_bluepatt.webp'));
+}
+.sh-duel-root[data-playmat-tone='black'] .sh-tabletop,
+.sh-duel-root[data-playmat-tone='arzakon'] .sh-tabletop {
+  background-color: #1e1d21;
+  background-image:
+    radial-gradient(ellipse 92% 86% at 50% 48%, rgba(12, 11, 15, 0.36), rgba(6, 5, 9, 0.72) 100%),
+    var(--sh-playmat-url, url('/assets/shandalar1997/duel/terr_blackpatt.webp'));
+}
+.sh-duel-root[data-playmat-tone='white'] .sh-tabletop {
+  background-color: #2f2c26;
+  background-image:
+    radial-gradient(ellipse 92% 86% at 50% 48%, rgba(20, 18, 14, 0.38), rgba(10, 9, 7, 0.7) 100%),
+    var(--sh-playmat-url, url('/assets/shandalar1997/duel/terr_whitepatt.webp'));
+}
+
+.sh-phone-topbar,
+.sh-phone-playerbar {
+  display: none;
+}
+
+/* Sleek direct-board targeting bar: hidden on Desktop/Fold unless off-board (Stack/GY) targets exist */
+.sh-target-bar {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 0;
+  z-index: 28;
+  flex-shrink: 0;
+}
+.sh-target-bar.has-offboard {
+  display: flex;
+}
+.sh-target-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--sh-font-body);
+  font-size: 0.78rem;
+  color: var(--sh-gold-bright);
+}
+.sh-target-bar-prompt strong {
+  font-family: var(--sh-font-title);
+}
+.sh-target-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sh-hold-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid rgba(184, 145, 79, 0.78);
+  background: linear-gradient(180deg, rgba(64, 41, 20, 0.92) 0%, rgba(36, 22, 10, 0.95) 100%);
+  color: #f0d79d;
+  font-family: var(--sh-font-title);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Emberturn-Grade Tactile Gestures (Physical Lift, Play Ghost, Curved Tether)
+   ========================================================================== */
+
+.sh-carried-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.78));
+}
+.sh-carried-ghost .sh-tcard {
+  box-shadow: 0 0 0 2px #f2d488, 0 10px 22px rgba(0, 0, 0, 0.8);
+}
+
+.sh-hand-card {
+  touch-action: none;
+}
+.sh-hand-card.is-lifting,
+.sh-tcard.is-drag-origin {
+  opacity: 0.24;
+  transform: scale(0.96);
+}
+.sh-hand-zone.is-sorting .sh-hand-card {
+  transition: translate 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease;
+}
+
+.sh-perm {
+  touch-action: none;
+}
+
+/* Subtle 1997 bronze playmat drop zone highlight when dragging a card up from hand */
+.sh-duel-root.is-playmat-drop-ready .sh-felt-arena {
+  box-shadow: inset 0 0 0 2px rgba(216, 178, 92, 0.45);
+}
+.sh-duel-root.is-playmat-drop-armed .sh-felt-arena {
+  box-shadow: inset 0 0 0 3px #f2d488, inset 0 0 28px rgba(242, 212, 136, 0.24);
+}
+
+/* Curved SVG Drag-to-Target / Drag-to-Attack / Drag-to-Block Guide Tether */
+.sh-cast-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 58;
+  pointer-events: none;
+  overflow: visible;
+}
+.sh-guide-shadow {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.72);
+  stroke-width: 6.5;
+  stroke-linecap: round;
+}
+.sh-guide-tether {
+  fill: none;
+  stroke: #f0cf78;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 9 5;
+}
+.sh-guide-ring {
+  fill: rgba(242, 212, 136, 0.22);
+  stroke: #f2d488;
+  stroke-width: 2.5;
+}
+.sh-cast-guide--attack .sh-guide-tether,
+.sh-cast-guide--attack .sh-guide-ring {
+  stroke: #f24b36;
+  fill: rgba(242, 75, 54, 0.22);
+}
+.sh-cast-guide--block .sh-guide-tether,
+.sh-cast-guide--block .sh-guide-ring {
+  stroke: #52b8f5;
+  fill: rgba(82, 184, 245, 0.22);
+}
+.sh-cast-guide.is-locked .sh-guide-tether {
+  stroke-dasharray: none;
+  stroke-width: 3.6;
+}
+.sh-cast-guide.is-locked .sh-guide-ring {
+  fill: rgba(255, 240, 180, 0.42);
+  stroke-width: 3.2;
+}
+
+.is-target-locked {
+  outline: 3px solid #fff0b8 !important;
+  box-shadow: 0 0 0 3px #f2d488, 0 0 18px rgba(255, 224, 128, 0.95) !important;
+}
+
+/* Clean Top Turn / Rule Strip on Felt */
+.sh-felt-status-bar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 12px;
+  background: rgba(15, 22, 17, 0.84);
+  border-bottom: 2px solid #18130d;
+  box-shadow: 0 1px 0 rgba(154, 136, 104, 0.25);
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+.sh-felt-turn-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.sh-turn-num {
+  font-family: var(--sh-font-title);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
+  color: var(--sh-text);
+}
+.sh-turn-sep { color: #756750; }
+.sh-turn-who {
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+}
+.sh-turn-who.is-player { color: #9be0ac; }
+.sh-turn-who.is-opp { color: #f09784; }
+.sh-turn-step {
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+  color: var(--sh-gold-bright);
+}
+.sh-opp-thinking {
+  color: #d6c59c;
+  font-family: var(--sh-font-body);
+  font-style: italic;
+  font-size: 0.74rem;
+}
+.sh-turn-rule-text {
+  color: #d8b25c;
+  font-family: var(--sh-font-title);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.sh-felt-rule-note {
+  color: #dfd2b5;
+  font-family: var(--sh-font-body);
+  font-size: 0.76rem;
+}
+.sh-inline-card-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--sh-gold-bright);
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sh-prompt-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid #d4aa53;
+  background: #332510;
+  color: #fff2c4;
+}
+.sh-prompt-bar.is-combat {
+  border-color: #d9644a;
+  background: #3d1812;
+  color: #ffe2da;
+}
+
+/* Felt Arena: Main Card Lanes + Right Ante/Stack Side */
+.sh-felt-arena {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+  padding: 4px 12px 2px;
+  overflow: hidden;
+}
+.sh-felt-lanes {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) 2px minmax(0, 1fr) auto;
+  gap: 4px;
+}
+
+/* Opponent Face-Down Card Backs Strip */
+.sh-opp-hand-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  overflow: visible;
+  padding-top: 2px;
+}
+.sh-opp-card-back,
+.sh-opp-card-revealed {
+  width: 30px;
+  height: 42px;
+  margin-left: -8px;
+  border: 1px solid #14100c;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+  background: #17110b;
+  padding: 0;
+  flex-shrink: 0;
+}
+.sh-opp-card-back:first-child,
+.sh-opp-card-revealed:first-child { margin-left: 0; }
+.sh-opp-card-back img,
+.sh-opp-card-revealed img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  image-rendering: auto;
+}
+.sh-opp-card-revealed { cursor: pointer; border-color: var(--sh-gold); }
+.sh-opp-hand-extra {
+  margin-left: 6px;
+  font-family: var(--sh-font-num);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #dfd2b5;
+}
+
+/* Classic Battlefield Lanes (generous top padding so tucked Aura headers NEVER clip!) */
+.sh-lane {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 18px 10px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(186, 158, 102, 0.55) rgba(10, 22, 14, 0.45);
+}
+.sh-lane--lands {
+  min-height: calc(var(--land-h) + 26px);
+}
+.sh-lane--perms {
+  min-height: calc(var(--tcard-h) + 26px);
+}
+
+/* Subtle Brass-Stitch Felt Center Divider */
+.sh-felt-divider {
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(212, 178, 104, 0.35) 18%, rgba(212, 178, 104, 0.35) 82%, transparent);
+}
+
+/* ==========================================================================
+   REAL 5:7 CLASSIC MTG CARDS & TRUE 90° SIDEWAYS TAPPING!
+   ========================================================================== */
+
+.sh-card-slot {
+  position: relative;
+  width: var(--tcard-w);
+  height: var(--tcard-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: width 150ms ease;
+}
+.sh-card-slot.is-tapped {
+  width: var(--tcard-h);
+}
+.sh-card-slot--land {
+  width: var(--land-w);
+  height: var(--land-h);
+}
+.sh-card-slot--land.is-tapped {
+  width: var(--land-h);
+}
+
+.sh-tcard {
+  position: relative;
+  width: var(--tcard-w);
+  height: var(--tcard-h);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #14110e;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.68);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, filter 120ms ease;
+}
+.sh-land-card {
+  width: var(--land-w);
+  height: var(--land-h);
+}
+
+.sh-tcard-img,
+.sh-tcard-face {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 4px;
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+/* TRUE 90° SIDEWAYS TAPPING (like real paper Magic & 1997 Shandalar!) */
+.sh-tcard.is-tapped {
+  transform: rotate(90deg);
+  filter: brightness(0.82);
+}
+
+/* Subtle clean interaction rings (NO pill clutter!) */
+.sh-tcard.is-sick {
+  filter: saturate(0.75) brightness(0.92);
+}
+.sh-tcard.is-activatable {
+  box-shadow: 0 0 0 2px #5cc7ff, 0 3px 10px rgba(0, 0, 0, 0.72);
+}
+.sh-tcard.is-legal-attacker {
+  box-shadow: 0 0 0 2px #eb7c56, 0 3px 10px rgba(0, 0, 0, 0.72);
+}
+.sh-tcard.is-attacking {
+  box-shadow: 0 0 0 3px #e64632, 0 0 12px rgba(230, 70, 50, 0.65);
+}
+.sh-tcard.is-legal-blocker {
+  box-shadow: 0 0 0 2px #58beff, 0 3px 10px rgba(0, 0, 0, 0.72);
+}
+.sh-tcard.is-blocking {
+  box-shadow: 0 0 0 3px #42b4ff, 0 0 12px rgba(66, 180, 255, 0.7);
+}
+.sh-tcard.is-legal-target {
+  box-shadow: 0 0 0 3px #f2d488, 0 0 14px rgba(242, 212, 136, 0.8);
+}
+.sh-tcard.is-selected-target {
+  box-shadow: 0 0 0 3px #e64632, 0 0 14px rgba(230, 70, 50, 0.85);
+}
+.sh-duel-root.is-targeting-mode .sh-perm:not(.is-legal-target) {
+  filter: brightness(0.62);
+}
+.sh-tcard.is-autotap-preview {
+  box-shadow: 0 0 0 3px #f0ca65, 0 0 14px rgba(240, 202, 101, 0.85) !important;
+}
+.sh-tcard.is-autotap-warning {
+  box-shadow: 0 0 0 3px #e87a30, 0 0 14px rgba(232, 122, 48, 0.9) !important;
+}
+
+/* Physical Offset Basic Land Stacks (real physical card edges!) */
+.sh-land-card.is-stack-2 {
+  box-shadow: 3px 3px 0 #1b1712, 4px 4px 0 #d8d0be, 0 5px 10px rgba(0, 0, 0, 0.7);
+}
+.sh-land-card.is-stack-3 {
+  box-shadow: 3px 3px 0 #1b1712, 4px 4px 0 #d8d0be, 6px 6px 0 #1b1712, 7px 7px 0 #c8bfa9, 0 6px 12px rgba(0, 0, 0, 0.72);
+}
+.sh-land-card.is-stack-4 {
+  box-shadow: 3px 3px 0 #1b1712, 4px 4px 0 #d8d0be, 6px 6px 0 #1b1712, 7px 7px 0 #c8bfa9, 9px 9px 0 #1b1712, 10px 10px 0 #b8ae96, 0 8px 14px rgba(0, 0, 0, 0.75);
+}
+
+/* Tiny Corner Stack Numeral — lives in unrotated .sh-card-slot so ALWAYS upright! */
+.sh-stack-numeral {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 0 5px;
+  background: rgba(20, 17, 13, 0.92);
+  border: 1px solid #c9a252;
+  color: #fff2c4;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.35;
+  z-index: 4;
+  pointer-events: none;
+}
+.sh-card-slot--land.is-tapped > .sh-stack-numeral {
+  top: calc((var(--land-h) - var(--land-w)) / 2 + 2px);
+  left: 2px;
+}
+
+.sh-autotap-corner {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  padding: 0 5px;
+  background: rgba(24, 18, 8, 0.94);
+  border: 1px solid #f0ca65;
+  color: #ffe8a6;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: 0.64rem;
+  font-weight: 800;
+  z-index: 5;
+  pointer-events: none;
+}
+.sh-card-slot--land.is-tapped > .sh-autotap-corner {
+  bottom: calc((var(--land-h) - var(--land-w)) / 2 + 3px);
+  left: 3px;
+}
+
+/* Minimal Modified/Damaged P/T Override Box — lives in unrotated .sh-card-slot so ALWAYS upright! */
+.sh-pt-override {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 0 5px;
+  border: 1.5px solid #18130d;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  z-index: 5;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.sh-card-slot.is-tapped > .sh-pt-override {
+  bottom: calc((var(--tcard-h) - var(--tcard-w)) / 2 + 2px);
+  right: 2px;
+}
+.sh-pt-override.is-buffed { background: #c5f0cc; color: #0c2e14; border-color: #1f6b32; }
+.sh-pt-override.is-damaged { background: #ffc9bc; color: #470a04; border-color: #9e2214; }
+.sh-pt-override.is-debuffed { background: #dfc4f2; color: #260d38; border-color: #6a3d8f; }
+
+.sh-counter-corner {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 5;
+  pointer-events: none;
+}
+.sh-card-slot.is-tapped > .sh-counter-corner {
+  top: calc((var(--tcard-h) - var(--tcard-w)) / 2 + 2px);
+  right: 2px;
+}
+.sh-counter-tag {
+  padding: 0 4px;
+  background: rgba(20, 16, 11, 0.92);
+  border: 1px solid #d4ae58;
+  color: #fff2c4;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.sh-counter-tag.is-regen { border-color: #6bd68c; color: #c4ffd6; }
+
+/* Paper-Magic Tucked Aura Header — sits cleanly ABOVE card top edge inside unrotated slot! */
+.sh-aura-tuck {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: -15px;
+  max-width: calc(100% + 28px);
+  padding: 1px 6px;
+  background: linear-gradient(180deg, #3b301d 0%, #241c11 100%);
+  border: 1px solid #cfa958;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.78);
+  color: #f8e4b6;
+  font-family: var(--sh-font-title);
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 6;
+  pointer-events: none;
+}
+.sh-card-slot.is-tapped > .sh-aura-tuck {
+  top: calc((var(--tcard-h) - var(--tcard-w)) / 2 - 15px);
+}
+.sh-card-slot--land.is-tapped > .sh-aura-tuck {
+  top: calc((var(--land-h) - var(--land-w)) / 2 - 15px);
+}
+
+/* Right Tabletop Side Rail: Ante Card & LIFO Stack Cascade */
+.sh-felt-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  flex-shrink: 0;
+  z-index: 21;
+}
+.sh-felt-side:empty { display: none; }
+.sh-side-heading {
+  font-family: var(--sh-font-title);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--sh-gold-bright);
+  text-align: center;
+}
+
+.sh-ante-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  background: rgba(16, 22, 17, 0.78);
+  border: 1px solid rgba(186, 152, 92, 0.55);
+}
+.sh-ante-slot.is-nemesis {
+  border-color: #d95a42;
+  background: rgba(42, 15, 12, 0.84);
+}
+.sh-ante-card {
+  width: 68px;
+  height: 95px;
+}
+.sh-ante-sub {
+  max-width: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  color: #e6d8bc;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+  word-break: break-word;
+}
+.sh-ante-sub-label {
+  font-size: 0.62rem;
+  color: #c9b998;
+}
+.sh-ante-sub-name {
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+  color: #f6e0aa;
+}
+
+.sh-stack-cascade {
+  width: 224px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 62%;
+  overflow-y: auto;
+}
+.sh-stack-cascade.is-empty { display: none; }
+.sh-stack-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sh-stack-close-mobile { display: none; }
+.sh-stack-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sh-stack-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px;
+  text-align: left;
+  background: var(--sh-stone-inset);
+  border: 1px solid #63533d;
+  color: var(--sh-text);
+  cursor: pointer;
+}
+.sh-stack-entry.is-top {
+  border-color: #f0cf78;
+  background: #2c2419;
+}
+.sh-stack-thumb {
+  width: 36px;
+  height: 50px;
+  flex-shrink: 0;
+}
+.sh-stack-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sh-stack-name {
+  font-family: var(--sh-font-title);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sh-gold-bright);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sh-stack-sub {
+  font-family: var(--sh-font-body);
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--sh-text-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   PLAYER HAND ROW (Real 5:7 Classic MTG Cards along bottom of felt!)
+   ========================================================================== */
+
+.sh-hand-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  min-width: 0;
+  background: linear-gradient(0deg, rgba(10, 20, 14, 0.9) 0%, rgba(12, 24, 17, 0.45) 75%, transparent 100%);
+  border-top: 1px solid rgba(186, 158, 102, 0.25);
+}
+
+.sh-hand-scroll-cue {
+  position: relative;
+  flex: 0 0 20px;
+  width: 20px;
+  min-width: 20px;
+  align-self: stretch;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: rgba(12, 10, 8, 0.86);
+  color: #b89558;
+  cursor: pointer;
+  z-index: 22;
+  transition: background 120ms ease, color 120ms ease;
+}
+.sh-hand-scroll-cue:hover {
+  background: rgba(24, 19, 15, 0.94);
+  color: #f0d698;
+}
+.sh-hand-scroll-cue:active {
+  background: rgba(8, 7, 5, 0.96);
+}
+.sh-hand-scroll-cue[hidden] {
+  display: none;
+}
+.sh-hand-scroll-cue--left {
+  border-right: 1px solid #4c3e2b;
+  box-shadow: inset -1px 0 0 rgba(235, 208, 150, 0.08);
+}
+.sh-hand-scroll-cue--right {
+  border-left: 1px solid #4c3e2b;
+  box-shadow: inset 1px 0 0 rgba(235, 208, 150, 0.08);
+}
+.sh-hand-scroll-cue svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+.sh-hand-zone {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: safe center;
+  gap: 6px;
+  min-height: calc(var(--hand-h) + 16px);
+  padding: 8px 14px 8px;
+  background: transparent;
+  border-top: none;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(186, 158, 102, 0.6) rgba(10, 20, 14, 0.5);
+}
+
+.sh-hand-card {
+  width: var(--hand-w);
+  height: var(--hand-h);
+}
+.sh-hand-card:hover,
+.sh-hand-card.is-selected {
+  transform: translateY(-10px);
+  z-index: 24;
+}
+.sh-hand-card.is-castable {
+  box-shadow: 0 0 0 2px #f2d488, 0 0 12px rgba(242, 212, 136, 0.55), 0 4px 10px rgba(0, 0, 0, 0.72);
+}
+.sh-hand-card.is-playable-land {
+  box-shadow: 0 0 0 2px #8ce09e, 0 0 10px rgba(140, 224, 158, 0.5), 0 4px 10px rgba(0, 0, 0, 0.72);
+}
+.sh-hand-card.is-unplayable {
+  filter: brightness(0.84);
+}
+.sh-hand-card.is-sort-armed {
+  transform: translateY(-10px) scale(1.04);
+  z-index: 26;
+  box-shadow: 0 0 0 2.5px #f7df99, 0 0 16px rgba(247, 223, 153, 0.78), 0 10px 18px rgba(0, 0, 0, 0.8);
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.12s ease;
+}
+.sh-autotap-warn-badge {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  background: #6b2408;
+  border: 1px solid #f0a454;
+  color: #fff0d6;
+  font-family: var(--sh-font-num);
+  font-size: 0.62rem;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 10;
+}
+
+/* Multi-ability popover */
+.sh-ability-popover {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 170px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 40;
+}
+.sh-ability-opt {
+  justify-content: flex-start;
+  font-family: var(--sh-font-body);
+  font-size: 0.74rem;
+}
+
+/* Battle Log Drawer */
+.sh-battle-log {
+  position: absolute;
+  top: 38px;
+  right: 10px;
+  width: 260px;
+  max-height: 55%;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 6px;
+}
+.sh-battle-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--sh-font-title);
+  font-size: 0.82rem;
+  color: var(--sh-gold-bright);
+}
+.sh-battle-log-body {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+.sh-log-line { line-height: 1.3; }
+.sh-log--turn { color: var(--sh-gold-bright); font-weight: 700; }
+.sh-log--damage { color: #f28870; }
+.sh-log--spell { color: #8fd2ff; }
+.sh-log--combat { color: #f0c272; }
+.sh-log--mana { color: #d6a4ff; }
+.sh-log-empty { color: var(--sh-text-muted); }
+
+/* Real 1997 MicroProse Mana Symbols (manasymbols.png 1664x26 = 64x 26x26 sprites) */
+.sh-mana-cost { display: inline-flex; align-items: center; gap: 2px; }
+.sh-mana-sym { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; flex-shrink: 0; }
+.sh-mana-sprite {
+  background-size: 6400% 100%;
+  background-repeat: no-repeat;
+  border-radius: 50%;
+  image-rendering: pixelated;
+}
+.sh-mana-sym--xs { width: 15px; height: 15px; font-size: 9px; }
+.sh-mana-sym--sm { width: 17px; height: 17px; font-size: 10px; }
+.sh-mana-sym--md { width: 21px; height: 21px; font-size: 12px; }
+.sh-mana--generic {
+  border-radius: 50%;
+  background: #cdc7bc;
+  border: 1.2px solid #5e574c;
+  color: #1c1813;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Classic 1997 Modals (London Mulligan 5:7 cards, Zoom Modal, Pause, Outcome)
+   ========================================================================== */
+
+.sh-modal-backdrop,
+.sh-zoom-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(8, 7, 5, 0.76);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.sh-zoom-modal-backdrop { z-index: 65; }
+
+.sh-modal {
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  color: var(--sh-text);
+}
+.sh-modal--mulligan { width: min(920px, 100%); }
+.sh-modal--narrow { width: min(350px, 100%); }
+.sh-modal-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.sh-modal-title {
+  margin: 0 0 6px;
+  font-family: var(--sh-font-title);
+  font-size: 1.18rem;
+  color: var(--sh-gold-bright);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+.sh-modal-sub {
+  margin: 0 0 12px;
+  font-size: 0.88rem;
+  color: #e8dcc0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.sh-pause-hint {
+  background: rgba(11, 8, 6, 0.82);
+  border: 1px solid rgba(196, 168, 118, 0.30);
+  border-radius: 2px;
+  padding: 7px 10px;
+  color: #efe3c6;
+  font-size: 0.84rem;
+  line-height: 1.38;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+}
+.sh-pause-cardview-slot {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  background: rgba(11, 8, 6, 0.82);
+  border: 1px solid rgba(196, 168, 118, 0.30);
+  border-radius: 2px;
+}
+.sh-pause-cardview-slot .sh-cv-radiogroup {
+  width: 100%;
+}
+.sh-pause-cardview-slot .sh-cv-option {
+  flex: 1 1 0;
+  white-space: nowrap;
+}
+.sh-modal-actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Real 5:7 Classic Cards Grid for London Mulligan / Pile Inspector / Choose Cards */
+.sh-mulligan-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.sh-mull-card {
+  width: 110px;
+  height: 154px;
+}
+.sh-mull-card.is-bottom-picked {
+  box-shadow: 0 0 0 3px #d94e38, 0 0 14px rgba(217, 78, 56, 0.7);
+}
+.sh-bottom-ribbon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 0;
+  background: rgba(152, 34, 20, 0.94);
+  border-top: 1.5px solid #ffd2c4;
+  border-bottom: 1.5px solid #ffd2c4;
+  color: #fff6f2;
+  font-family: var(--sh-font-title);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+.sh-choice-list,
+.sh-pause-actions,
+.sh-damage-rows,
+.sh-mana-pay-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sh-choice-btn {
+  justify-content: flex-start;
+  font-family: var(--sh-font-body);
+  font-size: 0.86rem;
+  text-align: left;
+}
+.sh-x-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px 0;
+}
+.sh-x-display {
+  font-family: var(--sh-font-title);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+  color: var(--sh-gold-bright);
+}
+.sh-color-wheel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.sh-damage-row,
+.sh-mana-pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+}
+.sh-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.sh-concede-confirm {
+  padding: 10px;
+  text-align: center;
+}
+
+/* Classic 1997 MicroProse End-Duel Trellis Frame (`winbk_endduel.png`) + Aged Parchment Scroll */
+.sh-outcome-frame {
+  width: min(468px, 100%);
+  padding: 12px;
+  background-color: #162230;
+  background-image:
+    linear-gradient(180deg, rgba(16, 26, 38, 0.25) 0%, rgba(10, 16, 24, 0.45) 100%),
+    var(--sh-endduel-url, url('/assets/shandalar1997/duel/winbk_endduel.webp'));
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  border-top: 2px solid #c9a65a;
+  border-left: 2px solid #c9a65a;
+  border-right: 2px solid #12100d;
+  border-bottom: 2px solid #12100d;
+}
+.sh-outcome-scroll {
+  padding: 18px 24px;
+  text-align: center;
+  color: var(--sh-parchment-ink);
+  font-family: var(--sh-font-body);
+  background-color: #e2d3b1;
+  background-image:
+    radial-gradient(ellipse 94% 88% at 50% 44%, rgba(250, 241, 217, 0.94) 0%, rgba(226, 206, 165, 0.9) 64%, rgba(196, 169, 120, 0.96) 100%),
+    linear-gradient(135deg, rgba(140, 106, 56, 0.14) 0%, rgba(255, 249, 232, 0.2) 50%, rgba(124, 92, 44, 0.16) 100%);
+  background-size: 100% 100%, 100% 100%;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  border: 2px solid #6b532e;
+  box-shadow:
+    inset 0 0 0 3px rgba(235, 220, 188, 0.72),
+    inset 0 0 0 4px rgba(114, 86, 46, 0.65),
+    inset 0 0 24px rgba(84, 56, 22, 0.22);
+}
+.sh-chronicle-ornament {
+  width: 62%;
+  height: 3px;
+  margin: 0 auto 10px;
+  border-top: 1px solid #7d6034;
+  border-bottom: 1px solid #7d6034;
+}
+.sh-chronicle-ornament:last-child {
+  margin: 12px auto 0;
+}
+.sh-chronicle-rule {
+  width: 100%;
+  height: 4px;
+  margin: 10px 0;
+  border-top: 1.5px solid rgba(102, 74, 36, 0.65);
+  border-bottom: 1px solid rgba(102, 74, 36, 0.35);
+}
+.sh-outcome-title {
+  margin: 0 0 4px;
+  font-family: var(--sh-font-title);
+  font-size: 1.75rem;
+  letter-spacing: 0.08em;
+  color: #2b1a0c;
+  text-shadow: 0 1px 0 rgba(255, 245, 220, 0.6);
+}
+.sh-outcome-frame.is-defeat .sh-outcome-title { color: #6e1a12; }
+.sh-outcome-sub {
+  margin: 0;
+  font-family: var(--sh-font-body);
+  font-style: italic;
+  font-size: 0.96rem;
+  color: #46311a;
+}
+.sh-chronicle-ledger {
+  margin: 4px 0;
+  padding: 0 6px;
+}
+.sh-ledger-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(104, 78, 42, 0.32);
+}
+.sh-ledger-row:last-child { border-bottom: none; }
+.sh-ledger-row dt {
+  margin: 0;
+  font-family: var(--sh-font-title);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #4a351e;
+}
+.sh-ledger-row dd {
+  margin: 0;
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #1f1308;
+}
+.sh-outcome-arzakon {
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sh-arzakon-heading {
+  font-family: var(--sh-font-title);
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  color: #4a351e;
+}
+.sh-outcome-arzakon strong {
+  font-family: var(--sh-font-title);
+  font-size: 1.45rem;
+  color: #2b1808;
+}
+.sh-outcome-arzakon small {
+  font-style: italic;
+  color: #543e26;
+}
+.sh-outcome-loot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 2px;
+}
+.sh-loot-line {
+  font-family: var(--sh-font-title);
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: #1d3c1a;
+}
+.sh-loot-line.is-lost { color: #7a1c14; }
+.sh-outcome-actions { justify-content: center; margin-top: 10px; }
+
+/* Mobile / Right-Click Card Zoom Modal */
+.sh-zoom-modal {
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sh-zoom-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sh-zoom-modal-title {
+  font-family: var(--sh-font-title);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--sh-gold-bright);
+}
+.sh-zoom-modal-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 10px;
+}
+.sh-zoom-modal-card {
+  padding: 4px;
+  background: #12100d;
+}
+.sh-zoom-modal-img,
+.sh-zoom-modal-face {
+  width: 100%;
+  aspect-ratio: 488 / 680;
+  object-fit: contain;
+  display: block;
+  image-rendering: auto;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.sh-zoom-modal-meta {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sh-zoom-meta-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--sh-font-title);
+  font-size: 0.95rem;
+}
+.sh-zoom-meta-type {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #45331d;
+}
+.sh-zoom-meta-oracle {
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.sh-zoom-meta-oracle p { margin: 0 0 6px; }
+.sh-zoom-meta-oracle p:last-child { margin-bottom: 0; }
+.sh-zoom-meta-status {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid #9e8458;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #4f2212;
+}
+
+.sh-duel-toast {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 75;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sh-gold-bright);
+}
+.sh-duel-toast.is-warn { color: #ffb3a3; border-color: #c94632; }
+
+/* ==========================================================================
+   Unfolded Android Fold (521px - 1079px, e.g. 768×820)
+   Keeps authentic Left Carved-Stone Column (210px) + Right Green-Felt Tabletop!
+   ========================================================================== */
+
+@media (max-width: 1079px) {
+  .sh-duel-root {
+    --tcard-w: 64px;
+    --tcard-h: 90px;
+    --land-w: 58px;
+    --land-h: 81px;
+    --hand-w: 84px;
+    --hand-h: 118px;
+  }
+  .sh-1997-layout {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+  .sh-stone-column {
+    padding: 6px;
+    gap: 6px;
+  }
+  .sh-zoom-img,
+  .sh-zoom-face { max-width: 200px; }
+  .sh-portrait-btn { width: 38px; height: 38px; }
+  .sh-profile-name { font-size: 0.76rem; }
+  .sh-life-globe { min-width: 34px; height: 25px; font-size: 0.94rem; }
+  .sh-phase-full { display: none; }
+  .sh-phase-icon { --sh-pi-w: 12px; }
+  .sh-phase-short { display: inline; }
+  .sh-phase-step { padding: 0 4px; gap: 3px; font-size: 0.68rem; }
+  .sh-stack-cascade { width: 184px; }
+  .sh-ante-card { width: 56px; height: 78px; }
+  .sh-hand-zone { padding: 6px 8px; gap: 5px; }
+  .sh-mulligan-cards { gap: 8px; }
+  .sh-mull-card { width: 90px; height: 126px; }
+}
+
+/* ==========================================================================
+   Phone Portrait (<= 520px, e.g. 390×844)
+   Full-width Green-Felt Tabletop + compact beveled stone top/bottom bars,
+   real 5:7 cards with 90° tapping, two-step target tray, tap-to-zoom modal!
+   ========================================================================== */
+
+@media (max-width: 520px) {
+  .sh-duel-root {
+    --tcard-w: 54px;
+    --tcard-h: 76px;
+    --land-w: 50px;
+    --land-h: 70px;
+    --hand-w: 76px;
+    --hand-h: 106px;
+  }
+  .sh-1997-layout {
+    grid-template-columns: 1fr;
+  }
+  .sh-stone-column {
+    display: none;
+  }
+
+  .sh-duel-root .sh-phone-topbar.stone-frame {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 0;
+    z-index: 22;
+    flex-shrink: 0;
+    background-image:
+      linear-gradient(180deg, rgba(16, 13, 10, 0.62) 0%, rgba(10, 8, 6, 0.76) 100%),
+      var(--sh-opp-life-patt, var(--sh-marble-face-url, none));
+    background-size: cover, cover;
+    background-position: center, center;
+    background-repeat: no-repeat, no-repeat;
+  }
+  .sh-phone-opp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+  .sh-phone-opp-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1px;
+  }
+  .sh-phone-top-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .sh-felt-status-bar {
+    padding: 3px 8px;
+    font-size: 0.72rem;
+    gap: 4px;
+  }
+  .sh-phone-ante-readout {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-basis: 100%;
+    color: #d8b25c;
+    font-family: var(--sh-font-title);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+  .sh-phone-ante-readout.is-nemesis {
+    color: #f08e78;
+  }
+  .sh-phase-ribbon {
+    display: flex;
+    min-height: 28px;
+    height: auto;
+    padding: 0 3px;
+    gap: 2px;
+  }
+  .sh-duel-root.is-targeting-mode .sh-phase-ribbon { display: none; }
+  .sh-phase-full,
+  .sh-phase-short,
+  .sh-phase-dot { display: none; }
+  .sh-phase-icon { --sh-pi-w: 12px; }
+  .sh-phase-xs {
+    display: inline;
+    font-family: var(--sh-font-body);
+    font-weight: 700;
+  }
+  .sh-phase-step {
+    min-width: 34px;
+    min-height: 26px;
+    height: 26px;
+    padding: 0 3px;
+    gap: 2px;
+    font-size: 0.64rem;
+    letter-spacing: 0.01em;
+  }
+  .sh-duel-root.is-targeting-mode .sh-prompt-bar.is-targeting { display: none; }
+
+  .sh-felt-arena {
+    padding: 2px 6px;
+    gap: 4px;
+  }
+  .sh-opp-hand-strip { height: 24px; }
+  .sh-opp-card-back,
+  .sh-opp-card-revealed { width: 20px; height: 28px; margin-left: -5px; }
+  .sh-lane { gap: 6px; padding: 14px 4px 5px; }
+
+  /* Collapsible Stack drawer on Phone */
+  .sh-felt-side {
+    position: absolute;
+    right: 6px;
+    top: 40px;
+    z-index: 28;
+    pointer-events: none;
+  }
+  .sh-ante-slot { display: none; }
+  .sh-stack-cascade {
+    display: none;
+    pointer-events: auto;
+    width: 210px;
+  }
+  .sh-duel-root.is-stack-open .sh-stack-cascade.is-active {
+    display: flex;
+  }
+  .sh-stack-close-mobile { display: inline-flex; }
+
+  /* Sleek 1-line Direct-Board Targeting Bar on Phone (NO giant button wall!) */
+  .sh-target-bar {
+    display: flex;
+    padding: 5px 8px;
+  }
+  .sh-target-cancel-btn {
+    min-height: 30px;
+    padding: 3px 10px;
+    flex-shrink: 0;
+  }
+  .sh-target-bar-chips {
+    max-height: 112px;
+    overflow-y: auto;
+  }
+  .sh-target-tray-btn {
+    flex: 1 1 auto;
+    min-height: 30px;
+    max-width: 100%;
+    padding: 4px 9px;
+    font-family: var(--sh-font-body);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: left;
+  }
+  .sh-target-tray-btn.is-selected {
+    background: linear-gradient(180deg, #5d1d19 0%, #360f0d 100%);
+    border-color: #cf7662;
+  }
+
+  .sh-duel-root .sh-phone-playerbar.stone-frame {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 0;
+    z-index: 22;
+    flex-shrink: 0;
+    background-image:
+      linear-gradient(180deg, rgba(16, 13, 10, 0.62) 0%, rgba(10, 8, 6, 0.76) 100%),
+      var(--sh-player-life-patt, var(--sh-marble-face-url, none));
+    background-size: cover, cover;
+    background-position: center, center;
+    background-repeat: no-repeat, no-repeat;
+  }
+  .sh-phone-player-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .sh-phone-playerbar .sh-portrait-btn--sm {
+    width: 34px;
+    height: 34px;
+  }
+  .sh-phone-playerbar .sh-profile-counts {
+    gap: 5px;
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+  .sh-phone-player-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .sh-phone-playerbar .sh-bevel-btn,
+  .sh-phone-topbar .sh-bevel-btn {
+    min-width: 44px;
+    min-height: 30px;
+    padding: 3px 9px;
+    font-size: 0.72rem;
+    background: var(--plaque-quiet-bg, rgba(15, 12, 10, 0.78));
+    border-color: var(--plaque-border-quiet, rgba(120, 99, 68, 0.55));
+  }
+  .sh-phone-playerbar .sh-bevel-btn.sh-phone-primary-btn {
+    min-width: 78px;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 12px;
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    border-color: var(--plaque-primary-border, #b8914f);
+    background: var(--plaque-primary-bg, linear-gradient(180deg, #533219 0%, #311b0c 100%));
+    color: var(--plaque-primary-ink, #f8ecd2);
+  }
+  .sh-phone-playerbar .sh-bevel-btn.sh-phone-primary-btn.sh-bevel-btn--combat {
+    border-color: var(--plaque-crimson-border, #a95b4b);
+    background: var(--plaque-crimson-bg, linear-gradient(180deg, #5d1d19 0%, #360f0d 100%));
+    color: var(--plaque-crimson-ink, #fbeee9);
+  }
+  .sh-phone-playerbar .sh-bevel-btn.sh-phone-primary-btn:disabled {
+    border-color: rgba(88, 75, 56, 0.36);
+    background: rgba(16, 13, 11, 0.68);
+    color: #776c5b;
+  }
+  .sh-phone-playerbar.has-extra-controls .sh-phone-player-actions {
+    gap: 4px;
+  }
+  .sh-phone-playerbar.has-extra-controls .sh-bevel-btn.sh-phone-primary-btn {
+    min-width: 68px;
+    padding: 0 9px;
+    font-size: 0.76rem;
+  }
+
+  .sh-hand-zone {
+    min-height: calc(var(--hand-h) + 14px);
+    justify-content: flex-start;
+    padding: 7px 6px 6px 6px;
+    gap: 6px;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .sh-hand-zone.can-scroll-right:not(.can-scroll-left) {
+    mask-image: linear-gradient(90deg, #000 0%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
+  }
+  .sh-hand-zone.can-scroll-left:not(.can-scroll-right) {
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 100%);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 100%);
+  }
+  .sh-hand-zone.can-scroll-left.can-scroll-right {
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
+  }
+  .sh-hand-card:hover,
+  .sh-hand-card.is-selected {
+    transform: translateY(-4px);
+  }
+
+  .sh-zoom-modal-body {
+    grid-template-columns: 1fr;
+  }
+  .sh-zoom-modal-img,
+  .sh-zoom-modal-face {
+    max-height: 280px;
+    width: 201px;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+  .sh-mulligan-cards { gap: 6px; }
+  .sh-mull-card { width: 74px; height: 104px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-duel-shell.sh-hit-shake,
+  .sh-loading-sigil,
+  .sh-dmg-floater {
+    animation: none !important;
+  }
+  .sh-tcard,
+  .sh-card-slot {
+    transition: none !important;
+  }
+}

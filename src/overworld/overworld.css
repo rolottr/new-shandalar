@@ -1,0 +1,1119 @@
+/* ==========================================================================
+   Authentic 1997 MicroProse Shandalar Overworld Interface (ADVINTER Chrome)
+   Left 4-medallion rail + bottom stained-glass & stone bar on Desktop/Fold;
+   edge-to-edge wide isometric world + compact 1997 bottom dock on Phone.
+   Zero Google-Maps buttons, zero web-app top bars, zero AI art!
+   ========================================================================== */
+
+.ow-root {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 114px;
+  position: relative;
+  overflow: hidden;
+  background: #14110e;
+}
+
+.ow-phone-dock {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   Left Vertical 1997 ADVINTER 4-Medallion Rail
+   -------------------------------------------------------------------------- */
+.ow-left-rail {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border-radius: 0;
+  border-top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--plaque-border-quiet);
+  background: linear-gradient(180deg, #221d19 0%, #14110e 100%);
+  z-index: 20;
+}
+
+.ow-medallion-btn {
+  width: 58px;
+  padding: 4px 2px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--plaque-border-quiet);
+  border-radius: 1px;
+  background: var(--plaque-bg);
+  color: var(--plaque-ink);
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8);
+  box-shadow:
+    inset 0 1px 0 var(--plaque-gleam),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: border-color 90ms ease, background 90ms ease, color 90ms ease, transform 60ms ease;
+}
+
+.ow-medallion-btn:hover {
+  background: var(--plaque-bg-hover);
+  border-color: var(--plaque-border-hover);
+  color: var(--gold-bright);
+}
+
+.ow-medallion-btn:active {
+  transform: translateY(1px);
+  background: var(--plaque-bg-active);
+  border-color: var(--plaque-border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.78);
+}
+
+.ow-rail-spacer {
+  flex: 1;
+}
+
+.ow-rail-small-btn {
+  width: 58px;
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 1px solid var(--plaque-border-quiet);
+  border-radius: 1px;
+  background: var(--plaque-quiet-bg);
+  color: var(--plaque-ink-muted);
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.75);
+  box-shadow: inset 0 1px 0 rgba(235, 208, 150, 0.08);
+  cursor: pointer;
+  transition: border-color 90ms ease, background 90ms ease, color 90ms ease, transform 60ms ease;
+}
+
+.ow-rail-small-btn:hover {
+  background: var(--plaque-quiet-bg-hover);
+  border-color: var(--plaque-border-hover);
+  color: var(--plaque-ink);
+}
+
+.ow-rail-small-btn:active {
+  transform: translateY(1px);
+  background: var(--plaque-bg-active);
+}
+
+/* --------------------------------------------------------------------------
+   Full-Bleed 1997 Isometric Continent Viewport
+   -------------------------------------------------------------------------- */
+.ow-viewport {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #0d4e7d;
+  border-bottom: 2px solid var(--bevel-lo);
+}
+
+.ow-canvas-host {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.overworld-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   Classic 1997 Bottom ADVINTER Stone & Stained-Glass Bar (Desktop & Fold)
+   -------------------------------------------------------------------------- */
+.ow-bottom-bar {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top: 2px solid var(--bevel-hi);
+  background:
+    linear-gradient(180deg, #332b22 0%, #1c1712 100%);
+  z-index: 22;
+  overflow: hidden;
+}
+
+.ow-bar-wizard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ow-face-frame {
+  width: 72px;
+  height: 92px;
+  padding: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #14100c;
+}
+
+.ow-face-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ow-vitals-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ow-wizard-title-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ow-wizard-name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.ow-day-readout {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.ow-stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ow-stat-cell {
+  padding: 2px 6px;
+  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ow-stat-cell em {
+  font-style: normal;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.ow-val-life { color: #eb7c6c; }
+.ow-val-gold { color: var(--gold-bright); }
+.ow-val-warn { color: #ff543d; animation: owBlink 1s infinite; }
+
+.ow-amulets-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ow-amulet-cell {
+  padding: 1px 6px 1px 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+
+.ow-amulet-canvas {
+  display: block;
+}
+
+/* Center: 2-Row Authentic 1997 Stained-Glass World Magic Tray */
+.ow-bar-magic {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ow-wm-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ow-wm-slot {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--plaque-border-quiet);
+  border-radius: 1px;
+  background: var(--plaque-bg);
+  box-shadow: inset 0 1px 0 rgba(235, 208, 150, 0.1);
+  cursor: pointer;
+  transition: border-color 90ms ease, background 90ms ease, opacity 90ms ease;
+}
+
+.ow-wm-slot--locked {
+  opacity: 0.38;
+  filter: grayscale(0.75) brightness(0.85);
+}
+
+.ow-wm-slot--owned {
+  opacity: 1;
+  border-color: var(--plaque-border);
+  background: linear-gradient(180deg, #2a221a 0%, #19140f 100%);
+}
+
+.ow-wm-slot--ready {
+  border-color: var(--plaque-primary-border);
+  background: var(--plaque-primary-bg);
+  box-shadow: inset 0 1px 0 rgba(248, 221, 164, 0.22);
+}
+
+.ow-wm-slot:hover {
+  border-color: var(--plaque-border-hover);
+  opacity: 1;
+}
+
+.ow-wm-canvas {
+  display: block;
+}
+
+.ow-castles-cluster {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+}
+
+.ow-crest {
+  width: 34px;
+  height: 44px;
+  padding: 2px;
+  border: 1px solid var(--plaque-border-quiet);
+  border-radius: 1px;
+  background: var(--plaque-bg);
+  color: var(--plaque-ink);
+  box-shadow: inset 0 1px 0 rgba(235, 208, 150, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: border-color 90ms ease, background 90ms ease;
+}
+
+.ow-crest:hover {
+  border-color: var(--plaque-border-hover);
+  background: var(--plaque-bg-hover);
+}
+
+.ow-crest--siege {
+  border-color: var(--plaque-crimson-border);
+  background: var(--plaque-crimson-bg);
+  animation: owBlink 1s infinite;
+}
+
+.ow-crest--cleared {
+  border-color: var(--emerald-ok);
+  background: linear-gradient(180deg, #1f3b28 0%, #122419 100%);
+}
+
+.ow-crest-gem {
+  width: 16px;
+  height: 16px;
+  font-family: var(--font-num);
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  border: 1px solid #0e0b08;
+}
+
+.ow-crest-gem--W { background: var(--mana-w); color: var(--mana-w-ink); }
+.ow-crest-gem--U { background: var(--mana-u); color: #fff; }
+.ow-crest-gem--B { background: var(--mana-b); color: #fff; }
+.ow-crest-gem--R { background: var(--mana-r); color: #fff; }
+.ow-crest-gem--G { background: var(--mana-g); color: #fff; }
+
+.ow-crest-taps {
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+/* Right: Parchment Minimap + Real Brass SunMoon Clock & Compass */
+.ow-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ow-minimap-bezel {
+  padding: 2px;
+  background: #4e3b22;
+}
+
+.ow-minimap-canvas {
+  display: block;
+  width: 132px;
+  height: 98px;
+  cursor: crosshair;
+}
+
+.ow-dials-col {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ow-dial-btn {
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--plaque-border-quiet);
+  border-radius: 1px;
+  background: var(--plaque-quiet-bg);
+  cursor: pointer;
+  transition: border-color 90ms ease, background 90ms ease;
+}
+
+.ow-dial-btn--clock {
+  width: 68px;
+  height: 88px;
+}
+
+.ow-dial-btn--compass {
+  width: 56px;
+  height: 88px;
+}
+
+.ow-clock-canvas,
+.ow-compass-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ow-dial-btn:hover {
+  border-color: var(--plaque-border-hover);
+  background: var(--plaque-quiet-bg-hover);
+}
+
+/* --------------------------------------------------------------------------
+   Viewport Alerts & Toasts
+   -------------------------------------------------------------------------- */
+.ow-siege-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  background: var(--plaque-crimson-bg);
+  border: 1px solid var(--plaque-crimson-border);
+  color: var(--plaque-crimson-ink);
+  max-width: calc(100% - 16px);
+  font-size: 0.82rem;
+}
+
+.ow-siege-banner[hidden] { display: none; }
+
+.ow-siege-btns {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.ow-target-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--plaque-border);
+  background: rgba(18, 14, 11, 0.92);
+  max-width: calc(100% - 16px);
+  font-size: 0.82rem;
+}
+
+.ow-target-banner[hidden] { display: none; }
+
+.ow-toast-stack {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  max-width: min(360px, calc(100% - 20px));
+}
+
+.ow-toast {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  transition: opacity 220ms ease;
+}
+
+.ow-toast--gold { border-color: var(--gold-bright) var(--bevel-lo) var(--bevel-lo) var(--gold-bright); }
+.ow-toast--warn { border-color: #d99b3d var(--bevel-lo) var(--bevel-lo) #d99b3d; }
+.ow-toast--danger { background: #5a1811; border-color: #e8624a var(--bevel-lo) var(--bevel-lo) #e8624a; }
+.ow-toast--fade { opacity: 0; }
+
+/* --------------------------------------------------------------------------
+   Authentic 1997 Encounter / Ante, Quests & Phone Status Modals
+   -------------------------------------------------------------------------- */
+.ow-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(8, 6, 4, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+
+.ow-modal-backdrop[hidden] { display: none; }
+
+.ow-enc-dialog,
+.ow-quests-dialog,
+.ow-status-dialog {
+  width: min(540px, 100%);
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ow-enc-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: linear-gradient(180deg, #211c18 0%, #15110e 100%);
+  border: 1px solid var(--plaque-border-quiet);
+  color: var(--gold-bright);
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.ow-enc-life {
+  font-size: 0.86rem;
+  color: var(--ink-light);
+}
+
+.ow-enc-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ow-enc-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.ow-enc-portrait {
+  width: 86px;
+  height: 106px;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 2px;
+  background: #14100c;
+}
+
+.ow-enc-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ow-enc-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ow-enc-role {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--parchment-ink);
+}
+
+.ow-enc-taunt {
+  margin: 4px 0 0;
+  font-style: italic;
+  font-size: 0.86rem;
+  color: var(--parchment-ink-muted);
+}
+
+.ow-enc-notice {
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  border: 2px solid var(--parchment-edge);
+  background: rgba(34, 22, 12, 0.1);
+  color: var(--parchment-ink);
+}
+
+.ow-enc-notice--nemesis {
+  border-color: #9e6c14;
+  background: rgba(188, 132, 24, 0.22);
+}
+
+.ow-enc-notice--siege {
+  border-color: #8f2217;
+  background: rgba(164, 34, 22, 0.18);
+  color: #5c100a;
+}
+
+.ow-enc-notice--arzakon {
+  border-color: #5f2d8a;
+  background: rgba(102, 48, 148, 0.16);
+}
+
+/* Real 5:7 Classic MTG Card Ante Showcase */
+.ow-enc-ante {
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #163322;
+}
+
+.ow-ante-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.ow-ante-caption {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-light);
+}
+
+.ow-ante-caption--nemesis {
+  color: var(--gold-bright);
+}
+
+.ow-ante-card-frame {
+  width: 124px;
+  aspect-ratio: 5 / 7;
+  border: 2px solid #140f0b;
+  box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.7);
+  background: #181410;
+  overflow: hidden;
+}
+
+.ow-ante-card-frame--nemesis {
+  border-color: var(--gold-bright);
+}
+
+.ow-ante-card-img,
+.ow-ante-face-host {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ow-ante-card-img {
+  object-fit: cover;
+}
+
+.ow-ante-card-name {
+  max-width: 128px;
+  color: var(--ink-light);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ow-ante-card-empty {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  color: var(--gold-mid);
+}
+
+.ow-ante-vs {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.ow-enc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ow-enc-actions .ornate-btn {
+  flex: 1 1 98px;
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 0.77rem;
+}
+
+.ow-enc-actions .ornate-btn--primary {
+  min-height: 32px;
+}
+
+.ow-btn-inline {
+  display: inline;
+  white-space: nowrap;
+}
+
+.ow-quests-scroll {
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ow-scroll-subhead {
+  font-size: 0.84rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--parchment-ink);
+  border-bottom: 1px solid var(--parchment-edge);
+  padding-bottom: 3px;
+  margin-top: 4px;
+}
+
+.ow-empty {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--parchment-ink-muted);
+}
+
+.ow-scroll-row {
+  padding: 7px 9px;
+  border: 1px solid var(--parchment-edge);
+  background: rgba(255, 250, 236, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ow-scroll-row p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--parchment-ink-muted);
+}
+
+.ow-scroll-row-head,
+.ow-scroll-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--parchment-ink);
+}
+
+.ow-mini-btn {
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+
+/* World Status / Spell of Dominion / World Magic Modal with Full Uncropped 4:3 1997 status.png */
+.ow-status-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: #1b1612;
+}
+
+.ow-status-hero {
+  width: min(100%, 296px);
+  aspect-ratio: 4 / 3;
+  max-height: 222px;
+  margin: 0 auto;
+  padding: 2px;
+  background: #0c0912;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ow-status-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.ow-status-dominion {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.ow-status-dominion .ow-status-section-title {
+  align-self: center;
+}
+
+.ow-status-map-wrap {
+  padding: 2px;
+  background: #4e3b22;
+}
+
+.ow-status-minimap {
+  display: block;
+  width: 184px;
+  height: 138px;
+  cursor: crosshair;
+}
+
+.ow-status-section-title {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold-bright);
+  align-self: flex-start;
+}
+
+.ow-status-wm-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 44px);
+  gap: 4px;
+}
+
+.ow-status-castles {
+  display: flex;
+  gap: 6px;
+}
+
+.ow-status-footer {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive: Unfolded Fold (768x820) — Compact Bottom Bar Fits Cleanly!
+   -------------------------------------------------------------------------- */
+@media (max-width: 1120px) {
+  .ow-root {
+    grid-template-columns: 60px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 106px;
+  }
+
+  .ow-bottom-bar {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .ow-face-frame {
+    width: 56px;
+    height: 74px;
+  }
+
+  .ow-wm-slot {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ow-wm-canvas {
+    width: 30px;
+    height: 32px;
+  }
+
+  .ow-crest {
+    width: 28px;
+    height: 36px;
+  }
+
+  .ow-dials-col {
+    display: none;
+  }
+
+  .ow-minimap-canvas {
+    width: 112px;
+    height: 84px;
+  }
+}
+
+@media (max-width: 860px) {
+  .ow-bar-right {
+    display: none;
+  }
+
+  .ow-bar-wizard {
+    gap: 6px;
+  }
+
+  .ow-vitals-col {
+    gap: 4px;
+  }
+
+  .ow-wizard-name {
+    font-size: 0.86rem;
+  }
+
+  .ow-day-readout {
+    font-size: 0.72rem;
+  }
+
+  .ow-stats-strip {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .ow-stat-cell {
+    padding: 2px 5px;
+    font-size: 0.7rem;
+    gap: 3px;
+  }
+
+  .ow-stat-cell em {
+    font-size: 0.62rem;
+  }
+
+  .ow-amulets-strip {
+    gap: 3px;
+  }
+
+  .ow-amulet-cell {
+    padding: 1px 5px 1px 3px;
+    font-size: 0.74rem;
+    gap: 3px;
+  }
+
+  .ow-castles-cluster {
+    margin-left: 3px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Responsive: Phone Portrait (390x844) — Edge-to-Edge 1997 World + Bottom Dock
+   -------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  .ow-root {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) 88px;
+  }
+
+  .ow-left-rail,
+  .ow-bottom-bar {
+    display: none;
+  }
+
+  .ow-viewport {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .ow-phone-dock {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0;
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid var(--plaque-border);
+    background: linear-gradient(180deg, #211c18 0%, #120f0d 100%);
+    z-index: 25;
+  }
+
+  .ow-phone-vitals {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 0.73rem;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+
+  .ow-phone-vitals strong {
+    color: var(--ink-light);
+  }
+
+  .ow-phone-speed {
+    min-height: 22px;
+    padding: 1px 8px;
+    border: 1px solid var(--plaque-border-quiet);
+    border-radius: 1px;
+    background: var(--plaque-quiet-bg);
+    color: var(--plaque-ink);
+    font-family: var(--font-display);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    box-shadow: inset 0 1px 0 rgba(235, 208, 150, 0.08);
+    cursor: pointer;
+    transition: border-color 90ms ease, background 90ms ease, color 90ms ease;
+  }
+
+  .ow-phone-speed:hover {
+    border-color: var(--plaque-border-hover);
+    background: var(--plaque-quiet-bg-hover);
+  }
+
+  .ow-phone-speed--paused {
+    border-color: var(--plaque-primary-border);
+    background: var(--plaque-primary-bg);
+    color: var(--plaque-primary-ink);
+    box-shadow: inset 0 1px 0 rgba(248, 221, 164, 0.22);
+    animation: owBlink 1.1s infinite;
+  }
+
+  .ow-phone-icons {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    border-top: 1px solid rgba(111, 90, 61, 0.48);
+  }
+
+  .ow-phone-btn {
+    min-height: 54px;
+    padding: 3px 2px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 0;
+    border-right: 1px solid rgba(111, 90, 61, 0.38);
+    background: var(--plaque-bg);
+    color: var(--plaque-ink);
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8);
+    box-shadow: inset 0 1px 0 rgba(235, 208, 150, 0.1);
+    cursor: pointer;
+    transition: background 90ms ease, color 90ms ease;
+  }
+
+  .ow-phone-btn:last-child {
+    border-right: 0;
+  }
+
+  .ow-phone-btn:active {
+    background: var(--plaque-bg-active);
+    color: var(--gold-bright);
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.78);
+  }
+
+  .ow-ante-card-frame {
+    width: 106px;
+  }
+
+  .ow-status-body {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .ow-status-hero {
+    width: min(100%, 224px);
+    max-height: 168px;
+  }
+
+  .ow-status-minimap {
+    width: 152px;
+    height: 114px;
+  }
+
+  .ow-status-wm-grid {
+    grid-template-columns: repeat(6, 38px);
+    gap: 3px;
+  }
+
+  .ow-status-wm-grid .ow-wm-slot {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ow-status-wm-grid .ow-wm-canvas {
+    width: 32px;
+    height: 34px;
+  }
+
+  .ow-status-castles .ow-crest {
+    width: 32px;
+    height: 38px;
+  }
+}
+
+@keyframes owBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.62; }
+}
