@@ -807,7 +807,24 @@ fn spell_macro_bonus(
 
     match name {
         // X-Burn spells: prioritize lethal to opponent face, else efficient creature removal
-        "Fireball" | "Disintegrate" | "Drain Life" => {
+        "Fireball" => {
+            let damage = fireball_damage(choices.x, flat_targets.len()) as i32;
+            if damage == 0 { return -200; }
+            for target in flat_targets {
+                match target {
+                    Target::Player(p) if p == me => return -500,
+                    Target::Player(p) if damage >= g.player(p).life => bonus += 5000,
+                    Target::Player(_) if damage >= 4 => bonus += 25 + damage * 4,
+                    Target::Player(_) => bonus -= 10,
+                    Target::Object(id) if g.obj(id).controller == me => return -400,
+                    Target::Object(id) => {
+                        let lethal = g.chars(id).toughness.unwrap_or(1) - g.obj(id).damage;
+                        bonus += if damage >= lethal { 45 - (damage - lethal) * 6 } else { -80 };
+                    }
+                }
+            }
+        }
+        "Disintegrate" | "Drain Life" => {
             if choices.x == 0 {
                 return -200;
             }
@@ -1775,7 +1792,14 @@ fn choose_for_interaction(
             // Score all remaining candidate Actions directly!
             let mut best_action = &candidates[0];
             let mut best_val = i32::MIN;
-            for cand in candidates.iter().take(budget.min(32) as usize) {
+            let mut ranked: Vec<_> = candidates.iter().collect();
+            if src_name == "Fireball" {
+                ranked.sort_by_cached_key(|a| std::cmp::Reverse(match a {
+                    Action::Cast { card, choices } => spell_macro_bonus(g, me, *card, choices, tier),
+                    _ => 0,
+                }));
+            }
+            for cand in ranked.into_iter().take(budget.min(32) as usize) {
                 let mut sim = g.clone();
                 *nodes += 1;
                 if sim.submit(me, cand.clone()).is_ok() {
@@ -1792,7 +1816,7 @@ fn choose_for_interaction(
                     }
                 }
             }
-            let _ = (src_name, rng);
+            let _ = rng;
             let ch = match best_action {
                 Action::Cast { choices, .. } | Action::Activate { choices, .. } => choices,
                 _ => return PlayerChoiceDto::ChooseMode { mode_indices: vec![0] },

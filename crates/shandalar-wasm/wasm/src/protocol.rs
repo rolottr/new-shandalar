@@ -336,6 +336,16 @@ pub struct TargetRequirementDto {
     pub min_targets: usize,
     pub max_targets: usize,
     pub legal_target_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub payment_by_count: BTreeMap<usize, CastPaymentDto>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CastPaymentDto {
+    pub mana_cost: String,
+    pub auto_tap_ids: Vec<ObjectIdStr>,
+    pub damage_each: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -409,6 +419,8 @@ pub enum DuelDecisionDto {
         source_name: String,
         min_x: u32,
         max_x: u32,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        cost_by_x: BTreeMap<u32, String>,
     },
     #[serde(rename_all = "camelCase")]
     ChooseCards {

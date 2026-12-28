@@ -424,10 +424,30 @@ impl DuelSession {
             history.push((pid, action));
         }
 
+        // Old snapshots may include target sets priced before the surcharge fix.
+        let mut pending = payload.pending_interaction;
+        if let Some(PendingInteraction::Cast { seat, card, candidates, stage }) = &mut pending {
+            let id = ObjectId(*card);
+            if g.objects.get(id.index()).is_some_and(|o| o.def.name == "Fireball") {
+                let mut legal = cast_candidates(&g, seat.to_player_id(), id);
+                if *stage == InteractionStage::ChooseTargets {
+                    let x = candidates.first().and_then(|a| match a {
+                        Action::Cast { choices, .. } => Some(choices.x),
+                        _ => None,
+                    });
+                    legal.retain(|a| matches!(a, Action::Cast { choices, .. } if Some(choices.x) == x));
+                }
+                if legal.is_empty() {
+                    pending = None;
+                } else {
+                    *candidates = legal;
+                }
+            }
+        }
         self.game = Some(g);
         self.config = Some(payload.config);
         self.history = history;
-        self.pending_interaction = payload.pending_interaction;
+        self.pending_interaction = pending;
         self.checkpoints.clear();
         self.mana_undo.clear();
         self.event_seq = seq;
@@ -716,11 +736,7 @@ impl DuelSession {
                     return self.err_result("INVALID_CHOICE", "Invalid cast card id");
                 };
                 let g = self.game.as_ref().unwrap();
-                let candidates: Vec<Action> = g
-                    .legal_actions_of_card(player, card)
-                    .into_iter()
-                    .filter(|a| matches!(a, Action::Cast { card: c, .. } if *c == card))
-                    .collect();
+                let candidates = cast_candidates(g, player, card);
                 if candidates.is_empty() {
                     return self.err_result("INSUFFICIENT_MANA", "Card cannot currently be cast");
                 }
@@ -842,12 +858,36 @@ impl DuelSession {
                 })
                 .collect(),
             (InteractionStage::ChooseTargets, PlayerChoiceDto::ChooseTargets { targets_by_requirement }) => {
-                let parsed: Vec<Vec<Target>> = targets_by_requirement
+                let Some(parsed) = targets_by_requirement
                     .iter()
-                    .map(|slot| slot.iter().filter_map(|s| parse_target(s)).collect())
-                    .collect();
+                    .map(|slot| slot.iter().map(|s| parse_target(s)).collect::<Option<Vec<Target>>>())
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    return self.err_result("ILLEGAL_TARGET", "Invalid target");
+                };
+                let g = self.game.as_ref().unwrap();
+                if let Some(Action::Cast { card, choices }) = candidates.first() {
+                    if g.obj(*card).def.name == "Fireball" {
+                        let [set] = parsed.as_slice() else {
+                            return self.err_result("ILLEGAL_TARGET", "Choose one set of targets");
+                        };
+                        if set.iter().enumerate().any(|(i, t)| set[..i].contains(t)
+                            || !candidates.iter().any(|a| matches!(a, Action::Cast { choices, .. }
+                                if choices.targets.first().is_some_and(|slot| slot.as_slice() == [*t])))) {
+                            return self.err_result("ILLEGAL_TARGET", "Choose distinct legal targets");
+                        }
+                        let cast = Action::Cast {
+                            card: *card,
+                            choices: mtg_engine::Choices { targets: parsed, ..choices.clone() },
+                        };
+                        if g.check_action(seat.to_player_id(), &cast).is_err() {
+                            return self.err_result("INSUFFICIENT_MANA", "Choose fewer targets or a lower X");
+                        }
+                        return self.submit_engine(seat.to_player_id(), cast);
+                    }
+                }
                 // Keep exact, ordered matches first. A multi-target slot
-                // may enumerate a combination only once (e.g. Fireball).
+                // may enumerate a combination only once.
                 let mut combination = None;
                 let mut exact = None;
                 for action in candidates {

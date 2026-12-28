@@ -53,6 +53,7 @@ import type {
   SerializedDuelSnapshot,
   StepId,
   StepResult,
+  TargetRequirement,
 } from '../contracts/duel-port';
 import {
   bindCardFacePlaceholders,
@@ -1382,6 +1383,18 @@ export class DuelScreen {
     const isDeclaringAttackers = dec?.kind === 'declare_attackers' && dec.seat === 'player';
     const isDeclaringBlockers = dec?.kind === 'declare_blockers' && dec.seat === 'player';
     const activeTargetReq = isTargeting ? dec.requirements[this.targetRequirementIndex] ?? null : null;
+    const targetCount = this.selectedTargetsByReq[this.targetRequirementIndex]?.length ?? 0;
+    const payment = activeTargetReq?.paymentByCount?.[targetCount];
+    if (payment) {
+      const sourceIds = new Set(payment.autoTapIds);
+      const warningIds = new Set<ObjectId>();
+      for (const perm of view.battlefield) {
+        if (!sourceIds.has(perm.objectId)) continue;
+        const info = classifyManaSource(perm);
+        if (info?.consumable || info?.selfDamage) warningIds.add(perm.objectId);
+      }
+      autoTapPlan = { sourceIds, warningIds, pipBySourceId: new Map(), warningLabel: null };
+    }
 
     this.root.dataset.speed = this.speedMode;
     this.root.classList.toggle('is-full-control', this.fullControl);
@@ -1884,7 +1897,7 @@ export class DuelScreen {
   private renderPrimaryActionButtonHtml(
     dec: DuelDecision | null,
     view: ObservableDuelView,
-    activeTargetReq: { minTargets: number; maxTargets: number } | null,
+    activeTargetReq: TargetRequirement | null,
     compact = false,
   ): string {
     const cls = compact
@@ -1932,7 +1945,7 @@ export class DuelScreen {
 
     if (dec.kind === 'choose_targets' && activeTargetReq) {
       const picked = this.selectedTargetsByReq[this.targetRequirementIndex]?.length ?? 0;
-      const canConfirm = picked >= activeTargetReq.minTargets;
+      const canConfirm = canSubmitTargets(activeTargetReq, picked);
       const label = this.targetRequirementIndex + 1 < dec.requirements.length
         ? 'Next'
         : picked || !canConfirm ? 'Confirm' : 'No targets';
@@ -1944,7 +1957,7 @@ export class DuelScreen {
 
   private renderDirectTargetBarHtml(
     dec: Extract<DuelDecision, { kind: 'choose_targets' }>,
-    req: { prompt: string; legalTargetIds: readonly (ObjectId | SeatId)[]; minTargets: number; maxTargets: number },
+    req: TargetRequirement,
     view: ObservableDuelView,
   ): string {
     const selected = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
@@ -1958,12 +1971,18 @@ export class DuelScreen {
     const offBoardTargets = req.legalTargetIds.filter((tid) => !onBoardIds.has(tid));
     const names = selected.map((id) => this.describeShortTargetName(id, view)).join(', ');
     const step = dec.requirements.length > 1 ? ` (${this.targetRequirementIndex + 1}/${dec.requirements.length})` : '';
-    const prompt = req.prompt.includes(dec.sourceName) ? req.prompt : `${dec.sourceName} · ${req.prompt}`;
+    const payment = req.paymentByCount?.[selected.length];
+    const prompt = payment && selected.length
+      ? req.prompt.replace(/^Choose target for /, '')
+      : req.prompt.includes(dec.sourceName) ? req.prompt : `${dec.sourceName} · ${req.prompt}`;
+    const cost = payment
+      ? ` · Pay ${renderManaCostHtml(payment.manaCost)}${selected.length ? ` · ${payment.damageEach} damage each` : ''}`
+      : '';
     return `
       <div class="sh-target-bar stone-frame" role="region" aria-label="Select Target">
         <div class="sh-target-bar-head">
           <span class="sh-target-bar-prompt" aria-live="polite">
-            ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}
+            ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}
             ${names ? `<strong>${escapeHtml(names)}</strong>` : ''}
           </span>
           ${this.targetRequirementIndex > 0 ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="prev-target">Back</button>' : ''}
@@ -2348,7 +2367,7 @@ export class DuelScreen {
     el.addEventListener('pointerleave', () => {
       if (this.hoveredHandCardId === card.objectId) {
         this.hoveredHandCardId = null;
-        this.clearAutoTapPreviewHighlights();
+        if (this.decision?.kind === 'priority') this.clearAutoTapPreviewHighlights();
       }
     });
 
@@ -2536,7 +2555,9 @@ export class DuelScreen {
     } else if (req.maxTargets === 1) {
       current.splice(0, current.length, targetId);
     } else {
-      this.showToast('Tap a selected target to remove it first.', 'info');
+      this.showToast(req.paymentByCount
+        ? 'Remove a target or cancel and choose a lower X.'
+        : 'Tap a selected target to remove it first.', 'info');
       return;
     }
     this.selectedTargetsByReq[this.targetRequirementIndex] = current;
@@ -2581,7 +2602,7 @@ export class DuelScreen {
     if (dec.kind === 'choose_targets') {
       const req = dec.requirements[this.targetRequirementIndex];
       const current = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
-      if (req && current.length >= req.minTargets) {
+      if (req && canSubmitTargets(req, current.length)) {
         if (this.targetRequirementIndex + 1 < dec.requirements.length) {
           this.targetRequirementIndex += 1;
           this.render();
@@ -2774,7 +2795,8 @@ export class DuelScreen {
           <div class="sh-modal-backdrop">
             <div class="sh-modal stone-frame">
               <h2 class="sh-modal-title">${escapeHtml(dec.sourceName)}</h2>
-              <p class="sh-modal-sub">Choose value for X (${dec.minX}-${dec.maxX}):</p>
+              <p class="sh-modal-sub">Choose X (${dec.minX}–${dec.maxX})</p>
+              ${dec.costByX ? `<p class="sh-modal-sub" aria-live="polite">One target costs ${renderManaCostHtml(dec.costByX[this.selectedXValue])}. Add ${renderManaCostHtml('{1}')} for each extra target.</p>` : ''}
               <div class="sh-x-picker">
                 <button type="button" class="sh-bevel-btn" data-x-delta="-1" ${this.selectedXValue <= dec.minX ? 'disabled' : ''}>-</button>
                 <span class="sh-x-display">X = <strong>${this.selectedXValue}</strong></span>
@@ -3479,7 +3501,11 @@ export class DuelScreen {
         const dec = this.decision;
         if (!dec || dec.kind !== 'choose_x_value') return;
         const delta = Number(btn.dataset.xDelta);
-        this.selectedXValue = Math.max(dec.minX, Math.min(dec.maxX, this.selectedXValue + delta));
+        for (let x = this.selectedXValue + delta; x >= dec.minX && x <= dec.maxX; x += delta) {
+          if (dec.costByX && dec.costByX[x] === undefined) continue;
+          this.selectedXValue = x;
+          break;
+        }
         this.render();
       });
     });
@@ -4332,6 +4358,10 @@ export class DuelScreen {
 // ---------------------------------------------------------------------------
 // Pure Helpers
 // ---------------------------------------------------------------------------
+
+function canSubmitTargets(req: TargetRequirement, count: number): boolean {
+  return count >= req.minTargets && count <= req.maxTargets && (!req.paymentByCount || !!req.paymentByCount[count]);
+}
 
 function getActivePhaseSlotId(phase: ObservableDuelView['phase'], step: StepId): string {
   if (phase === 'beginning') {

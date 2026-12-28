@@ -979,6 +979,7 @@ pub fn build_decision(
                     min_targets: min,
                     max_targets: max,
                     legal_target_ids: options.iter().copied().map(target_to_str).collect(),
+                    payment_by_count: BTreeMap::new(),
                 }],
             })
         }
@@ -1067,6 +1068,7 @@ pub fn build_decision(
                 source_name: src_name,
                 min_x: min.max(0) as u32,
                 max_x: max.max(0) as u32,
+                cost_by_x: BTreeMap::new(),
             })
         }
         Decision::Arrange { player, source, purpose, cards, .. } => {
@@ -1182,6 +1184,53 @@ fn choices_of(a: &Action) -> Option<&mtg_engine::Choices> {
     }
 }
 
+pub fn fireball_damage(x: u32, count: usize) -> u32 {
+    x.checked_div(count as u32).unwrap_or(0)
+}
+
+/// Fireball has one optional slot with a cost determined by count. Enumerating
+/// every subset would exhaust the action cap and hide legal targets or X values.
+/// Keep every singleton and a payable example at each larger count. The session
+/// validates the player's actual set against the engine before committing.
+pub fn cast_candidates(g: &Game, player: PlayerId, card: ObjectId) -> Vec<Action> {
+    let Some(obj) = g.objects.get(card.index()) else { return Vec::new() };
+    if obj.def.name != "Fireball" {
+        return g.legal_actions_of_card(player, card).into_iter()
+            .filter(|a| matches!(a, Action::Cast { card: c, .. } if *c == card))
+            .collect();
+    }
+    let Some(slot) = obj.def.spell.as_ref().and_then(|s| s.slots.first()) else { return Vec::new() };
+    let mut out = Vec::new();
+    for action in g.legal_actions_of_card_pinned(player, card, &[], &[vec![]]) {
+        let Action::Cast { choices, .. } = &action else { continue };
+        let mut targets = g.legal_targets_x(slot, card, player, Some(choices.x));
+        // Give the AI useful multi-kill examples before friendly targets.
+        targets.sort_by_key(|t| match *t {
+            Target::Object(id) if g.obj(id).controller != player =>
+                (0, g.chars(id).toughness.unwrap_or(0) - g.obj(id).damage),
+            Target::Player(p) if p != player => (1, 0),
+            _ => (2, 0),
+        });
+        let aimed = |set| Action::Cast {
+            card,
+            choices: mtg_engine::Choices { targets: vec![set], ..choices.clone() },
+        };
+        for &target in &targets {
+            let single = aimed(vec![target]);
+            if g.check_action(player, &single).is_ok() {
+                out.push(single);
+            }
+        }
+        for n in 2..=targets.len().min(slot.max as usize) {
+            let example = aimed(targets[..n].to_vec());
+            if g.check_action(player, &example).is_err() { break; }
+            out.push(example);
+        }
+        out.push(action);
+    }
+    out
+}
+
 fn build_cast_or_act_stage(
     g: &Game,
     seat: SeatId,
@@ -1222,6 +1271,12 @@ fn build_cast_or_act_stage(
                 .collect();
             let min_x = xs.iter().copied().min().unwrap_or(0);
             let max_x = xs.iter().copied().max().unwrap_or(0);
+            let mut cost_by_x = BTreeMap::new();
+            if seat == SeatId::Player && src_name == "Fireball" {
+                for ch in candidates.iter().filter_map(choices_of).filter(|ch| ch.targets.first().is_some_and(Vec::is_empty)) {
+                    cost_by_x.insert(ch.x, format_mana_cost(&g.spell_cost(seat.to_player_id(), source, ch)));
+                }
+            }
             DuelDecisionDto::ChooseXValue {
                 can_cancel: true,
                 seat,
@@ -1229,6 +1284,7 @@ fn build_cast_or_act_stage(
                 source_name: src_name,
                 min_x,
                 max_x,
+                cost_by_x,
             }
         }
         InteractionStage::ChooseTargets => {
@@ -1246,11 +1302,21 @@ fn build_cast_or_act_stage(
             let mut reqs = Vec::with_capacity(slot_count);
             for slot in 0..slot_count {
                 let mut legal: Vec<String> = Vec::new();
+                let mut payment_by_count = BTreeMap::new();
                 let mut min_t = usize::MAX;
                 let mut max_t = 0usize;
                 for a in candidates {
                     if let Some(ch) = choices_of(a) {
                         if let Some(ts) = ch.targets.get(slot) {
+                            if seat == SeatId::Player && src_name == "Fireball" && !payment_by_count.contains_key(&ts.len()) {
+                                let player = seat.to_player_id();
+                                let Some(ids) = g.cast_payment_sources(player, source, ch) else { continue };
+                                payment_by_count.insert(ts.len(), CastPaymentDto {
+                                    mana_cost: format_mana_cost(&g.spell_cost(player, source, ch)),
+                                    auto_tap_ids: ids.into_iter().map(obj_id_str).collect(),
+                                    damage_each: fireball_damage(ch.x, ts.len()),
+                                });
+                            }
                             min_t = min_t.min(ts.len());
                             max_t = max_t.max(ts.len());
                             for &t in ts {
@@ -1271,6 +1337,7 @@ fn build_cast_or_act_stage(
                     min_targets: min_t,
                     max_targets: max_t.max(1),
                     legal_target_ids: legal,
+                    payment_by_count,
                 });
             }
             DuelDecisionDto::ChooseTargets {

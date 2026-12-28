@@ -196,6 +196,11 @@ export interface TargetRequirement {
   readonly minTargets: number;
   readonly maxTargets: number;
   readonly legalTargetIds: readonly (ObjectId | SeatId)[];
+  readonly paymentByCount?: Readonly<Record<number, {
+    readonly manaCost: string;
+    readonly autoTapIds: readonly ObjectId[];
+    readonly damageEach: number;
+  }>>;
 }
 
 export interface ModalOption {
@@ -266,6 +271,7 @@ export type DuelDecision =
       readonly sourceName: string;
       readonly minX: number;
       readonly maxX: number;
+      readonly costByX?: Readonly<Record<number, string>>;
     }
   | {
       readonly kind: 'choose_cards';

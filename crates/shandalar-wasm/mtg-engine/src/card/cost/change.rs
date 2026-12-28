@@ -220,7 +220,12 @@ pub fn take_ability_way(p: &mut Params) -> Result<Option<(AbilityWay, u32)>, Uns
 pub fn compile(p: &mut Params, svars: &BTreeMap<String, String>, mode: &str, card_valid: Option<ValidExpr>) -> Result<Option<CostMod>, Unsupported> {
     const MINE: &[&str] = &["Cost", "Color", "OnlyFirstSpell", "Relative", "UpTo", "PlayerTurn", "Phases", "ReducePart", "IgnoreGeneric", "CheckSVar", "IsPresent", "Condition", "FirstForetell"];
     let odd_spell = matches!(p.peek("ValidSpell"), Some(v) if !matches!(v, "Activated" | "Activated.!ManaAbility" | "Activated.Equip" | "Activated.Cycling"));
-    if !odd_spell && !MINE.iter().any(|k| p.peek(k).is_some()) {
+    // 「选的目标数（减 k）」要用这次施放的目标，不能交给只读静态数量的旧写法。
+    let per_target = p.peek("Amount").and_then(|a| svars.get(a)).and_then(|v| match v.as_str() {
+        "TargetedObjects$Amount" => Some(0),
+        v => v.strip_prefix("TargetedObjects$Amount/Minus.").and_then(|k| k.parse::<i32>().ok()),
+    });
+    if per_target.is_none() && !odd_spell && !MINE.iter().any(|k| p.peek(k).is_some()) {
         return Ok(None);
     }
     let raise = mode == "RaiseCost";
@@ -300,11 +305,6 @@ pub fn compile(p: &mut Params, svars: &BTreeMap<String, String>, mode: &str, car
     if ability.is_some() && ability != Some(AbilityWay::Mana) && (parts.is_some() || mana.as_ref().is_some_and(|m| m.generic != m.mana_value())) {
         return Err(bad("起动式异能加减有色或非法术力费用"));
     }
-    // 「选的目标数（减 k）」：施放时才知道选了几个目标，按这次的选择算
-    let per_target = p.peek("Amount").and_then(|a| svars.get(a)).and_then(|v| match v.as_str() {
-        "TargetedObjects$Amount" => Some(0),
-        v => v.strip_prefix("TargetedObjects$Amount/Minus.").and_then(|k| k.parse::<i32>().ok()),
-    });
     let amount = match p.take("Amount") {
         Some(_) if per_target.is_some() => Amount::Fixed(0),
         Some(a) => Amount::parse(&a, svars)?,

@@ -815,9 +815,12 @@
 }
 .sh-target-bar-prompt {
   flex: 1;
-  max-height: 3.6em;
+  max-height: calc(3.6em + 4px);
   overflow-y: auto;
   line-height: 1.2;
+}
+.sh-target-bar-prompt .sh-mana-cost, .sh-modal-sub .sh-mana-cost {
+  vertical-align: middle;
 }
 .sh-target-bar-prompt strong {
   margin-left: 5px;
