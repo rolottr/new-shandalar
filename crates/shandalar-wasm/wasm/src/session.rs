@@ -1,11 +1,11 @@
 //! Multi-session duel manager with CR 729.1 checkpoint/rollback and deterministic replay serialization.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use mtg_engine::db::CardLibrary;
 use mtg_engine::decision::{Action, Decision};
-use mtg_engine::{CardDb, Game, ObjectId, PlayerId, Target, Zone};
+use mtg_engine::{CardDb, Event, Game, ObjectId, PlayerId, Target, Zone};
 use serde::{Deserialize, Serialize};
 
 use crate::ai;
@@ -98,6 +98,7 @@ pub struct DuelSession {
     history: Vec<(PlayerId, Action)>,
     pending_interaction: Option<PendingInteraction>,
     checkpoints: BTreeMap<u32, CheckpointState>,
+    mana_undo: VecDeque<CheckpointState>,
     next_checkpoint_id: u32,
     event_seq: u64,
     opponent_life_lost: i32,
@@ -111,6 +112,7 @@ impl Default for DuelSession {
             history: Vec::new(),
             pending_interaction: None,
             checkpoints: BTreeMap::new(),
+            mana_undo: VecDeque::new(),
             next_checkpoint_id: 1,
             event_seq: 0,
             opponent_life_lost: 0,
@@ -263,6 +265,7 @@ impl DuelSession {
                 self.history.clear();
                 self.pending_interaction = None;
                 self.checkpoints.clear();
+                self.mana_undo.clear();
                 self.next_checkpoint_id = 1;
                 self.event_seq = 1;
                 self.opponent_life_lost = 0;
@@ -309,7 +312,7 @@ impl DuelSession {
 
     pub fn decision(&self) -> Option<DuelDecisionDto> {
         let g = self.game.as_ref()?;
-        build_decision(g, self.pending_interaction.as_ref(), !self.checkpoints.is_empty())
+        build_decision(g, self.pending_interaction.as_ref(), !self.mana_undo.is_empty())
     }
 
     pub fn view(&self, seat: SeatId) -> Result<ObservableDuelViewDto, String> {
@@ -370,11 +373,8 @@ impl DuelSession {
         };
 
         let events_reverted = self.event_seq.saturating_sub(cp.event_seq);
-        self.game = Some(cp.game);
-        self.history.truncate(cp.history_len);
-        self.pending_interaction = cp.pending_interaction;
-        self.event_seq = cp.event_seq;
-        self.opponent_life_lost = cp.opponent_life_lost;
+        self.mana_undo.clear();
+        self.restore_checkpoint(cp);
         // Remove checkpoints created strictly after this one
         self.checkpoints.retain(|&k, _| k <= cp_num);
 
@@ -384,6 +384,14 @@ impl DuelSession {
             events_reverted,
             next_decision: self.decision(),
         }
+    }
+
+    fn restore_checkpoint(&mut self, cp: CheckpointState) {
+        self.game = Some(cp.game);
+        self.history.truncate(cp.history_len);
+        self.pending_interaction = cp.pending_interaction;
+        self.event_seq = cp.event_seq;
+        self.opponent_life_lost = cp.opponent_life_lost;
     }
 
     pub fn serialize(&self) -> Result<String, String> {
@@ -421,6 +429,7 @@ impl DuelSession {
         self.history = history;
         self.pending_interaction = payload.pending_interaction;
         self.checkpoints.clear();
+        self.mana_undo.clear();
         self.event_seq = seq;
         self.opponent_life_lost = opp_lost;
         Ok(())
@@ -439,7 +448,7 @@ impl DuelSession {
         match ai::choose(
             g,
             self.pending_interaction.as_ref(),
-            !self.checkpoints.is_empty(),
+            !self.mana_undo.is_empty(),
             req,
         ) {
             Ok(out) => AiChooseResponseDto {
@@ -466,6 +475,25 @@ impl DuelSession {
         };
         if g.game_over.is_some() {
             return self.err_result("GAME_OVER", "Duel has already ended");
+        }
+
+        // Only the bridge's unsubmitted choices are cancellable. Resolution
+        // prompts may look identical, but the game has already advanced.
+        if matches!(choice, PlayerChoiceDto::CancelInteraction) {
+            if self.pending_interaction.is_none() || g.pending().player() != Some(PlayerId(0)) {
+                return self.err_result("WRONG_DECISION_KIND", "No pending play to cancel");
+            }
+            self.pending_interaction = None;
+            return self.ok_no_events();
+        }
+        if matches!(choice, PlayerChoiceDto::UndoMana) {
+            if self.pending_interaction.is_none() && matches!(g.pending(), Decision::Priority { player: PlayerId(0) }) {
+                if let Some(cp) = self.mana_undo.pop_back() {
+                    self.restore_checkpoint(cp);
+                    return self.ok_no_events();
+                }
+            }
+            return self.err_result("WRONG_DECISION_KIND", "No reversible mana tap");
         }
 
         // 1. Handle active multi-step pending interaction (modes / X / targets / mana color)
@@ -747,7 +775,6 @@ impl DuelSession {
                 PendingInteraction::ManaColor { seat, source, ability_index, .. },
                 PlayerChoiceDto::ChooseColor { color },
             ) => {
-                self.pending_interaction = None;
                 self.submit_engine(
                     seat.to_player_id(),
                     Action::ActivateMana {
@@ -819,15 +846,32 @@ impl DuelSession {
                     .iter()
                     .map(|slot| slot.iter().filter_map(|s| parse_target(s)).collect())
                     .collect();
-                candidates
-                    .into_iter()
-                    .filter(|a| match a {
-                        Action::Cast { choices, .. } | Action::Activate { choices, .. } => {
-                            choices.targets == parsed
-                        }
-                        _ => false,
-                    })
-                    .collect()
+                // Keep exact, ordered matches first. A multi-target slot
+                // may enumerate a combination only once (e.g. Fireball).
+                let mut combination = None;
+                let mut exact = None;
+                for action in candidates {
+                    let targets = match &action {
+                        Action::Cast { choices, .. } | Action::Activate { choices, .. } => &choices.targets,
+                        _ => continue,
+                    };
+                    if *targets == parsed {
+                        exact = Some(action);
+                        break;
+                    }
+                    if combination.is_none() && targets.len() == parsed.len()
+                        && targets.iter().zip(&parsed).all(|(a, b)| {
+                            if a.len() != b.len() { return false; }
+                            let (mut left, mut right) = (a.clone(), b.clone());
+                            left.sort();
+                            right.sort();
+                            left == right
+                        })
+                    {
+                        combination = Some(action);
+                    }
+                }
+                exact.or(combination).into_iter().collect()
             }
             _ => {
                 return self.err_result(
@@ -841,11 +885,13 @@ impl DuelSession {
             return self.err_result("ILLEGAL_TARGET", "Selected mode/X/targets is not legal");
         }
 
+        if matches!(stage, InteractionStage::ChooseTargets) {
+            return self.submit_engine(seat.to_player_id(), filtered[0].clone());
+        }
         if let Some(next_stage) = next_interaction_stage(&filtered) {
             self.pending_interaction = Some(rebuild(filtered, next_stage));
             self.ok_no_events()
         } else {
-            self.pending_interaction = None;
             self.submit_engine(seat.to_player_id(), filtered[0].clone())
         }
     }
@@ -855,8 +901,38 @@ impl DuelSession {
         let Some(g) = self.game.as_mut() else {
             return self.err_result("GAME_OVER", "No active duel session");
         };
+        let mana_tap = if player == PlayerId(0) && matches!(action, Action::ActivateMana { .. }) {
+            Some(CheckpointState {
+                game: g.clone(),
+                history_len: self.history.len(),
+                pending_interaction: None,
+                event_seq: self.event_seq,
+                opponent_life_lost: self.opponent_life_lost,
+            })
+        } else {
+            None
+        };
         match g.submit(player, action.clone()) {
             Ok(raw_events) => {
+                // Check raw events before masking. Even an unreported reveal,
+                // shuffle, trigger or additional cost closes the undo window.
+                if let Some(cp) = mana_tap.filter(|_| {
+                    matches!(g.pending(), Decision::Priority { player: PlayerId(0) })
+                        && raw_events.iter().any(|e| matches!(e, Event::Tapped { .. }))
+                        && raw_events.iter().all(|e| matches!(e,
+                            Event::Tapped { .. } | Event::TapBatch { untap: false, .. }
+                            | Event::TappedForMana { .. } | Event::ManaAdded { .. }
+                            | Event::ManaAbilityResolved { .. } | Event::AbilityActivated { .. }
+                        ))
+                }) {
+                    if self.mana_undo.len() >= MAX_CHECKPOINTS {
+                        self.mana_undo.pop_front();
+                    }
+                    self.mana_undo.push_back(cp);
+                } else {
+                    self.mana_undo.clear();
+                }
+                self.pending_interaction = None;
                 self.history.push((player, action));
                 let events = map_events(
                     g,
@@ -865,7 +941,7 @@ impl DuelSession {
                     &mut self.opponent_life_lost,
                     arzakon,
                 );
-                let next_decision = build_decision(g, None, !self.checkpoints.is_empty());
+                let next_decision = build_decision(g, None, !self.mana_undo.is_empty());
                 let outcome = build_outcome(g, arzakon, self.opponent_life_lost);
                 StepResultDto {
                     ok: true,

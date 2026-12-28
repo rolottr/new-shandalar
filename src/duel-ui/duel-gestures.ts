@@ -85,7 +85,6 @@ export class DuelGestureController {
   private suppressedClick = false;
   private suppressClickUntil = 0;
   private lockedTargetEl: HTMLElement | null = null;
-  private lockedTargetId: ObjectId | SeatId | null = null;
   private destroyed = false;
 
   constructor(root: HTMLElement, callbacks: DuelGestureCallbacks) {
@@ -130,6 +129,10 @@ export class DuelGestureController {
   };
 
   private readonly onWindowClickCapture = (ev: MouseEvent): void => {
+    if (ev.detail === 0) {
+      this.suppressedClick = false;
+      return;
+    }
     if (this.suppressClickUntil > 0 && performance.now() < this.suppressClickUntil) {
       this.suppressClickUntil = 0;
       ev.preventDefault();
@@ -201,6 +204,7 @@ export class DuelGestureController {
       if (
         this.press &&
         this.press.objectId === objectId &&
+        this.press.tile.isConnected &&
         !this.press.lifted &&
         !this.press.dragIntent &&
         !this.press.panningHand
@@ -219,6 +223,10 @@ export class DuelGestureController {
   private readonly onPointerMove = (ev: PointerEvent): void => {
     const p = this.press;
     if (!p || p.held || ev.pointerId !== p.pointerId) return;
+    if (!p.tile.isConnected && !p.lifted) {
+      this.onAbort();
+      return;
+    }
 
     const dx = ev.clientX - p.startX;
     const dy = ev.clientY - p.startY;
@@ -244,6 +252,7 @@ export class DuelGestureController {
       this.sortArmTimer = 0;
       p.tile.classList.remove('is-sort-armed');
 
+      this.suppressedClick = true;
       const horizontal = !sweptOutOfHand && Math.abs(dx) > Math.abs(dy) * 1.24;
       if (p.inHand && horizontal) {
         // Overflowing touch hand before the 180ms sort-arm hold -> smooth lateral hand pan!
@@ -303,13 +312,15 @@ export class DuelGestureController {
 
     const { held, panningHand, lifted, dragIntent, objectId } = p;
     if (lifted) lifted.move(ev.clientX, ev.clientY);
-    const finalLockedTarget = this.lockedTargetId;
+    const finalLockedTarget = dragIntent
+      ? this.resolveTargetUnderPoint(ev.clientX, ev.clientY, dragIntent).id
+      : null;
     const onPlaymat = this.isValidPlaymatDropPoint(ev.clientX, ev.clientY);
 
     const release = this.clearActiveGesture();
 
-    if (held) {
-      // Suppress the synthetic compatibility click fired right after lifting a long-pressed finger
+    if (held || lifted || dragIntent || panningHand) {
+      // A release can generate a second click on a freshly rendered control.
       this.suppressClickUntil = performance.now() + LONG_PRESS_CLICK_SUPPRESS_MS;
     }
 
@@ -325,7 +336,7 @@ export class DuelGestureController {
       return;
     }
 
-    if (!dragIntent) return;
+    if (!dragIntent || !p.tile.isConnected || this.callbacks.isLocked()) return;
 
     if (dragIntent.kind === 'play') {
       if (onPlaymat) {
@@ -342,9 +353,7 @@ export class DuelGestureController {
       return;
     }
 
-    // Targeted spell/ability or drag-to-block:
-    // Commits directly on any locked target (including portraits/life globes),
-    // or falls back to direct-board targeting only if dropped cleanly onto the playmat.
+    // The screen previews a legal drop for confirmation.
     this.callbacks.onDropTarget(dragIntent, finalLockedTarget, onPlaymat);
   };
 
@@ -458,7 +467,6 @@ export class DuelGestureController {
     if (hit.el !== this.lockedTargetEl) {
       this.lockedTargetEl?.classList.remove('is-target-locked');
       this.lockedTargetEl = hit.el;
-      this.lockedTargetId = hit.id;
       this.lockedTargetEl?.classList.add('is-target-locked');
     }
     this.guideSvg.classList.toggle('is-locked', Boolean(this.lockedTargetEl));
@@ -470,7 +478,7 @@ export class DuelGestureController {
     intent: CardDragIntent,
   ): { el: HTMLElement | null; id: ObjectId | SeatId | null } {
     const elUnder = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
-    if (!elUnder) return { el: null, id: null };
+    if (!elUnder || !this.root.contains(elUnder)) return { el: null, id: null };
 
     const seatEl = elUnder.closest<HTMLElement>('[data-seat-target]');
     if (seatEl?.dataset.seatTarget) {
@@ -480,7 +488,8 @@ export class DuelGestureController {
       }
     }
 
-    const permEl = elUnder.closest<HTMLElement>('.sh-lane [data-object-id], .sh-stack-cascade [data-object-id]');
+    const permEl = elUnder.closest<HTMLElement>('.sh-lane [data-object-id], .sh-stack-cascade [data-object-id]')
+      ?? elUnder.closest('.sh-card-slot')?.querySelector<HTMLElement>('[data-object-id]');
     if (permEl?.dataset.objectId) {
       const oid = permEl.dataset.objectId;
       if (this.callbacks.isValidDropTarget(intent, oid)) {
@@ -506,7 +515,7 @@ export class DuelGestureController {
     const elUnder = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
     if (
       elUnder?.closest(
-        '.sh-phone-topbar, .sh-phone-playerbar, .sh-controls-dock, .sh-hand-wrap, .sh-stone-column, .sh-modal-backdrop, .sh-zoom-modal-backdrop, .sh-target-bar',
+        '.sh-board-scroll, .sh-battle-log, .sh-felt-side, .sh-phone-topbar, .sh-phone-playerbar, .sh-controls-dock, .sh-hand-wrap, .sh-stone-column, .sh-modal-backdrop, .sh-zoom-modal-backdrop, .sh-target-bar',
       )
     ) {
       return false;
@@ -532,7 +541,6 @@ export class DuelGestureController {
     }
     this.lockedTargetEl?.classList.remove('is-target-locked');
     this.lockedTargetEl = null;
-    this.lockedTargetId = null;
     this.guideSvg.remove();
     this.root.classList.remove('is-playmat-drop-ready', 'is-playmat-drop-armed');
     this.press = null;

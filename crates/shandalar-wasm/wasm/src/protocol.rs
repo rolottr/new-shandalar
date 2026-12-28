@@ -365,6 +365,7 @@ pub enum DuelDecisionDto {
     #[serde(rename_all = "camelCase")]
     ChooseTargets {
         seat: SeatId,
+        can_cancel: bool,
         source_id: ObjectIdStr,
         source_name: String,
         requirements: Vec<TargetRequirementDto>,
@@ -393,6 +394,7 @@ pub enum DuelDecisionDto {
     #[serde(rename_all = "camelCase")]
     ChooseMode {
         seat: SeatId,
+        can_cancel: bool,
         source_id: ObjectIdStr,
         source_name: String,
         min_modes: usize,
@@ -402,6 +404,7 @@ pub enum DuelDecisionDto {
     #[serde(rename_all = "camelCase")]
     ChooseXValue {
         seat: SeatId,
+        can_cancel: bool,
         source_id: ObjectIdStr,
         source_name: String,
         min_x: u32,
@@ -419,6 +422,7 @@ pub enum DuelDecisionDto {
     #[serde(rename_all = "camelCase")]
     ChooseColor {
         seat: SeatId,
+        can_cancel: bool,
         source_id: ObjectIdStr,
         prompt: String,
         legal_colors: Vec<ManaColorDto>,
@@ -463,6 +467,8 @@ pub struct DamageAssignmentDto {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlayerChoiceDto {
+    CancelInteraction,
+    UndoMana,
     #[serde(rename_all = "camelCase")]
     Mulligan {
         keep: bool,

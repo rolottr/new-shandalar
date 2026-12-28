@@ -295,7 +295,7 @@ export function createPermanentElement(
 
   // Wrapper slot reserves exact horizontal width when rotated 90° so tapped cards NEVER collide!
   // Corner overlays (P/T override, counters, aura header) live inside the unrotated slot so they stay upright.
-  const slot = document.createElement('div');
+  const slot = document.createElement('label');
   slot.className = [
     'sh-card-slot',
     state.isLand ? 'sh-card-slot--land' : '',
@@ -335,7 +335,7 @@ export function createPermanentElement(
     `${perm.cardName}${isCreature ? ` ${perm.power}/${perm.toughness}` : ''}${perm.tapped ? ' (tapped)' : ''}`,
   );
 
-  // Only show a compact P/T override box when live P/T differs from printed OR creature has damage!
+  // Keep the live numbers legible on small or rotated scans.
   let ptOverrideHtml = '';
   if (isCreature && perm.power !== null && perm.toughness !== null) {
     const baseP = entry?.power != null ? Number(entry.power) : perm.power;
@@ -346,7 +346,9 @@ export function createPermanentElement(
       (!Number.isNaN(baseP) && perm.power !== baseP) ||
       (!Number.isNaN(baseT) && perm.toughness !== baseT);
 
-    if (isModified) {
+    if (!isModified) {
+      ptOverrideHtml = `<span class="sh-pt-override is-printed">${perm.power}/${perm.toughness}</span>`;
+    } else {
       const isDamaged = perm.damageMarked > 0;
       const isBuffed =
         !isDamaged &&
@@ -397,6 +399,7 @@ export function createPermanentElement(
   const handle = mountCardFace(el, model, 'tile');
   faceHandles?.push(handle);
 
+  if (!state.isLand) slot.dataset.name = perm.cardName;
   slot.appendChild(el);
   if (auraStripHtml || counterParts.length || ptOverrideHtml) {
     slot.insertAdjacentHTML(
@@ -419,7 +422,7 @@ export function createLandStackElement(
   const representative = group.permanents[0];
   const entry = cardArtLoader.getEntry(group.cardName);
 
-  const slot = document.createElement('div');
+  const slot = document.createElement('label');
   slot.className = [
     'sh-card-slot',
     'sh-card-slot--land',

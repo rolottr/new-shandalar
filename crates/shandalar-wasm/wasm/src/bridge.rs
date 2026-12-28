@@ -842,7 +842,11 @@ pub fn build_priority_options(g: &Game, player: PlayerId) -> Vec<LegalActionOpti
                     } else if let Some(c) = color {
                         format!("Tap {name} for {{{c:?}}}")
                     } else {
-                        format!("Tap {name} for mana")
+                        match g.mana_abilities_of(*source).get(*index).map(|a| &a.produce) {
+                            Some(ManaProduce::Color(c)) => format!("Tap {name} for {{{c:?}}}"),
+                            Some(ManaProduce::Colorless) => format!("Tap {name} for {{C}}"),
+                            _ => format!("{name} mana ability #{}", index + 1),
+                        }
                     };
                     let action_id = if colors.len() <= 1 {
                         if let Some(c) = color {
@@ -965,6 +969,7 @@ pub fn build_decision(
                 .map(|s| g.chars(s).name.clone())
                 .unwrap_or_else(|| format!("{purpose:?}"));
             Some(DuelDecisionDto::ChooseTargets {
+                can_cancel: false,
                 seat: SeatId::from_player_id(player),
                 source_id: src_id,
                 source_name: src_name.clone(),
@@ -1025,6 +1030,7 @@ pub fn build_decision(
                     })
                     .collect();
                 return Some(DuelDecisionDto::ChooseColor {
+                    can_cancel: false,
                     seat: SeatId::from_player_id(player),
                     source_id: src_id,
                     prompt: format!("{src_name}: Choose a color"),
@@ -1040,6 +1046,7 @@ pub fn build_decision(
                 })
                 .collect();
             Some(DuelDecisionDto::ChooseMode {
+                can_cancel: false,
                 seat: SeatId::from_player_id(player),
                 source_id: src_id,
                 source_name: src_name,
@@ -1054,6 +1061,7 @@ pub fn build_decision(
                 .map(|s| g.chars(s).name.clone())
                 .unwrap_or_else(|| format!("{purpose:?}"));
             Some(DuelDecisionDto::ChooseXValue {
+                can_cancel: false,
                 seat: SeatId::from_player_id(player),
                 source_id: src_id,
                 source_name: src_name,
@@ -1081,6 +1089,7 @@ pub fn build_decision(
                 .unwrap_or_else(|| format!("{purpose:?}"));
             if !spec.colors.is_empty() {
                 return Some(DuelDecisionDto::ChooseColor {
+                    can_cancel: false,
                     seat: SeatId::from_player_id(player),
                     source_id: src_id,
                     prompt: format!("{src_name}: Choose mana color"),
@@ -1109,6 +1118,7 @@ pub fn build_decision(
                 .map(|s| g.chars(s).name.clone())
                 .unwrap_or_else(|| "Name a card".into());
             Some(DuelDecisionDto::ChooseMode {
+                can_cancel: false,
                 seat: SeatId::from_player_id(player),
                 source_id: src_id,
                 source_name: src_name,
@@ -1149,6 +1159,7 @@ fn build_interaction_decision(g: &Game, pi: &PendingInteraction) -> DuelDecision
             let id = ObjectId(*source);
             let name = g.chars(id).name.clone();
             DuelDecisionDto::ChooseColor {
+                can_cancel: true,
                 seat: *seat,
                 source_id: obj_id_str(id),
                 prompt: format!("{name}: Choose mana color"),
@@ -1195,6 +1206,7 @@ fn build_cast_or_act_stage(
                 })
                 .collect();
             DuelDecisionDto::ChooseMode {
+                can_cancel: true,
                 seat,
                 source_id: obj_id_str(source),
                 source_name: src_name,
@@ -1211,6 +1223,7 @@ fn build_cast_or_act_stage(
             let min_x = xs.iter().copied().min().unwrap_or(0);
             let max_x = xs.iter().copied().max().unwrap_or(0);
             DuelDecisionDto::ChooseXValue {
+                can_cancel: true,
                 seat,
                 source_id: obj_id_str(source),
                 source_name: src_name,
@@ -1219,6 +1232,12 @@ fn build_cast_or_act_stage(
             }
         }
         InteractionStage::ChooseTargets => {
+            let x = candidates.first().and_then(choices_of).map_or(0, |c| c.x);
+            let prompt = if x > 0 || format_mana_cost(&g.obj(source).def.mana_cost).contains("{X}") {
+                format!("Choose target for {src_name} (X={x})")
+            } else {
+                format!("Choose target for {src_name}")
+            };
             let slot_count = candidates
                 .iter()
                 .filter_map(|a| choices_of(a).map(|c| c.targets.len()))
@@ -1248,13 +1267,14 @@ fn build_cast_or_act_stage(
                 }
                 reqs.push(TargetRequirementDto {
                     index: slot,
-                    prompt: format!("Choose target for {src_name}"),
+                    prompt: prompt.clone(),
                     min_targets: min_t,
                     max_targets: max_t.max(1),
                     legal_target_ids: legal,
                 });
             }
             DuelDecisionDto::ChooseTargets {
+                can_cancel: true,
                 seat,
                 source_id: obj_id_str(source),
                 source_name: src_name,
@@ -1266,11 +1286,6 @@ fn build_cast_or_act_stage(
 
 /// Inspect candidates for a cast/activate group to determine whether an interactive prompt is needed.
 pub fn next_interaction_stage(candidates: &[Action]) -> Option<InteractionStage> {
-    if candidates.len() <= 1 {
-        // Still prompt for targets if the single legal cast explicitly requires a target and we want confirmation?
-        // Actually if there is only 1 legal candidate with 0 targets or forced single option, execute directly for snappy UX!
-        return None;
-    }
     let mut modes: Vec<&Vec<usize>> = candidates
         .iter()
         .filter_map(|a| choices_of(a).map(|c| &c.modes))
@@ -1291,13 +1306,8 @@ pub fn next_interaction_stage(candidates: &[Action]) -> Option<InteractionStage>
         return Some(InteractionStage::ChooseX);
     }
 
-    let mut target_sets: Vec<&Vec<Vec<Target>>> = candidates
-        .iter()
-        .filter_map(|a| choices_of(a).map(|c| &c.targets))
-        .collect();
-    target_sets.sort();
-    target_sets.dedup();
-    if target_sets.len() > 1 && target_sets.iter().any(|t| !t.is_empty()) {
+    // Even a forced target deserves a preview before spending resources.
+    if candidates.iter().filter_map(choices_of).any(|c| c.targets.iter().any(|slot| !slot.is_empty())) {
         return Some(InteractionStage::ChooseTargets);
     }
 

@@ -220,6 +220,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'choose_targets';
+      readonly canCancel?: boolean;
       readonly seat: SeatId;
       readonly sourceId: ObjectId;
       readonly sourceName: string;
@@ -249,6 +250,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'choose_mode';
+      readonly canCancel?: boolean;
       readonly seat: SeatId;
       readonly sourceId: ObjectId;
       readonly sourceName: string;
@@ -258,6 +260,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'choose_x_value';
+      readonly canCancel?: boolean;
       readonly seat: SeatId;
       readonly sourceId: ObjectId;
       readonly sourceName: string;
@@ -275,6 +278,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'choose_color';
+      readonly canCancel?: boolean;
       readonly seat: SeatId;
       readonly sourceId: ObjectId;
       readonly prompt: string;
@@ -288,6 +292,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'choose_mana_payment';
+      readonly canCancel?: boolean;
       readonly seat: SeatId;
       readonly sourceId: ObjectId;
       readonly remainingCost: string;
@@ -310,6 +315,8 @@ export interface DamageAssignment {
 }
 
 export type PlayerChoice =
+  | { readonly kind: 'cancel_interaction' }
+  | { readonly kind: 'undo_mana' }
   | { readonly kind: 'mulligan'; readonly keep: boolean; readonly bottomCardIds?: readonly ObjectId[] }
   | { readonly kind: 'priority'; readonly actionId: ActionId }
   | { readonly kind: 'choose_targets'; readonly targetsByRequirement: readonly (readonly (ObjectId | SeatId)[])[] }

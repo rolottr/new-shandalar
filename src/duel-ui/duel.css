@@ -24,10 +24,8 @@
   --sh-felt-base: var(--felt-bg, #183726);
 
   /* Classic 5:7 MTG Card Dimensions (Desktop 1440×900) */
-  --tcard-w: 84px;
-  --tcard-h: 118px;
-  --land-w: 76px;
-  --land-h: 106px;
+  --perm-limit: 118px;
+  --land-limit: 106px;
   --hand-w: 102px;
   --hand-h: 142px;
 
@@ -139,7 +137,6 @@
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
 }
 .sh-svg-line.is-attack { stroke: #f24b36; stroke-width: 2.9; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)); }
-.sh-svg-line.is-attack.is-blocked-muted { stroke: #ff624a; stroke-width: 2.3; stroke-dasharray: 6 4; opacity: 0.76; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)); }
 .sh-svg-line.is-block { stroke: #52b8f5; stroke-width: 2.6; }
 .sh-svg-line.is-tentative { stroke-dasharray: 7 4; opacity: 0.92; }
 .sh-svg-line.is-stack-ribbon { stroke: #e8c266; stroke-width: 2.2; opacity: 0.9; }
@@ -393,9 +390,15 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex-shrink: 0;
+  min-height: 0;
+  flex: 0 1 392px;
 }
 .sh-zoom-frame {
+  cursor: zoom-in;
+  color: inherit;
+  min-height: 0;
+  container-type: size;
+  flex: 1 1 auto;
   width: 100%;
   padding: 4px;
   background: #12100d;
@@ -405,7 +408,7 @@
 }
 .sh-zoom-img,
 .sh-zoom-face {
-  width: 100%;
+  width: min(100%, 71.76cqh);
   max-width: 248px;
   aspect-ratio: 488 / 680;
   object-fit: contain;
@@ -628,7 +631,7 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 2px;
   height: 27px;
   padding: 0 10px;
@@ -792,18 +795,14 @@
   display: none;
 }
 
-/* Sleek direct-board targeting bar: hidden on Desktop/Fold unless off-board (Stack/GY) targets exist */
 .sh-target-bar {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 5px;
   padding: 6px 10px;
   border-radius: 0;
   z-index: 28;
   flex-shrink: 0;
-}
-.sh-target-bar.has-offboard {
-  display: flex;
 }
 .sh-target-bar-head {
   display: flex;
@@ -814,12 +813,19 @@
   font-size: 0.78rem;
   color: var(--sh-gold-bright);
 }
+.sh-target-bar-prompt {
+  flex: 1;
+  max-height: 3.6em;
+  overflow-y: auto;
+  line-height: 1.2;
+}
 .sh-target-bar-prompt strong {
-  font-family: var(--sh-font-title);
+  margin-left: 5px;
+  color: #fff5df;
 }
 .sh-target-bar-chips {
   display: flex;
-  flex-wrap: wrap;
+  overflow-x: auto;
   gap: 6px;
 }
 
@@ -866,8 +872,8 @@
   transition: translate 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease;
 }
 
-.sh-perm {
-  touch-action: none;
+.sh-seat-board .sh-tcard {
+  touch-action: pan-x;
 }
 
 /* Subtle 1997 bronze playmat drop zone highlight when dragging a card up from hand */
@@ -1026,11 +1032,13 @@
   overflow: hidden;
 }
 .sh-felt-lanes {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) 2px minmax(0, 1fr) auto;
+  container: battlefield / size;
+  grid-template-rows: auto minmax(0, 1fr) 2px minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -1038,10 +1046,10 @@
 .sh-opp-hand-strip {
   display: flex;
   align-items: center;
-  justify-content: center;
-  height: 36px;
-  overflow: visible;
-  padding-top: 2px;
+  height: 46px;
+  justify-content: safe center;
+  overflow: auto hidden;
+  scrollbar-width: none;
 }
 .sh-opp-card-back,
 .sh-opp-card-revealed {
@@ -1064,7 +1072,7 @@
   display: block;
   image-rendering: auto;
 }
-.sh-opp-card-revealed { cursor: pointer; border-color: var(--sh-gold); }
+.sh-opp-card-revealed { cursor: pointer; border-color: var(--sh-gold); margin-right: 10px; }
 .sh-opp-hand-extra {
   margin-left: 6px;
   font-family: var(--sh-font-num);
@@ -1073,25 +1081,52 @@
   color: #dfd2b5;
 }
 
-/* Classic Battlefield Lanes (generous top padding so tucked Aura headers NEVER clip!) */
+/* Each seat owns half the remaining felt. The scrollport sizes the
+   physical slots, including room for labels, highlights and stack edges. */
+.sh-seat-board {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  min-height: 0;
+}
 .sh-lane {
+  container-type: size;
   display: flex;
   align-items: center;
   justify-content: safe center;
-  flex-wrap: nowrap;
-  gap: 10px;
+  gap: 14px;
+  min-width: 0;
   min-height: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 18px 10px 8px;
+  overflow: auto hidden;
+  padding: 6px 12px 21px;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(186, 158, 102, 0.55) rgba(10, 22, 14, 0.45);
+  scrollbar-color: rgba(186, 158, 102, 0.75) rgba(10, 22, 14, 0.45);
 }
-.sh-lane--lands {
-  min-height: calc(var(--land-h) + 26px);
-}
-.sh-lane--perms {
-  min-height: calc(var(--tcard-h) + 26px);
+.sh-lane--lands { padding-bottom: 12px; }
+.sh-lane:has(.has-attachments) { padding-top: 18px; }
+
+/* On short tables, put the lands beside the creatures. One continuous
+   scrollport per seat lets a crowded row use the full width. */
+@container battlefield (max-height: 415px) {
+  .sh-opp-hand-strip { height: 30px; }
+  .sh-opp-card-back, .sh-opp-card-revealed { width: 20px; height: 28px; }
+  .sh-seat-board {
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: safe center;
+    gap: 14px;
+    padding: 6px 12px 21px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #ba9e66 #121a14;
+  }
+  .sh-seat-board:has(.has-attachments) { padding-top: 18px; }
+  .sh-seat-board .sh-lane { display: contents; }
+  .sh-card-slot--land { order: 1; }
+  .sh-card-slot--land:first-child { margin-left: 8px; }
 }
 
 /* Subtle Brass-Stitch Felt Center Divider */
@@ -1106,6 +1141,10 @@
    ========================================================================== */
 
 .sh-card-slot {
+  --tcard-h: min(var(--perm-limit), 100cqh);
+  --tcard-w: calc(var(--tcard-h) * 5 / 7);
+  --land-h: min(var(--land-limit), 100cqh);
+  --land-w: calc(var(--land-h) * 5 / 7);
   position: relative;
   width: var(--tcard-w);
   height: var(--tcard-h);
@@ -1113,7 +1152,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: width 150ms ease;
+  cursor: pointer;
 }
 .sh-card-slot.is-tapped {
   width: var(--tcard-h);
@@ -1124,6 +1163,33 @@
 }
 .sh-card-slot--land.is-tapped {
   width: var(--land-h);
+}
+
+.sh-lane--perms:has(> :nth-child(2):last-child) .sh-card-slot {
+  --name-space: 36px;
+  margin-inline: 14px;
+}
+.sh-lane--perms:has(> :only-child) .sh-card-slot {
+  --name-space: 54px;
+  margin-inline: 23px;
+}
+.sh-card-slot[data-name]::after {
+  content: attr(data-name);
+  position: absolute;
+  top: calc(100% + 4px);
+  width: max-content;
+  max-width: calc(100% + var(--name-space, 10px));
+  padding-inline: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  color: #fff1d2;
+  background: rgba(20, 15, 10, 0.85);
+  font: bold 11px/15px var(--sh-font-body);
+}
+.sh-card-slot.is-tapped[data-name]::after {
+  top: calc((100% + var(--tcard-w)) / 2 + 4px);
 }
 
 .sh-tcard {
@@ -1249,7 +1315,7 @@
   left: 3px;
 }
 
-/* Minimal Modified/Damaged P/T Override Box — lives in unrotated .sh-card-slot so ALWAYS upright! */
+/* Live power and toughness stay upright as the card turns. */
 .sh-pt-override {
   position: absolute;
   right: 2px;
@@ -1259,8 +1325,8 @@
   font-family: var(--sh-font-num);
   font-variant-numeric: tabular-nums lining-nums;
   font-weight: 800;
-  font-size: 0.74rem;
-  line-height: 1.3;
+  font-size: 12px;
+  line-height: 1.18;
   z-index: 5;
   pointer-events: none;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
@@ -1269,6 +1335,7 @@
   bottom: calc((var(--tcard-h) - var(--tcard-w)) / 2 + 2px);
   right: 2px;
 }
+.sh-pt-override.is-printed { background: #f0dfc0; color: #22170c; }
 .sh-pt-override.is-buffed { background: #c5f0cc; color: #0c2e14; border-color: #1f6b32; }
 .sh-pt-override.is-damaged { background: #ffc9bc; color: #470a04; border-color: #9e2214; }
 .sh-pt-override.is-debuffed { background: #dfc4f2; color: #260d38; border-color: #6a3d8f; }
@@ -1280,6 +1347,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-width: calc(100% - 4px);
+  overflow: hidden;
   z-index: 5;
   pointer-events: none;
 }
@@ -1306,7 +1375,7 @@
   left: 50%;
   transform: translateX(-50%);
   top: -15px;
-  max-width: calc(100% + 28px);
+  max-width: calc(100% + 10px);
   padding: 1px 6px;
   background: linear-gradient(180deg, #3b301d 0%, #241c11 100%);
   border: 1px solid #cfa958;
@@ -1331,9 +1400,10 @@
 
 /* Right Tabletop Side Rail: Ante Card & LIFO Stack Cascade */
 .sh-felt-side {
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 10px;
   flex-shrink: 0;
   z-index: 21;
@@ -1349,6 +1419,7 @@
 }
 
 .sh-ante-slot {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1395,6 +1466,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-height: 90px;
   max-height: 62%;
   overflow-y: auto;
 }
@@ -1535,7 +1607,7 @@
 }
 .sh-hand-card:hover,
 .sh-hand-card.is-selected {
-  transform: translateY(-10px);
+  transform: translateY(-3px);
   z-index: 24;
 }
 .sh-hand-card.is-castable {
@@ -1570,24 +1642,6 @@
 }
 
 /* Multi-ability popover */
-.sh-ability-popover {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 170px;
-  padding: 5px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  z-index: 40;
-}
-.sh-ability-opt {
-  justify-content: flex-start;
-  font-family: var(--sh-font-body);
-  font-size: 0.74rem;
-}
-
 /* Battle Log Drawer */
 .sh-battle-log {
   position: absolute;
@@ -2015,6 +2069,7 @@
 }
 
 .sh-duel-toast {
+  pointer-events: none;
   position: fixed;
   top: 48px;
   left: 50%;
@@ -2034,10 +2089,8 @@
 
 @media (max-width: 1079px) {
   .sh-duel-root {
-    --tcard-w: 64px;
-    --tcard-h: 90px;
-    --land-w: 58px;
-    --land-h: 81px;
+    --perm-limit: 90px;
+    --land-limit: 81px;
     --hand-w: 84px;
     --hand-h: 118px;
   }
@@ -2072,10 +2125,8 @@
 
 @media (max-width: 520px) {
   .sh-duel-root {
-    --tcard-w: 54px;
-    --tcard-h: 76px;
-    --land-w: 50px;
-    --land-h: 70px;
+    --perm-limit: 76px;
+    --land-limit: 70px;
     --hand-w: 76px;
     --hand-h: 106px;
   }
@@ -2172,10 +2223,10 @@
     padding: 2px 6px;
     gap: 4px;
   }
-  .sh-opp-hand-strip { height: 24px; }
+  .sh-opp-hand-strip { height: 30px; }
   .sh-opp-card-back,
   .sh-opp-card-revealed { width: 20px; height: 28px; margin-left: -5px; }
-  .sh-lane { gap: 6px; padding: 14px 4px 5px; }
+  .sh-lane { padding-inline: 10px; }
 
   /* Collapsible Stack drawer on Phone */
   .sh-felt-side {
@@ -2323,10 +2374,7 @@
     mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
     -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
   }
-  .sh-hand-card:hover,
-  .sh-hand-card.is-selected {
-    transform: translateY(-4px);
-  }
+
 
   .sh-zoom-modal-body {
     grid-template-columns: 1fr;
@@ -2340,6 +2388,75 @@
   }
   .sh-mulligan-cards { gap: 6px; }
   .sh-mull-card { width: 74px; height: 104px; }
+}
+
+@media (hover: none) {
+  .sh-hand-card:hover { transform: none; }
+  .sh-hand-scroll-cue { min-width: 30px; }
+}
+
+@media (max-height: 540px) {
+  .sh-duel-root { --hand-w: 64px; --hand-h: 90px; }
+  .sh-duel-root.is-targeting-mode { --hand-w: 48px; --hand-h: 67px; }
+  .sh-duel-root.is-targeting-mode .sh-phase-ribbon { display: none; }
+  .sh-stone-column { padding: 4px; gap: 4px; }
+  .sh-profile-box { padding: 3px 5px; }
+  .sh-felt-status-bar { padding: 3px 8px; gap: 4px; }
+  .sh-zoom-status { min-height: 19px; padding: 1px 5px; }
+  .sh-stack-cascade { width: 164px; }
+  .has-stack .sh-ante-card { width: 30px; height: 42px; }
+}
+
+@media (max-width: 520px) {
+  .sh-phone-playerbar, .sh-phone-player-left { flex-wrap: wrap; }
+  .sh-phone-player-actions { margin-left: auto; }
+  .sh-phone-playerbar .sh-phone-opp-meta { flex: 1; }
+  .sh-felt-side { max-height: 55%; }
+  .sh-felt-side .sh-stack-cascade { max-height: 46dvh; }
+  .sh-target-bar-chips .sh-target-tray-btn { flex: none; }
+}
+.sh-target-tray-btn { flex-shrink: 0; }
+.sh-target-tray-btn.is-selected { border-color: #e64632; }
+.sh-target-cancel-btn { min-height: 32px; }
+.sh-seat-board .sh-tcard.is-legal-target { outline: 3px solid #f2d488; }
+.sh-seat-board .sh-tcard.is-selected-target { outline-color: #e64632; }
+.sh-hand-scroll-cue:disabled { visibility: hidden; }
+.sh-seat-board.has-overflow, .sh-lane.has-overflow { margin-inline: 28px; }
+.sh-board-scroll {
+  position: absolute;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 48px;
+  padding: 0;
+  color: var(--sh-gold-bright);
+  font: 24px/1 var(--sh-font-body);
+  border: 1px solid var(--sh-bevel-hi);
+  background: rgba(15, 12, 10, 0.9);
+  cursor: pointer;
+}
+.sh-board-scroll:disabled { visibility: hidden; }
+.sh-stack-summary { display: none; }
+.sh-seat-board .sh-vface-pt { display: none; }
+@media (max-width: 520px) {
+  .sh-inline-card-link.sh-stack-summary {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .sh-phone-ante-readout { flex-basis: auto; }
+}
+@media (max-height: 540px) and (min-width: 521px) {
+  .sh-target-bar { flex-direction: row; }
+  .sh-target-bar-head { flex: 1 0 56%; }
+  .sh-target-bar-chips { max-width: 43%; }
+  .has-stack .sh-ante-slot { flex-direction: row; justify-content: center; }
+  .has-stack .sh-ante-sub { max-width: 76px; }
+  .sh-stack-cascade { max-height: 100%; }
+}
+@media (min-width: 521px) and (max-width: 1079px) {
+  .sh-zoom-dock { flex-basis: 318px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

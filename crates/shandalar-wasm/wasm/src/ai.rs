@@ -147,7 +147,7 @@ pub fn choose(
         DuelDecisionDto::AssignCombatDamage { attacker_id, total_damage, has_trample, blocker_ids, defender_seat, .. } => {
             choose_combat_damage(g, attacker_id, *total_damage, *has_trample, blocker_ids, *defender_seat)
         }
-        DuelDecisionDto::ChooseTargets { seat, source_id, source_name, requirements } => {
+        DuelDecisionDto::ChooseTargets { seat, source_id, source_name, requirements, .. } => {
             choose_targets_heuristic(g, *seat, source_id, source_name, requirements)
         }
         DuelDecisionDto::ChooseMode { seat, source_name, min_modes, modes, .. } => {

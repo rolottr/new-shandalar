@@ -80,6 +80,10 @@ export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot 
     if (!id) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
+      const rail = el.closest<HTMLElement>('.sh-lane, .sh-hand-zone, .sh-stack-cascade');
+      const clip = (rail?.clientWidth ? rail : el.closest('.sh-seat-board'))?.getBoundingClientRect();
+      if (clip && (rect.left + rect.width / 2 < clip.left || rect.left + rect.width / 2 > clip.right ||
+          rect.top + rect.height / 2 < clip.top || rect.top + rect.height / 2 > clip.bottom)) continue;
       byObjectId.set(id, toLocal(rect));
     }
   }

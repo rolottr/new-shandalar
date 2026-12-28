@@ -1262,7 +1262,7 @@ export class CampaignRouter {
             playSfx: (sfx) => this.host.audio.playSfx(sfx),
             playVoice: (voiceId) => this.host.audio.playVoice(voiceId),
           },
-          onSaveSnapshot: async (snapshot: SerializedDuelSnapshot) => {
+          onSaveSnapshot: ctx.source === 'quick' ? undefined : async (snapshot: SerializedDuelSnapshot) => {
             if (duelSettled) return;
             if (ctx.source !== 'quick' && campaignStore.getState()) {
               ctx.snapshot = snapshot;
@@ -1278,7 +1278,7 @@ export class CampaignRouter {
               }
             }
           },
-          onPauseSave: async (snapshot: SerializedDuelSnapshot) => {
+          onPauseSave: ctx.source === 'quick' ? undefined : async (snapshot: SerializedDuelSnapshot) => {
             if (duelSettled) {
               await this.returnToTitle();
               return;
