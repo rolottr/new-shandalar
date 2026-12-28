@@ -600,6 +600,7 @@ fn choose_priority(
     }
     let _fold = g.fold_same_targets_scope();
     let raw_actions = g.legal_actions(me);
+    let leaving = pending_removals(g, me);
 
     // Filter out redundant raw mana-ability activations during search (SA-engine auto-taps when casting/activating!)
     // Exception: Channel / Dark Ritual / Black Lotus mana spells are `Cast` or special activations, not plain land taps.
@@ -623,6 +624,9 @@ fn choose_priority(
             Action::Cast { card, choices } => {
                 // Gate pure mana rituals (Dark Ritual / Channel): NEVER cast speculatively or outside own Main phases!
                 let card_name = g.chars(*card).name.as_str();
+                if redundant_bolt(card_name, choices, &leaving) {
+                    continue;
+                }
                 if card_name == "Lightning Bolt" && g.stack.is_empty()
                     && matches!(g.step, Step::Upkeep | Step::Draw)
                     && choices.targets.iter().flatten().any(|t| matches!(t, Target::Object(_))) {
@@ -768,6 +772,30 @@ fn choose_priority(
     } else {
         PlayerChoiceDto::Priority { action_id: "pass".into() }
     }
+}
+
+// A response can counter or otherwise invalidate our earlier removal.
+// Check the projected board, including the response, before holding a Bolt.
+fn pending_removals(g: &Game, me: PlayerId) -> Vec<ObjectId> {
+    let mut ids: Vec<_> = g.stack.iter()
+        .filter(|item| item.controller == me)
+        .flat_map(|item| item.targets.iter().flatten())
+        .filter_map(|target| match *target {
+            Target::Object(id) if g.is_on_battlefield(id) && g.obj(id).controller != me => Some(id),
+            _ => None,
+        })
+        .collect();
+    if !ids.is_empty() {
+        let mut sim = g.clone();
+        roll_forward_stack(&mut sim, me, 2 * g.stack.len());
+        ids.retain(|&id| !sim.is_on_battlefield(id));
+    }
+    ids
+}
+
+fn redundant_bolt(name: &str, choices: &mtg_engine::Choices, leaving: &[ObjectId]) -> bool {
+    name == "Lightning Bolt" && choices.targets.iter().flatten()
+        .any(|t| matches!(t, Target::Object(id) if leaving.contains(id)))
 }
 
 /// Auto-advance stack resolution / trivial decisions in simulation so 1-ply sees spell effects!
@@ -1815,6 +1843,14 @@ fn choose_for_interaction(
             let mut best_action = &candidates[0];
             let mut best_val = i32::MIN;
             let mut ranked: Vec<_> = candidates.iter().collect();
+            if src_name == "Lightning Bolt" {
+                let leaving = pending_removals(g, me);
+                ranked.retain(|a| !matches!(a, Action::Cast { choices, .. }
+                    if redundant_bolt(&src_name, choices, &leaving)));
+                if let Some(first) = ranked.first() {
+                    best_action = first;
+                }
+            }
             if src_name == "Fireball" {
                 ranked.sort_by_cached_key(|a| std::cmp::Reverse(match a {
                     Action::Cast { card, choices } => spell_macro_bonus(g, me, *card, choices, tier),
@@ -1849,6 +1885,7 @@ fn choose_for_interaction(
                 },
                 InteractionStage::ChooseX => PlayerChoiceDto::ChooseXValue { x: ch.x },
                 InteractionStage::ChooseTargets => PlayerChoiceDto::ChooseTargets {
+                    confirmed_no_targets: ch.targets.iter().any(Vec::is_empty),
                     targets_by_requirement: ch
                         .targets
                         .iter()
@@ -1917,6 +1954,7 @@ fn choose_targets_heuristic(
         targets_by_req.push(ranked.into_iter().take(count).map(|(_, id)| id).collect());
     }
     PlayerChoiceDto::ChooseTargets {
+        confirmed_no_targets: targets_by_req.iter().any(Vec::is_empty),
         targets_by_requirement: targets_by_req,
     }
 }
@@ -2103,6 +2141,7 @@ fn choose_random(decision: &DuelDecisionDto, rng: &mut DetRng) -> PlayerChoiceDt
             }
         }
         DuelDecisionDto::ChooseTargets { requirements, .. } => PlayerChoiceDto::ChooseTargets {
+            confirmed_no_targets: requirements.iter().any(|r| r.min_targets == 0),
             targets_by_requirement: requirements
                 .iter()
                 .map(|r| {

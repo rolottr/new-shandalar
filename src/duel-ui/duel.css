@@ -2581,3 +2581,53 @@
   .sh-seat-board.has-overflow, .sh-lane.has-overflow { margin-inline: 44px; }
   .sh-board-scroll { width: 42px; }
 }
+.sh-duel-root .sh-target-bar:focus { outline: none; }
+.sh-duel-root [data-action="review-empty-target"] { color: #dacba9; }
+.sh-duel-toast { width: max-content; max-width: min(94vw, 560px); text-align: center; }
+@media (pointer: coarse) {
+  .sh-duel-root .sh-modal-actions [data-action="back-to-targets"],
+  .sh-duel-root .sh-modal-actions [data-action="confirm-empty-target"] { min-height: 44px; }
+}
+@media (pointer: coarse) and (min-width: 521px) {
+  .sh-profile-body:not(:has([data-open-pile$=":exile"])) {
+    position: relative;
+    min-height: 44px;
+    padding-right: 47px;
+  }
+  .sh-profile-body:not(:has([data-open-pile$=":exile"])) .sh-text-link {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+  }
+}
+.sh-zoom-rules { display: none; }
+@container (max-height: 218px) {
+  .sh-zoom-face:has(.sh-vface):has(+ .sh-zoom-rules:not(:empty)) {
+    flex: none;
+    width: min(37%, 71.4cqh);
+  }
+  .sh-zoom-face:has(.sh-vface) + .sh-zoom-rules:not(:empty) {
+    display: block;
+    margin-left: 4px;
+    flex: 1;
+    max-height: 100%;
+    overflow-y: auto;
+    background: #e6d6b4;
+    color: #201608;
+    text-align: left;
+    padding: 3px;
+    font: 11px/1.12 var(--sh-font-body);
+    scrollbar-width: thin;
+  }
+  .sh-zoom-rules p { margin: 0; }
+}
+@media (max-height: 480px) {
+  .sh-zoom-dock:has(.sh-vface) .sh-zoom-status.is-muted {
+    font-size: 0;
+  }
+  .sh-zoom-dock:has(.sh-vface) .sh-zoom-status.is-muted::before {
+    content: attr(data-card-name);
+    font-size: 0.74rem;
+  }
+}

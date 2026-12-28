@@ -541,6 +541,12 @@ impl DuelSession {
             return self.err_result("WRONG_DECISION_KIND", "No reversible mana tap");
         }
 
+        if let PlayerChoiceDto::ChooseTargets { targets_by_requirement, confirmed_no_targets } = &choice {
+            if targets_by_requirement.is_empty() || (!confirmed_no_targets && targets_by_requirement.iter().any(Vec::is_empty)) {
+                return self.err_result("ILLEGAL_TARGET", "Choose a target or confirm skipping optional targets");
+            }
+        }
+
         // 1. Handle active multi-step pending interaction (modes / X / targets / mana color)
         if let Some(pi) = self.pending_interaction.clone() {
             return self.act_on_interaction(pi, choice);
@@ -605,12 +611,13 @@ impl DuelSession {
                 }
                 self.submit_engine(who, Action::Allocate { amounts })
             }
-            (Decision::PickTargets { .. }, PlayerChoiceDto::ChooseTargets { targets_by_requirement }) => {
-                let targets: Vec<Target> = targets_by_requirement
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|s| parse_target(&s))
-                    .collect();
+            (Decision::PickTargets { .. }, PlayerChoiceDto::ChooseTargets { targets_by_requirement, .. }) => {
+                let [slot] = targets_by_requirement.as_slice() else {
+                    return self.err_result("ILLEGAL_TARGET", "Choose one set of targets");
+                };
+                let Some(targets) = slot.iter().map(|s| parse_target(s)).collect::<Option<Vec<_>>>() else {
+                    return self.err_result("ILLEGAL_TARGET", "Invalid target");
+                };
                 self.submit_engine(who, Action::PickTargets { targets })
             }
             (Decision::PickCards { .. }, PlayerChoiceDto::ChooseCards { card_ids }) => {
@@ -882,7 +889,7 @@ impl DuelSession {
                     _ => false,
                 })
                 .collect(),
-            (InteractionStage::ChooseTargets, PlayerChoiceDto::ChooseTargets { targets_by_requirement }) => {
+            (InteractionStage::ChooseTargets, PlayerChoiceDto::ChooseTargets { targets_by_requirement, .. }) => {
                 let Some(parsed) = targets_by_requirement
                     .iter()
                     .map(|slot| slot.iter().map(|s| parse_target(s)).collect::<Option<Vec<Target>>>())

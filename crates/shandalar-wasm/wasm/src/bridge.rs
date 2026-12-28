@@ -1337,7 +1337,7 @@ fn build_cast_or_act_stage(
                     index: slot,
                     prompt: prompt.clone(),
                     min_targets: min_t,
-                    max_targets: max_t.max(1),
+                    max_targets: max_t,
                     legal_target_ids: legal,
                     payment_by_count,
                 });
@@ -1376,7 +1376,7 @@ pub fn next_interaction_stage(candidates: &[Action]) -> Option<InteractionStage>
     }
 
     // Even a forced target deserves a preview before spending resources.
-    if candidates.iter().filter_map(choices_of).any(|c| c.targets.iter().any(|slot| !slot.is_empty())) {
+    if candidates.iter().filter_map(choices_of).any(|c| !c.targets.is_empty()) {
         return Some(InteractionStage::ChooseTargets);
     }
 

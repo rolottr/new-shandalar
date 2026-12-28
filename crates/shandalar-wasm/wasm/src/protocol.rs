@@ -492,6 +492,8 @@ pub enum PlayerChoiceDto {
     #[serde(rename_all = "camelCase")]
     ChooseTargets {
         targets_by_requirement: Vec<Vec<String>>,
+        #[serde(default)]
+        confirmed_no_targets: bool,
     },
     #[serde(rename_all = "camelCase")]
     DeclareAttackers {

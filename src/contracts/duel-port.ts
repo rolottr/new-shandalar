@@ -325,7 +325,7 @@ export type PlayerChoice =
   | { readonly kind: 'undo_mana' }
   | { readonly kind: 'mulligan'; readonly keep: boolean; readonly bottomCardIds?: readonly ObjectId[] }
   | { readonly kind: 'priority'; readonly actionId: ActionId }
-  | { readonly kind: 'choose_targets'; readonly targetsByRequirement: readonly (readonly (ObjectId | SeatId)[])[] }
+  | { readonly kind: 'choose_targets'; readonly confirmedNoTargets?: boolean; readonly targetsByRequirement: readonly (readonly (ObjectId | SeatId)[])[] }
   | { readonly kind: 'declare_attackers'; readonly attackers: readonly AttackerDeclaration[] }
   | { readonly kind: 'declare_blockers'; readonly blockers: readonly BlockerDeclaration[] }
   | { readonly kind: 'assign_combat_damage'; readonly assignments: readonly DamageAssignment[] }

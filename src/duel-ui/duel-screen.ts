@@ -80,6 +80,7 @@ import {
   isStackableBasicLand,
   parseManaSymbols,
   renderManaCostHtml,
+  renderOracleTextHtml,
   type LandStackGroup,
 } from './card-view';
 import { createSmartPriorityConfig, evaluateSmartPriority } from '../engine/smart-priority';
@@ -272,6 +273,7 @@ export class DuelScreen {
   private pileModalState: { seat: SeatId; zone: 'graveyard' | 'exile' } | null = null;
 
   // Targeting state
+  private confirmingEmptyTarget = false;
   private targetRequirementIndex = 0;
   private selectedTargetsByReq: (ObjectId | SeatId)[][] = [];
 
@@ -279,6 +281,7 @@ export class DuelScreen {
   private selectedAttackerIds = new Set<ObjectId>();
   private selectedBlockerPairs = new Map<ObjectId, ObjectId>();
   private activeBlockerForAssign: ObjectId | null = null;
+  private combatPauseUntil = 0;
   private damageAssignments = new Map<ObjectId | SeatId, number>();
 
   // Modal decision state
@@ -639,11 +642,14 @@ export class DuelScreen {
         this.leftZoomFaceHandle = mountCardFace(host, model, 'inspect');
       }
       host.setAttribute('aria-label', target.cardName);
+      const rules = this.boardShell.querySelector<HTMLElement>('.sh-zoom-rules');
+      if (rules) rules.innerHTML = renderOracleTextHtml(model.oracleText ?? '');
     }
     if (nameEl) {
       nameEl.textContent = target.cardName;
     }
     if (statusEl) {
+      statusEl.dataset.cardName = target.cardName;
       const entry = cardArtLoader.getEntry(target.cardName);
       const fallbackType = target.typeLine ?? entry?.typeLine ?? '';
       if (target.statusLine) {
@@ -674,6 +680,7 @@ export class DuelScreen {
     this.abilityPopoverObjectId = null;
     this.targetRequirementIndex = 0;
     this.selectedTargetsByReq = [];
+    this.confirmingEmptyTarget = false;
     this.selectedAttackerIds.clear();
     this.selectedBlockerPairs.clear();
     this.activeBlockerForAssign = null;
@@ -909,6 +916,11 @@ export class DuelScreen {
     if (this.destroyed || this.duelSettled || !this.port || !this.decision || this.view?.outcome) return;
     if (this.pauseMenuOpen || this.pileModalState || this.mobileZoomModal.visible || this.abilityPopoverObjectId || this.needsRetry) return;
 
+    const remaining = this.combatPauseUntil - performance.now();
+    if (remaining > 0 && this.speedMode !== 'instant') {
+      this.autoPassTimer = window.setTimeout(() => this.scheduleNextAutomaticStep(), Math.ceil(remaining));
+      return;
+    }
     const dec = this.decision;
 
     if (dec.seat === 'opponent') {
@@ -1192,12 +1204,31 @@ export class DuelScreen {
   }
 
   private recordEvents(events: readonly DuelEvent[]): void {
+    // Damage can remove the target before the next view arrives.
+    const names = new Map(this.view?.battlefield.map((p) => [p.objectId, p.cardName]));
+    const combat: string[] = [];
+    const losses: string[] = [];
+    let pause = 0;
     for (const ev of events) {
-      const formatted = formatDuelEventLog(ev);
+      const formatted = formatDuelEventLog(ev, names);
       if (formatted) {
         this.battleLog.push({ seq: ev.seq, ...formatted });
         if (ev.type === 'stack_resolved') this.showToast(formatted.text, 'info');
+        if (ev.type === 'combat_attackers_declared' || ev.type === 'combat_blockers_declared') {
+          pause = 850;
+        }
+        if (ev.type === 'damage_dealt' && ev.isCombat) combat.push(formatted.text);
+        if (ev.type === 'zone_changed') losses.push(formatted.text);
       }
+    }
+    if (combat.length) {
+      pause = 1050;
+      const lines = [...losses, ...combat];
+      const summary = lines.length > 2 ? `${lines[0]} · +${lines.length - 1} more in Log` : lines.join(' · ');
+      this.showToast(summary, 'info');
+    }
+    if (pause && this.speedMode !== 'instant') {
+      this.combatPauseUntil = performance.now() + pause * (this.speedMode === '2x' ? 0.5 : 1);
     }
     if (this.battleLog.length > 80) {
       this.battleLog.splice(0, this.battleLog.length - 80);
@@ -1515,6 +1546,7 @@ export class DuelScreen {
           <div class="sh-zoom-dock" data-left-zoom="true">
             <button type="button" class="sh-zoom-frame stone-inset" data-action="open-zoom" aria-label="Inspect card">
               <div class="sh-zoom-face" data-left-zoom-host="true" aria-label="${escapeHtml(this.activeZoom?.cardName ?? 'Card Preview')}"></div>
+              <div class="sh-zoom-rules"></div>
             </button>
             <div class="sh-zoom-status stone-inset${this.activeZoom?.statusLine ? '' : ' is-muted'}" data-left-zoom-status>${escapeHtml(this.activeZoom?.statusLine || this.activeZoom?.typeLine || '\u00a0')}</div>
           </div>
@@ -1800,7 +1832,7 @@ export class DuelScreen {
     const nemesis = this.options.ante?.isNemesisReclaim;
     const featured = oppAnte ?? playerAnte ?? this.options.ante?.nemesisCardName;
     if (!featured) return '';
-    const prefix = nemesis ? 'Nemesis Ante' : 'Ante';
+    const prefix = nemesis ? 'Nemesis Ante' : oppAnte ? 'Foe Ante' : 'Your Ante';
     return `<div class="sh-phone-ante-readout${nemesis ? ' is-nemesis' : ''}"><span>${prefix}:</span> <button type="button" class="sh-inline-card-link" data-inspect-card="${escapeHtml(featured)}">${escapeHtml(featured)}</button></div>`;
   }
 
@@ -1826,7 +1858,7 @@ export class DuelScreen {
 
     return `
       <div class="sh-ante-slot${nemesis ? ' is-nemesis' : ''}">
-        <div class="sh-side-heading">${nemesis ? 'NEMESIS ANTE' : 'ANTE'}</div>
+        <div class="sh-side-heading">${nemesis ? 'NEMESIS ANTE' : oppAnte ? 'FOE ANTE' : 'YOUR ANTE'}</div>
         <button type="button" class="sh-tcard sh-ante-card" data-inspect-card="${escapeHtml(featured)}" title="Ante: ${escapeHtml(featured)}">
           ${renderCardFacePlaceholderHtml({ cardName: featured }, 'tile', 'sh-tcard-face')}
         </button>
@@ -1988,9 +2020,10 @@ export class DuelScreen {
     if (dec.kind === 'choose_targets' && activeTargetReq) {
       const picked = this.selectedTargetsByReq[this.targetRequirementIndex]?.length ?? 0;
       const canConfirm = canSubmitTargets(activeTargetReq, picked);
-      const label = this.targetRequirementIndex + 1 < dec.requirements.length
-        ? 'Next'
-        : picked || !canConfirm ? 'Confirm' : 'No targets';
+      if (!picked && canConfirm) {
+        return '<button type="button" class="sh-bevel-btn" data-action="review-empty-target">Skip targets…</button>';
+      }
+      const label = this.targetRequirementIndex + 1 < dec.requirements.length ? 'Next' : 'Confirm';
       return `<button type="button" class="${cls}" data-action="primary" ${canConfirm ? '' : 'disabled'}>${label}</button>`;
     }
 
@@ -2021,7 +2054,7 @@ export class DuelScreen {
       ? ` · Pay ${renderManaCostHtml(payment.manaCost)}${selected.length ? ` · ${payment.damageEach} damage each${payment.damageEach === 0 ? ' ⚠' : ''}` : ''}`
       : '';
     return `
-      <div class="sh-target-bar stone-frame" role="region" aria-label="Select Target">
+      <div class="sh-target-bar stone-frame" tabindex="-1" role="region" aria-label="Select Target">
         <div class="sh-target-bar-head">
           <span class="sh-target-bar-prompt" aria-live="polite">
             ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
@@ -2517,6 +2550,10 @@ export class DuelScreen {
             return;
           }
         }
+        if (perm.attackingSeat && (this.activeBlockerForAssign || !dec.legalBlockersByAttacker[perm.objectId]?.length)) {
+          this.explainInvalidBlock(perm, this.activeBlockerForAssign);
+          return;
+        }
         const legalAttackersForThisBlocker = Object.entries(dec.legalBlockersByAttacker)
           .filter(([, blks]) => blks.includes(perm.objectId))
           .map(([atkId]) => atkId);
@@ -2566,6 +2603,17 @@ export class DuelScreen {
     });
   }
 
+  private explainInvalidBlock(attacker: ObservablePermanent, blockerId: ObjectId | null): void {
+    const blocker = this.view?.battlefield.find((p) => p.objectId === blockerId);
+    const walk = attacker.keywords.find((kw) => /walk$/i.test(kw) && this.view?.battlefield.some(
+      (p) => p.controller === 'player' && p.typeLine.toLowerCase().includes(kw.slice(0, -4).toLowerCase()),
+    ));
+    const reason = walk ?? (attacker.keywords.includes('Flying') &&
+      !blocker?.keywords.some((kw) => kw === 'Flying' || kw === 'Reach') ? 'Flying' : null);
+    const message = blocker ? `${blocker.cardName} cannot block` : 'No available blocker can block';
+    this.showToast(`${message} ${attacker.cardName}${reason ? ' (' + reason + ')' : ''}.`, 'warn');
+  }
+
   private activatePriorityAction(action: LegalActionOption): void {
     const dec = this.decision;
     if (this.busy || dec?.kind !== 'priority' || dec.seat !== 'player' || !dec.legalActions.includes(action)) return;
@@ -2601,7 +2649,7 @@ export class DuelScreen {
     this.render();
   }
 
-  private handlePrimaryAction(): void {
+  private handlePrimaryAction(confirmEmpty = false): void {
     const dec = this.decision;
     if (this.busy || this.needsRetry) return;
     if (!dec || dec.seat !== 'player') return;
@@ -2638,13 +2686,16 @@ export class DuelScreen {
     if (dec.kind === 'choose_targets') {
       const req = dec.requirements[this.targetRequirementIndex];
       const current = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
+      if (!current.length && !(confirmEmpty && this.confirmingEmptyTarget)) return;
       if (req && canSubmitTargets(req, current.length)) {
+        this.confirmingEmptyTarget = false;
         if (this.targetRequirementIndex + 1 < dec.requirements.length) {
           this.targetRequirementIndex += 1;
           this.render();
         } else {
           void this.submitChoice({
             kind: 'choose_targets',
+            confirmedNoTargets: this.selectedTargetsByReq.some((group) => group.length === 0),
             targetsByRequirement: this.selectedTargetsByReq.map((arr) => [...arr]),
           });
         }
@@ -2735,6 +2786,23 @@ export class DuelScreen {
     const cancel = this.canCancelPlay
       ? '<button type="button" class="sh-bevel-btn" data-action="cancel-cast">Cancel</button>'
       : '';
+    if (this.confirmingEmptyTarget && dec.kind === 'choose_targets') {
+      const cost = dec.requirements[this.targetRequirementIndex]?.paymentByCount?.[0]?.manaCost;
+      const message = cost
+        ? `You will spend ${renderManaCostHtml(cost)} and use the card. Fireball will deal no damage.`
+        : 'No target will be affected by this part of the effect.';
+      return `<div class="sh-modal-backdrop">
+        <div class="sh-modal stone-frame" role="alertdialog" aria-modal="true" aria-labelledby="skip-title" aria-describedby="skip-warning">
+          <h2 class="sh-modal-title" id="skip-title">Skip targets for ${escapeHtml(dec.sourceName)}?</h2>
+          <p class="sh-modal-sub" id="skip-warning">${message}</p>
+          <div class="sh-modal-actions">
+            <button type="button" class="sh-bevel-btn" data-action="back-to-targets">Back</button>
+            ${cancel}
+            <button type="button" class="sh-bevel-btn sh-bevel-btn--danger" data-action="confirm-empty-target" disabled>${cost ? 'Cast for no damage' : 'Skip targets'}</button>
+          </div>
+        </div>
+      </div>`;
+    }
     if (this.abilityPopoverObjectId && dec.kind === 'priority') {
       const abilities = dec.legalActions.filter((a) =>
         a.sourceId === this.abilityPopoverObjectId &&
@@ -3286,6 +3354,7 @@ export class DuelScreen {
           ? this.modalReturnFocusEl.getBoundingClientRect()
           : null;
       const target =
+        this.findVisibleInBoard('.sh-target-bar') ??
         saved ??
         (this.modalReturnFocusSelector ? this.findVisibleInBoard(this.modalReturnFocusSelector) : null) ??
         (savedWasHandCard
@@ -3429,6 +3498,12 @@ export class DuelScreen {
         }
       });
     });
+
+    // Never let the second tap of a double-tap spend the card.
+    const spend = this.modalHost.querySelector<HTMLButtonElement>('[data-action="confirm-empty-target"]');
+    if (spend) window.setTimeout(() => {
+      if (spend.isConnected) spend.disabled = false;
+    }, 550);
 
     // Named action buttons (both tabletop & modal host)
     this.queryRendered<HTMLElement>('[data-action]').forEach((el) => {
@@ -3625,6 +3700,17 @@ export class DuelScreen {
         break;
       case 'undo-mana':
         if (this.canUndoManaNow()) void this.submitChoice({ kind: 'undo_mana' });
+        break;
+      case 'review-empty-target':
+        this.confirmingEmptyTarget = true;
+        this.render();
+        break;
+      case 'back-to-targets':
+        this.confirmingEmptyTarget = false;
+        this.render();
+        break;
+      case 'confirm-empty-target':
+        this.handlePrimaryAction(true);
         break;
       case 'prev-target':
         this.targetRequirementIndex = Math.max(0, this.targetRequirementIndex - 1);
@@ -4147,6 +4233,9 @@ export class DuelScreen {
         this.activeBlockerForAssign = null;
         this.playSfx('swordClash');
         this.render();
+      } else {
+        const attacker = this.view?.battlefield.find((p) => p.objectId === targetId && p.attackingSeat);
+        if (attacker) this.explainInvalidBlock(attacker, intent.objectId);
       }
       return;
     }
@@ -4236,6 +4325,10 @@ export class DuelScreen {
         this.stackDrawerExpanded = false;
         this.battleLogOpen = false;
         this.render();
+        return;
+      }
+      if (this.confirmingEmptyTarget && !this.canCancelPlay) {
+        this.handleNamedAction('back-to-targets');
         return;
       }
       if (this.canCancelPlay || this.abilityPopoverObjectId) {
@@ -4584,7 +4677,7 @@ function computeAutoManaPayment(remainingCost: string, pool: ManaPool): Partial<
   return payment;
 }
 
-function formatDuelEventLog(ev: DuelEvent): { text: string; tone: LogEntry['tone'] } | null {
+function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>): { text: string; tone: LogEntry['tone'] } | null {
   switch (ev.type) {
     case 'turn_started':
       return {
@@ -4601,11 +4694,18 @@ function formatDuelEventLog(ev: DuelEvent): { text: string; tone: LogEntry['tone
         text: `${ev.cardName ?? 'Spell'} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
         tone: 'spell',
       };
-    case 'damage_dealt':
+    case 'zone_changed':
+      return ev.from === 'battlefield' && ev.to === 'graveyard' && ev.cardName
+        ? { text: `${ev.cardName} went to the graveyard.`, tone: 'damage' } : null;
+    case 'damage_dealt': {
+      const target = ev.targetId === 'player' ? 'you' : ev.targetId === 'opponent' ? 'opponent'
+        : names.get(ev.targetId) ?? 'a permanent';
+      const source = names.get(ev.sourceId);
       return {
-        text: `${ev.amount} ${ev.isCombat ? 'combat ' : ''}damage to ${ev.targetId === 'player' ? 'you' : ev.targetId === 'opponent' ? 'opponent' : 'permanent'}`,
+        text: `${source ? source + ' dealt ' : ''}${ev.amount} ${ev.isCombat ? 'combat ' : ''}damage to ${target}`,
         tone: 'damage',
       };
+    }
     case 'mana_burned':
       return {
         text: `${ev.seat === 'player' ? 'You' : 'Foe'} took ${ev.amount} Mana Burn (${ev.newLife} Life)`,
@@ -4617,7 +4717,9 @@ function formatDuelEventLog(ev: DuelEvent): { text: string; tone: LogEntry['tone
         : null;
     case 'combat_blockers_declared':
       return ev.blockers.length > 0
-        ? { text: `${ev.blockers.length} blocker${ev.blockers.length > 1 ? 's' : ''} assigned`, tone: 'combat' }
+        ? { text: ev.blockers.map((b) =>
+            `${names.get(b.blockerId) ?? 'Creature'} blocked ${names.get(b.attackerId) ?? 'an attacker'}`
+          ).join(', '), tone: 'combat' }
         : null;
     case 'card_discarded':
       return {

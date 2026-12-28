@@ -497,6 +497,7 @@ export class DuelGestureController {
       if (this.callbacks.isValidDropTarget(intent, oid)) {
         return { el: permEl, id: oid };
       }
+      if (intent.kind === 'block') return { el: null, id: oid };
     }
 
     return { el: null, id: null };
