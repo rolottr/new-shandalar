@@ -248,6 +248,9 @@ impl Game {
         let _optional = crate::track::CastingOptionalGuard::enter(card, paid_optional);
         let mut nth_optional = 0u8;
         for (s, m) in self.cost_mods_in(Some((card, def)), Some(player), &TriggerCtx::default()) {
+            if self.replaying_v1_cast && s == card && def.name == "Fireball" && m.raise && m.per_target == Some(1) {
+                continue;
+            }
             let Some(way) = &m.spell else { continue };
             if !self.spell_way_ok(way, s, player, card, choices) || !self.cost_mod_applies(&m, s, player, card, choices) {
                 continue;

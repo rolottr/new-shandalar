@@ -165,7 +165,7 @@ export class CampaignRouter {
       if (!this.host.isCurrentNavGen(gen) || !loaded) return;
       campaignStore.loadCampaign(loaded);
       this.cachedWorldMap = null;
-      if (loaded.activeDuel?.snapshot) {
+      if (loaded.activeDuel) {
         await this.resumeSavedDuel(loaded.activeDuel);
         return;
       }
@@ -236,14 +236,16 @@ export class CampaignRouter {
     const gen = this.host.nextNavGen();
     this.host.clearRouteError();
     const [imported] = await Promise.all([
-      campaignStore.importSave(rawJson),
+      campaignStore.prepareImport(rawJson),
       loadSessionPack0(),
     ]);
     if (!this.host.isCurrentNavGen(gen)) return;
     this.cachedWorldMap = null;
-    if (imported.activeDuel?.snapshot) {
-      await this.resumeSavedDuel(imported.activeDuel);
+    if (imported.activeDuel) {
+      await this.resumeSavedDuel(imported.activeDuel, imported);
     } else {
+      campaignStore.loadCampaign(imported);
+      await campaignStore.commitSave();
       await this.showOverworld();
     }
   }
@@ -1166,9 +1168,9 @@ export class CampaignRouter {
     await this.mountDuelContext(ctx, arzakon, plaque);
   }
 
-  private async resumeSavedDuel(ctx: ActiveDuelContext): Promise<void> {
+  private async resumeSavedDuel(ctx: ActiveDuelContext, imported?: CampaignState): Promise<void> {
     const arch = getEnemyById(ctx.enemyId) ?? ROAMING_ENEMIES[0]!;
-    await this.mountDuelContext(ctx, arch);
+    await this.mountDuelContext(ctx, arch, undefined, undefined, imported);
   }
 
   private async mountDuelContext(
@@ -1176,6 +1178,7 @@ export class CampaignRouter {
     arch: EnemyArchetype,
     advantagePlaque?: DuelAdvantagePlaque,
     quickColor?: ManaColor,
+    imported?: CampaignState,
   ): Promise<void> {
     await this.runGuardedRoute(
       () =>
@@ -1187,7 +1190,7 @@ export class CampaignRouter {
       ([{ DuelScreen }, { AsyncWorkerDuelAdapter }], gen) => {
         this.unmountCurrent();
 
-        const state = ctx.source === 'quick' ? null : campaignStore.getState();
+        const state = ctx.source === 'quick' ? null : imported ?? campaignStore.getState();
         const isBoss = Boolean(ctx.isArzakon || arch.isBoss || arch.isGuildlord);
         this.host.audio.playMusic(isBoss ? 'boss' : 'duel');
         if (arch.voiceId) {
@@ -1233,6 +1236,14 @@ export class CampaignRouter {
         const duelScreen = new DuelScreen({
           container: this.host.root,
           port: portPromise,
+          onReady: imported ? async () => {
+            if (!imported || abortController.signal.aborted) return;
+            campaignStore.loadCampaign(imported);
+            await campaignStore.commitSave();
+            imported = undefined;
+          } : undefined,
+          onRetry: () => void this.mountDuelContext(ctx, arch, advantagePlaque, quickColor, imported),
+          onReturn: () => void this.returnToTitle(),
           config: ctx.config,
           initialSnapshot: ctx.snapshot ?? undefined,
           arena: arenaBiome,
@@ -1263,7 +1274,7 @@ export class CampaignRouter {
             playVoice: (voiceId) => this.host.audio.playVoice(voiceId),
           },
           onSaveSnapshot: ctx.source === 'quick' ? undefined : async (snapshot: SerializedDuelSnapshot) => {
-            if (duelSettled) return;
+            if (duelSettled || abortController.signal.aborted) return;
             if (ctx.source !== 'quick' && campaignStore.getState()) {
               ctx.snapshot = snapshot;
               await campaignStore.commitMidDuel(ctx);
@@ -1303,7 +1314,7 @@ export class CampaignRouter {
         this.activeDuelScreen = duelScreen;
       },
       () => {
-        void this.mountDuelContext(ctx, arch, advantagePlaque, quickColor);
+        void this.mountDuelContext(ctx, arch, advantagePlaque, quickColor, imported);
       },
       'Duel',
     );

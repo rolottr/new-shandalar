@@ -144,9 +144,11 @@ export class DuelGestureController {
     this.suppressedClick = false;
     if (this.destroyed || ev.button !== 0 || !ev.isPrimary) return;
 
-    const target = (ev.target as Element | null)?.closest<HTMLElement>('[data-object-id]');
+    const origin = ev.target as Element | null;
+    const target = origin?.closest<HTMLElement>('[data-object-id]')
+      ?? origin?.closest('.sh-card-slot')?.querySelector<HTMLElement>('[data-object-id]');
     if (!target) return;
-    if (target.closest('.sh-modal, .sh-zoom-modal, .sh-stack-cascade')) return;
+    if (target.closest('.sh-modal, .sh-zoom-modal')) return;
 
     const objectId = target.dataset.objectId;
     if (!objectId) return;

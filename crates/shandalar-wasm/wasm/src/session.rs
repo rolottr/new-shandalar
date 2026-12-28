@@ -87,12 +87,15 @@ struct CheckpointState {
 #[serde(rename_all = "camelCase")]
 struct SerializedSnapshotPayload {
     version: u32,
+    #[serde(default)]
+    legacy_action_count: usize,
     config: DuelConfigDto,
     history: Vec<(u8, Action)>,
     pending_interaction: Option<PendingInteraction>,
 }
 
 pub struct DuelSession {
+    legacy_action_count: usize,
     game: Option<Game>,
     config: Option<DuelConfigDto>,
     history: Vec<(PlayerId, Action)>,
@@ -107,6 +110,7 @@ pub struct DuelSession {
 impl Default for DuelSession {
     fn default() -> Self {
         Self {
+            legacy_action_count: 0,
             game: None,
             config: None,
             history: Vec::new(),
@@ -263,6 +267,7 @@ impl DuelSession {
         match Self::build_game_from_config(pack, &cfg) {
             Ok((g, raw_events)) => {
                 self.history.clear();
+                self.legacy_action_count = 0;
                 self.pending_interaction = None;
                 self.checkpoints.clear();
                 self.mana_undo.clear();
@@ -397,7 +402,8 @@ impl DuelSession {
     pub fn serialize(&self) -> Result<String, String> {
         let cfg = self.config.as_ref().ok_or_else(|| "No active game".to_string())?;
         let payload = SerializedSnapshotPayload {
-            version: 1,
+            version: 2,
+            legacy_action_count: self.legacy_action_count,
             config: cfg.clone(),
             history: self.history.iter().map(|(p, a)| (p.0, a.clone())).collect(),
             pending_interaction: self.pending_interaction.clone(),
@@ -408,6 +414,13 @@ impl DuelSession {
     pub fn restore(&mut self, pack: &CardPack, snapshot: &str) -> Result<(), String> {
         let payload: SerializedSnapshotPayload =
             serde_json::from_str(snapshot).map_err(|e| format!("Invalid snapshot: {e}"))?;
+        // Only the original prefix uses v1 pricing. Actions after resume always
+        // use current rules, including when a mixed history is saved again.
+        let legacy_action_count = match payload.version {
+            1 => payload.history.len(),
+            2 if payload.legacy_action_count <= payload.history.len() => payload.legacy_action_count,
+            _ => return Err("Invalid or unsupported duel snapshot version".into()),
+        };
         let (mut g, raw_start) = Self::build_game_from_config(pack, &payload.config)?;
         let arzakon = payload.config.rules.arzakon_banishment_mode.unwrap_or(false);
         let mut seq = 1u64;
@@ -417,10 +430,21 @@ impl DuelSession {
         let mut history = Vec::with_capacity(payload.history.len());
         for (pid_raw, action) in payload.history {
             let pid = PlayerId(pid_raw);
-            let evs = g
-                .submit(pid, action.clone())
-                .map_err(|e| format!("Replay failed: {}", translate_engine_error(&e).1))?;
+            if pid_raw > 1 {
+                return Err("Invalid seat in duel history".into());
+            }
+            let evs = if history.len() < legacy_action_count {
+                g.replay_v1_action(pid, action.clone())
+            } else {
+                g.submit(pid, action.clone())
+            }
+            .map_err(|e| format!("Replay failed: {}", translate_engine_error(&e).1))?;
             let _ = map_events(&g, &evs, &mut seq, &mut opp_lost, arzakon);
+            // Live passes append a synthetic PriorityPassed. The original v1
+            // restore omitted it, so preserve that cursor for the old prefix.
+            if history.len() >= legacy_action_count && matches!(action, Action::Pass) {
+                seq += 1;
+            }
             history.push((pid, action));
         }
 
@@ -447,6 +471,7 @@ impl DuelSession {
         self.game = Some(g);
         self.config = Some(payload.config);
         self.history = history;
+        self.legacy_action_count = legacy_action_count;
         self.pending_interaction = pending;
         self.checkpoints.clear();
         self.mana_undo.clear();

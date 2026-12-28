@@ -295,7 +295,8 @@
 }
 
 .sh-vface.is-inspect.has-pt .sh-vface-rulesbox {
-  padding-bottom: 7.5%;
+  bottom: calc(12% + 4px);
+  padding-bottom: 1%;
 }
 
 .sh-vface-para {

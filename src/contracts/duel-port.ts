@@ -352,7 +352,7 @@ export type DuelEvent =
   | { readonly seq: number; readonly type: 'spell_cast'; readonly objectId: ObjectId; readonly cardName: string; readonly caster: SeatId; readonly targets: readonly (ObjectId | SeatId)[]; readonly xValue?: number; readonly isCopy?: boolean }
   | { readonly seq: number; readonly type: 'ability_activated'; readonly stackObjectId: ObjectId; readonly sourceId: ObjectId; readonly controller: SeatId; readonly description: string; readonly targets: readonly (ObjectId | SeatId)[] }
   | { readonly seq: number; readonly type: 'ability_triggered'; readonly stackObjectId: ObjectId; readonly sourceId: ObjectId; readonly controller: SeatId; readonly description: string }
-  | { readonly seq: number; readonly type: 'stack_resolved'; readonly stackObjectId: ObjectId; readonly cardName?: string; readonly countered?: boolean }
+  | { readonly seq: number; readonly type: 'stack_resolved'; readonly stackObjectId: ObjectId; readonly cardName?: string; readonly countered?: boolean; readonly fizzled?: boolean }
   | { readonly seq: number; readonly type: 'permanent_tapped'; readonly objectId: ObjectId; readonly tapped: boolean }
   | { readonly seq: number; readonly type: 'damage_dealt'; readonly sourceId: ObjectId; readonly targetId: ObjectId | SeatId; readonly amount: number; readonly isCombat: boolean }
   | { readonly seq: number; readonly type: 'damage_prevented'; readonly sourceId: ObjectId; readonly targetId: ObjectId | SeatId; readonly preventedAmount: number; readonly preventionSourceId: ObjectId }

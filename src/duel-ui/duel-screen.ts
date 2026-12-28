@@ -163,6 +163,9 @@ export interface DuelScreenOptions {
   readonly onSaveSnapshot?: (snapshot: SerializedDuelSnapshot) => void | Promise<void>;
   readonly onPauseSave?: (snapshot: SerializedDuelSnapshot) => void | Promise<void>;
   readonly resolveLootSummary?: (outcome: DuelOutcome) => DuelLootSummary | Promise<DuelLootSummary>;
+  readonly onReady?: () => Promise<void>;
+  readonly onReturn?: () => void;
+  readonly onRetry?: () => void;
   readonly onComplete?: (outcome: DuelOutcome) => void;
 }
 
@@ -247,6 +250,7 @@ export class DuelScreen {
 
   private port: AnyDuelPort | null = null;
   private view: ObservableDuelView | null = null;
+  private readonly stackTargetNames = new Map<ObjectId, string>();
   private decision: DuelDecision | null = null;
 
   private speedMode: DuelSpeedMode;
@@ -373,8 +377,12 @@ export class DuelScreen {
     this.vfx = new DuelVfxLayer(this.root, this.boardShell);
     this.vfx.setSpeedMode(this.speedMode);
     this.mobileZoomModal = new CardInspectorPopover(this.root, {
-      onVisibilityChange: () => this.syncModalInertAndFocus(),
-    });
+      onVisibilityChange: () => {
+        this.syncModalInertAndFocus();
+        if (this.mobileZoomModal.visible) this.clearAutoPass();
+        else this.scheduleNextAutomaticStep();
+      },
+    }, () => this.view?.battlefield ?? []);
 
     this.gestures = new DuelGestureController(this.root, {
       isLocked: () =>
@@ -442,7 +450,7 @@ export class DuelScreen {
           .catch(() => {});
       }
 
-      if (this.options.initialSnapshot) {
+      if (this.options.initialSnapshot != null) {
         await Promise.resolve(resolvedPort.restore(this.options.initialSnapshot));
       } else if (this.options.config) {
         const res = await Promise.resolve(resolvedPort.newGame(this.options.config));
@@ -455,6 +463,9 @@ export class DuelScreen {
 
       if (this.destroyed) return;
       await this.refreshFromEngine();
+      if (this.destroyed) return;
+      await this.options.onReady?.();
+      if (this.destroyed) return;
 
       if (this.view) {
         this.prevLife = {
@@ -487,6 +498,14 @@ export class DuelScreen {
     ]);
     if (this.destroyed) return;
 
+    if (!nextView || (!nextDecision && !nextView.outcome)) throw new Error('Duel state unavailable');
+    const pending = new Set(nextView.stack.flatMap((item) => item.targets));
+    for (const id of this.stackTargetNames.keys()) {
+      if (!pending.has(id)) this.stackTargetNames.delete(id);
+    }
+    for (const card of [...nextView.battlefield, ...nextView.stack]) {
+      if (pending.has(card.objectId)) this.stackTargetNames.set(card.objectId, card.cardName);
+    }
     this.view = nextView;
     this.decision = nextDecision;
     if (!nextView.stack.length) this.stackDrawerExpanded = false;
@@ -549,9 +568,6 @@ export class DuelScreen {
     const livePerm = view.battlefield.find((p) => p.objectId === z.objectId);
     if (livePerm) {
       const entry = cardArtLoader.getEntry(livePerm.cardName);
-      const attachedNames = view.battlefield
-        .filter((p) => p.attachedToId === livePerm.objectId)
-        .map((p) => p.cardName);
       let countNote = '';
       if (isStackableBasicLand(livePerm)) {
         const stackCount = view.battlefield.filter(
@@ -563,7 +579,7 @@ export class DuelScreen {
         ).length;
         if (stackCount > 1) countNote = `Stack of ${stackCount}`;
       }
-      const liveNote = formatLivePermanentStatus(livePerm, entry, attachedNames);
+      const liveNote = formatLivePermanentStatus(livePerm, entry, view.battlefield);
       this.activeZoom = {
         ...z,
         cardName: livePerm.cardName,
@@ -714,7 +730,7 @@ export class DuelScreen {
   }
 
   async getSnapshot(): Promise<SerializedDuelSnapshot | null> {
-    if (!this.port) return null;
+    if (!this.port || !this.view || this.needsRetry || this.destroyed) return null;
     return Promise.resolve(this.port.serialize());
   }
 
@@ -746,7 +762,10 @@ export class DuelScreen {
       if (this.destroyed || this.duelSettled) return;
 
       if (!result.ok) {
-        this.needsRetry = this.decision?.seat === 'opponent';
+        if (this.decision?.seat === 'opponent') {
+          this.offerRetry();
+          return;
+        }
         this.showToast(result.error?.message ?? 'Illegal move', 'warn');
         this.pendingDragTargetId = null;
         this.render();
@@ -810,7 +829,7 @@ export class DuelScreen {
       if (this.options.onSaveSnapshot && !this.view?.outcome && !this.duelSettled) {
         void Promise.resolve(this.port.serialize())
           .then((snap) => {
-            if (!this.destroyed && !this.duelSettled && !this.view?.outcome) {
+            if (!this.destroyed && !this.needsRetry && !this.duelSettled && !this.view?.outcome) {
               return this.options.onSaveSnapshot?.(snap);
             }
           })
@@ -888,7 +907,7 @@ export class DuelScreen {
     if (this.busy) return;
     this.clearScheduledTimers();
     if (this.destroyed || this.duelSettled || !this.port || !this.decision || this.view?.outcome) return;
-    if (this.pauseMenuOpen || this.abilityPopoverObjectId || this.needsRetry) return;
+    if (this.pauseMenuOpen || this.pileModalState || this.mobileZoomModal.visible || this.abilityPopoverObjectId || this.needsRetry) return;
 
     const dec = this.decision;
 
@@ -935,7 +954,11 @@ export class DuelScreen {
     if (this.phaseStops.has(stopKey) || dec.canUndoMana) return false;
 
     const stack = this.view.stack;
+    if (stack.some((item) => item.controller === 'opponent')) return false;
     if (stack.length === 1 && stack[0].controller === 'player') return true;
+    if (!stack.length && this.view.activeSeat === 'player' && this.view.phase === 'precombat_main') return false;
+    if (dec.step === 'declare_attackers' && this.view.activeSeat === 'opponent' &&
+        this.view.battlefield.some((p) => p.attackingSeat)) return false;
     if (!stack.length && dec.step === 'declare_attackers' &&
         !this.view.battlefield.some((p) => p.attackingSeat)) return true;
 
@@ -984,7 +1007,7 @@ export class DuelScreen {
       if (this.destroyed || this.abortSignal.aborted) return;
 
       this.busy = false;
-      if (this.pauseMenuOpen || this.duelSettled) return;
+      if (this.pauseMenuOpen || this.pileModalState || this.mobileZoomModal.visible || this.duelSettled) return;
       await this.submitChoice(choice);
     } catch {
       this.busy = false;
@@ -996,6 +1019,8 @@ export class DuelScreen {
     if (this.destroyed || this.duelSettled) return;
     this.pendingDragTargetId = null;
     this.needsRetry = true;
+    this.pauseMenuOpen = false;
+    this.concedeConfirmPending = false;
     this.render();
     this.showToast('Duel interrupted. Retry to refresh the board.', 'warn');
   }
@@ -1009,7 +1034,7 @@ export class DuelScreen {
       this.render();
       if (this.view?.outcome) void this.handleOutcomeReached(this.view.outcome);
     } catch {
-      this.offerRetry();
+      if (!this.destroyed) this.renderErrorState('The duel engine could not refresh the board.');
     } finally {
       this.busy = false;
       this.scheduleNextAutomaticStep();
@@ -1026,6 +1051,10 @@ export class DuelScreen {
       window.clearTimeout(this.aiTimer);
       this.aiTimer = null;
     }
+    this.clearAutoPass();
+  }
+
+  private clearAutoPass(): void {
     if (this.autoPassTimer !== null) {
       window.clearTimeout(this.autoPassTimer);
       this.autoPassTimer = null;
@@ -1165,7 +1194,10 @@ export class DuelScreen {
   private recordEvents(events: readonly DuelEvent[]): void {
     for (const ev of events) {
       const formatted = formatDuelEventLog(ev);
-      if (formatted) this.battleLog.push({ seq: ev.seq, ...formatted });
+      if (formatted) {
+        this.battleLog.push({ seq: ev.seq, ...formatted });
+        if (ev.type === 'stack_resolved') this.showToast(formatted.text, 'info');
+      }
     }
     if (this.battleLog.length > 80) {
       this.battleLog.splice(0, this.battleLog.length - 80);
@@ -1331,21 +1363,26 @@ export class DuelScreen {
   }
 
   private renderErrorState(message: string): void {
+    this.clearScheduledTimers();
+    this.needsRetry = true;
+    this.mobileZoomModal.hide();
+    this.view = null;
+    this.decision = null;
+    this.modalHost.replaceChildren();
+    this.boardShell.inert = false;
     this.boardShell.innerHTML = `
       <div class="sh-duel-loading stone-frame is-error">
         <h2 class="sh-loading-title">Duel Interrupted</h2>
         <p class="sh-loading-sub">${escapeHtml(message)}</p>
-        <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="close-error">Return</button>
+        <p class="sh-loading-sub">No result recorded. Your previous save is unchanged.</p>
+        <div class="sh-modal-actions">
+          <button type="button" class="sh-bevel-btn" data-action="close-error">Return</button>
+          <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="retry-error">Retry</button>
+        </div>
       </div>
     `;
-    this.boardShell.querySelector('[data-action="close-error"]')?.addEventListener('click', () => {
-      this.options.onComplete?.({
-        winner: 'draw',
-        reason: message,
-        finalLife: { player: this.prevLife.player, opponent: this.prevLife.opponent },
-        turnsPlayed: 0,
-      });
-    });
+    this.boardShell.querySelector('[data-action="close-error"]')?.addEventListener('click', () => this.options.onReturn?.());
+    this.boardShell.querySelector('[data-action="retry-error"]')?.addEventListener('click', () => this.options.onRetry?.());
   }
 
   render(): void {
@@ -1379,7 +1416,7 @@ export class DuelScreen {
       }
     }
 
-    const isTargeting = dec?.kind === 'choose_targets' && dec.seat === 'player';
+    const isTargeting = !this.needsRetry && dec?.kind === 'choose_targets' && dec.seat === 'player';
     const isDeclaringAttackers = dec?.kind === 'declare_attackers' && dec.seat === 'player';
     const isDeclaringBlockers = dec?.kind === 'declare_blockers' && dec.seat === 'player';
     const activeTargetReq = isTargeting ? dec.requirements[this.targetRequirementIndex] ?? null : null;
@@ -1531,7 +1568,7 @@ export class DuelScreen {
           </div>
 
           <div class="sh-controls-dock">
-            ${this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
+            ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
             ${contextualBtnsHtml ? `<div class="sh-controls-row sh-controls-row--context">${contextualBtnsHtml}</div>` : ''}
             <div class="sh-controls-row sh-controls-row--footer">
               <button type="button" class="sh-bevel-btn${this.battleLogOpen ? ' is-active' : ''}" data-action="toggle-log" title="Duel Log">Log</button>
@@ -1645,7 +1682,7 @@ export class DuelScreen {
               ${isDeclaringAttackers && dec.legalAttackerIds.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm sh-bevel-btn--combat" data-action="attack-all">${this.selectedAttackerIds.size === dec.legalAttackerIds.length ? 'Clear' : 'All'}</button>` : ''}
               ${isDeclaringBlockers && (this.selectedBlockerPairs.size || this.activeBlockerForAssign) ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear</button>' : ''}
               ${this.canUndoManaNow() ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="undo-mana">Undo</button>' : ''}
-              ${this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+              ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
             </div>
           </div>
 
@@ -1675,6 +1712,11 @@ export class DuelScreen {
       this.setLeftZoom(this.activeZoom);
     }
 
+    const phase = this.boardShell.querySelector<HTMLElement>('.sh-phase-step.is-current');
+    const ribbon = phase?.closest<HTMLElement>('.sh-phase-ribbon');
+    if (phase && ribbon && ribbon.scrollWidth > ribbon.clientWidth) {
+      ribbon.scrollLeft = phase.offsetLeft - (ribbon.clientWidth - phase.offsetWidth) / 2;
+    }
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan);
     this.updateBoardScrollCues();
@@ -1976,16 +2018,17 @@ export class DuelScreen {
       ? req.prompt.replace(/^Choose target for /, '')
       : req.prompt.includes(dec.sourceName) ? req.prompt : `${dec.sourceName} · ${req.prompt}`;
     const cost = payment
-      ? ` · Pay ${renderManaCostHtml(payment.manaCost)}${selected.length ? ` · ${payment.damageEach} damage each` : ''}`
+      ? ` · Pay ${renderManaCostHtml(payment.manaCost)}${selected.length ? ` · ${payment.damageEach} damage each${payment.damageEach === 0 ? ' ⚠' : ''}` : ''}`
       : '';
     return `
       <div class="sh-target-bar stone-frame" role="region" aria-label="Select Target">
         <div class="sh-target-bar-head">
           <span class="sh-target-bar-prompt" aria-live="polite">
-            ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}
+            ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
             ${names ? `<strong>${escapeHtml(names)}</strong>` : ''}
           </span>
           ${this.targetRequirementIndex > 0 ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="prev-target">Back</button>' : ''}
+          ${this.renderPrimaryActionButtonHtml(dec, view, req, true)}
           ${this.canCancelPlay ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm sh-target-cancel-btn" data-action="cancel-cast">Cancel</button>' : ''}
         </div>
         ${
@@ -2068,23 +2111,13 @@ export class DuelScreen {
       }
     }
 
-    // All attached aura names (for live Left-Zoom inspection), vs tucked-only names
-    // (omitting auras that are rendered as their own activatable/targetable cards so they never show twice!)
+    const attackers = view.battlefield.filter((p) => p.attackingSeat).map((p) => p.objectId);
     const allAttachedNamesByHost = new Map<ObjectId, string[]>();
-    const tuckedAuraNamesByHost = new Map<ObjectId, string[]>();
     for (const p of view.battlefield) {
       if (p.attachedToId) {
         const allList = allAttachedNamesByHost.get(p.attachedToId) ?? [];
         allList.push(p.cardName);
         allAttachedNamesByHost.set(p.attachedToId, allList);
-
-        const renderedStandalone =
-          legalTargets.has(p.objectId) || activatableIds.has(p.objectId) || p.power !== null;
-        if (!renderedStandalone) {
-          const tuckedList = tuckedAuraNamesByHost.get(p.attachedToId) ?? [];
-          tuckedList.push(p.cardName);
-          tuckedAuraNamesByHost.set(p.attachedToId, tuckedList);
-        }
       }
     }
 
@@ -2108,17 +2141,12 @@ export class DuelScreen {
         } else if (isLand && p.power === null) {
           nonBasicLands.push(p);
         } else {
-          if (
-            p.attachedToId &&
-            !legalTargets.has(p.objectId) &&
-            !activatableIds.has(p.objectId) &&
-            p.power === null
-          ) {
-            continue;
-          }
           nonLands.push(p);
         }
       }
+
+      const crowded = basicStackMap.size + nonBasicLands.length + nonLands.length > 5;
+      permsContainer.parentElement?.classList.toggle('is-crowded', crowded);
 
       // Render physical offset stacked basic land cards (real 5:7 cards!)
       for (const [key, list] of basicStackMap.entries()) {
@@ -2171,14 +2199,14 @@ export class DuelScreen {
             autoTapPreview: Boolean(autoTapPlan?.sourceIds.has(p.objectId)),
             autoTapPip: autoTapPlan?.pipBySourceId.get(p.objectId) ?? null,
             autoTapWarning: Boolean(autoTapPlan?.warningIds.has(p.objectId)),
-            attachedNames: tuckedAuraNamesByHost.get(p.objectId),
+            attachedNames: crowded ? undefined : allAttachedNamesByHost.get(p.objectId),
             showSummoningSickness: false,
             isLand: true,
           },
           this.renderedFaceHandles,
         );
         const btn = slot.querySelector<HTMLElement>('.sh-tcard') ?? slot;
-        this.attachPermanentEvents(btn, p, undefined, allAttachedNamesByHost.get(p.objectId));
+        this.attachPermanentEvents(btn, p);
         landsContainer.appendChild(slot);
       }
 
@@ -2210,15 +2238,20 @@ export class DuelScreen {
             autoTapPreview: Boolean(autoTapPlan?.sourceIds.has(p.objectId)),
             autoTapPip: autoTapPlan?.pipBySourceId.get(p.objectId) ?? null,
             autoTapWarning: Boolean(autoTapPlan?.warningIds.has(p.objectId)),
-            attachedNames: tuckedAuraNamesByHost.get(p.objectId),
+            attachedNames: crowded ? undefined : allAttachedNamesByHost.get(p.objectId),
             showSummoningSickness: p.controller === view.activeSeat,
           },
           this.renderedFaceHandles,
         );
 
         const btn = slot.querySelector<HTMLElement>('.sh-tcard') ?? slot;
-        this.attachPermanentEvents(btn, p, undefined, allAttachedNamesByHost.get(p.objectId));
-        permsContainer.appendChild(slot);
+        this.attachPermanentEvents(btn, p);
+        const assignment = this.selectedBlockerPairs.get(p.objectId);
+        const opponents = p.attackingSeat ? [p.objectId] : assignment ? [assignment] : p.blockingIds ?? [];
+        const groups = opponents.map((id) => attackers.indexOf(id) + 1).filter(Boolean);
+        if (groups.length) slot.dataset.combat = groups.map((n) => '#' + n).join(' ');
+        const lane = crowded && p.power === null ? landsContainer : permsContainer;
+        lane.appendChild(slot);
       }
     };
 
@@ -2289,8 +2322,8 @@ export class DuelScreen {
     field.querySelectorAll('.sh-board-scroll').forEach((el) => el.remove());
     const rails = field.querySelectorAll<HTMLElement>('.sh-seat-board, .sh-lane');
     for (const rail of rails) {
-      const available = field.clientWidth;
-      const overflow = rail.clientWidth > 0 && rail.scrollWidth > available + 1;
+      rail.classList.remove('has-overflow');
+      const overflow = rail.clientWidth > 0 && rail.scrollWidth > rail.clientWidth + 1;
       rail.classList.toggle('has-overflow', overflow);
       if (!overflow) continue;
       for (const direction of [-1, 1]) {
@@ -2301,7 +2334,8 @@ export class DuelScreen {
         button.setAttribute('aria-label', `Scroll battlefield ${side}`);
         button.textContent = direction < 0 ? '‹' : '›';
         button.dataset.rail = rail.dataset.zone;
-        button.style[side] = '0';
+        const inset = direction < 0 ? rail.offsetLeft : field.clientWidth - rail.offsetLeft - rail.clientWidth;
+        button.style[side] = `${inset - parseFloat(getComputedStyle(rail).marginLeft)}px`;
         button.style.top = `${rail.offsetTop + rail.clientHeight / 2}px`;
         button.addEventListener('click', () => {
           rail.scrollBy({ left: direction * rail.clientWidth * 0.72, behavior: 'smooth' });
@@ -2409,12 +2443,11 @@ export class DuelScreen {
     el: HTMLElement,
     perm: ObservablePermanent,
     stackList?: readonly ObservablePermanent[],
-    attachedNames?: readonly string[],
   ): void {
     const updateZoom = (): void => {
       const entry = cardArtLoader.getEntry(perm.cardName);
       const countNote = stackList && stackList.length > 1 ? `Stack of ${stackList.length}` : '';
-      const liveNote = formatLivePermanentStatus(perm, entry, attachedNames);
+      const liveNote = formatLivePermanentStatus(perm, entry, this.view?.battlefield);
       const statusLine = [countNote, liveNote].filter(Boolean).join(' · ');
       this.setLeftZoom({
         objectId: perm.objectId,
@@ -2554,6 +2587,9 @@ export class DuelScreen {
       current.push(targetId);
     } else if (req.maxTargets === 1) {
       current.splice(0, current.length, targetId);
+      this.showToast(req.paymentByCount
+        ? 'Target changed. Each extra target costs 1 more mana. Lower X to add one.'
+        : 'Target changed.', 'info');
     } else {
       this.showToast(req.paymentByCount
         ? 'Remove a target or cancel and choose a lower X.'
@@ -3227,7 +3263,7 @@ export class DuelScreen {
       if (!active || !topModal.contains(active)) {
         const preferred =
           topModal.querySelector<HTMLElement>(
-            '[data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]',
+            '[data-action="confirm-x"], [data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]',
           ) ?? this.getModalFocusables(topModal)[0];
         if (preferred) {
           preferred.focus({ preventScroll: true });
@@ -3335,6 +3371,7 @@ export class DuelScreen {
         const [seat, zone] = raw.split(':') as [SeatId, 'graveyard' | 'exile'];
         if (seat && zone) {
           this.captureModalReturnFocus(btn);
+          this.clearAutoPass();
           this.pileModalState = { seat, zone };
           this.render();
         }
@@ -3346,6 +3383,7 @@ export class DuelScreen {
         if (el.dataset.closePile === 'backdrop' && ev.target !== el) return;
         this.pileModalState = null;
         this.render();
+        this.scheduleNextAutomaticStep();
       });
     });
 
@@ -3678,6 +3716,7 @@ export class DuelScreen {
         break;
       }
       case 'toggle-menu':
+        if (this.needsRetry) { this.renderErrorState('The duel was interrupted.'); return; }
         this.pauseMenuOpen = !this.pauseMenuOpen;
         this.concedeConfirmPending = false;
         this.render();
@@ -3771,14 +3810,14 @@ export class DuelScreen {
   }
 
   private async handlePauseSave(): Promise<void> {
-    if (!this.port || this.duelSettled || this.view?.outcome) return;
+    if (!this.port || this.duelSettled || this.view?.outcome || this.needsRetry) return;
     try {
       const snap = await Promise.resolve(this.port.serialize());
       if (this.destroyed || this.duelSettled || this.view?.outcome) return;
-      await Promise.resolve(this.options.onSaveSnapshot?.(snap));
       if (this.options.onPauseSave) {
         await Promise.resolve(this.options.onPauseSave(snap));
       } else {
+        await this.options.onSaveSnapshot?.(snap);
         this.showToast('Duel state saved.', 'info');
         this.pauseMenuOpen = false;
         this.render();
@@ -4139,7 +4178,10 @@ export class DuelScreen {
     const perm = this.view.battlefield.find((p) => p.objectId === objectId);
     if (perm) {
       this.mobileZoomModal.show(perm);
+      return;
     }
+    const spell = this.view.stack.find((item) => item.objectId === objectId);
+    if (spell) this.mobileZoomModal.show({ cardName: spell.cardName });
   }
 
   // -------------------------------------------------------------------------
@@ -4183,6 +4225,7 @@ export class DuelScreen {
       if (this.pileModalState) {
         this.pileModalState = null;
         this.render();
+        this.scheduleNextAutomaticStep();
         return;
       }
       if (this.pauseMenuOpen) {
@@ -4310,7 +4353,9 @@ export class DuelScreen {
         if (card) return `${card.cardName} · ${seat === view.self ? 'your' : "foe’s"} ${zone}`;
       }
     }
-    return view.self.hand.find((c) => c.objectId === tid)?.cardName ?? tid;
+    const formerName = this.stackTargetNames.get(tid);
+    return view.self.hand.find((c) => c.objectId === tid)?.cardName ??
+      (formerName ? `${formerName} (gone)` : 'Target left play');
   }
 
   private collectZoneCards(view: ObservableDuelView, zone: string): readonly ObservableCard[] {
@@ -4552,7 +4597,10 @@ function formatDuelEventLog(ev: DuelEvent): { text: string; tone: LogEntry['tone
         tone: 'spell',
       };
     case 'stack_resolved':
-      return ev.countered ? { text: `${ev.cardName ?? 'Spell'} countered.`, tone: 'spell' } : null;
+      return {
+        text: `${ev.cardName ?? 'Spell'} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
+        tone: 'spell',
+      };
     case 'damage_dealt':
       return {
         text: `${ev.amount} ${ev.isCombat ? 'combat ' : ''}damage to ${ev.targetId === 'player' ? 'you' : ev.targetId === 'opponent' ? 'opponent' : 'permanent'}`,

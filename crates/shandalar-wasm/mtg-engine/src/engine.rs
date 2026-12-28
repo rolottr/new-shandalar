@@ -136,6 +136,16 @@ impl Game {
         self.run();
     }
 
+    /// Replay one already committed action from a Shandalar v1 history.
+    /// Both payment planning and submission must see the historical cost,
+    /// even when the new cost could be paid from unused sources.
+    pub fn replay_v1_action(&mut self, player: PlayerId, action: Action) -> Result<Vec<Event>, EngineError> {
+        self.replaying_v1_cast = matches!(action, Action::Cast { .. });
+        let result = self.submit(player, action);
+        self.replaying_v1_cast = false;
+        result
+    }
+
     /// 回答当前问题。不合法就原样退回，局面不动。
     pub fn submit(&mut self, player: PlayerId, action: Action) -> Result<Vec<Event>, EngineError> {
         mtg_meter::bump(mtg_meter::Work::Submit);

@@ -562,6 +562,7 @@ pub fn map_events(
                     stack_object_id: obj_id_str(*source),
                     card_name: name,
                     countered: None,
+                    fizzled: None,
                 });
             }
             Event::Countered { card } | Event::Fizzled { source: card } => {
@@ -570,7 +571,8 @@ pub fn map_events(
                     seq: next_seq(seq),
                     stack_object_id: obj_id_str(*card),
                     card_name: name,
-                    countered: Some(true),
+                    countered: matches!(ev, Event::Countered { .. }).then_some(true),
+                    fizzled: matches!(ev, Event::Fizzled { .. }).then_some(true),
                 });
             }
             Event::Tapped { card } => {

@@ -594,6 +594,10 @@ fn choose_priority(
     }
 
     let me = seat.to_player_id();
+    // Let our own spell or shield resolve before spending a second answer.
+    if g.stack.last().is_some_and(|item| item.controller == me) {
+        return PlayerChoiceDto::Priority { action_id: "pass".into() };
+    }
     let _fold = g.fold_same_targets_scope();
     let raw_actions = g.legal_actions(me);
 
@@ -619,6 +623,11 @@ fn choose_priority(
             Action::Cast { card, choices } => {
                 // Gate pure mana rituals (Dark Ritual / Channel): NEVER cast speculatively or outside own Main phases!
                 let card_name = g.chars(*card).name.as_str();
+                if card_name == "Lightning Bolt" && g.stack.is_empty()
+                    && matches!(g.step, Step::Upkeep | Step::Draw)
+                    && choices.targets.iter().flatten().any(|t| matches!(t, Target::Object(_))) {
+                    continue;
+                }
                 if matches!(card_name, "Dark Ritual" | "Channel") {
                     if !ritual_has_real_followup(g, me, *card, raw, &raw_actions) {
                         continue;
@@ -1143,6 +1152,7 @@ fn creature_faces_lethal_threat(g: &Game, id: ObjectId) -> bool {
     }
 
     // 1. Check stack for targeted removal/damage or board sweepers
+    let mut incoming = 0;
     for item in &g.stack {
         let targets_me = item
             .targets
@@ -1150,6 +1160,18 @@ fn creature_faces_lethal_threat(g: &Game, id: ObjectId) -> bool {
             .flatten()
             .any(|t| *t == Target::Object(id));
         if targets_me {
+            let known_damage = match g.chars(item.source).name.as_str() {
+                "Fireball" => Some(fireball_damage(item.x, item.targets.iter().flatten().count())),
+                "Lightning Bolt" | "Chain Lightning" => Some(3),
+                "Prodigal Sorcerer" => Some(1),
+                "Incinerate" | "Terror" | "Disintegrate" | "Swords to Plowshares" => continue,
+                _ => None,
+            };
+            if let Some(amount) = known_damage {
+                incoming += amount as i32;
+                if incoming >= rem_toughness { return true; }
+                continue;
+            }
             // Friendly buffs/regeneration aren't lethal threats; opponent or harmful spells/abilities are!
             if item.controller != o.controller {
                 return true;

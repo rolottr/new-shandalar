@@ -616,6 +616,8 @@ pub enum DuelEventDto {
         card_name: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         countered: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fizzled: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
     PermanentTapped {

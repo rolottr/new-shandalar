@@ -423,8 +423,14 @@ export class CampaignStore {
     return exportSaveJson(this.requireState());
   }
 
-  async importSave(rawJson: string): Promise<CampaignState> {
+  async prepareImport(rawJson: string): Promise<CampaignState> {
     const imported = importSaveJson(rawJson);
+    const exists = (await this.listSaves()).some((save) => save.id === imported.id);
+    return exists ? { ...imported, id: createCampaignId() } : imported;
+  }
+
+  async importSave(rawJson: string): Promise<CampaignState> {
+    const imported = await this.prepareImport(rawJson);
     this.loadCampaign(imported);
     await this.commitSave();
     return imported;

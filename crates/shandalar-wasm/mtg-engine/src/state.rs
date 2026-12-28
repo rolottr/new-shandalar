@@ -494,6 +494,7 @@ pub struct Game {
     pub(crate) mid: crate::suspend::MidState,
     /// Shandalar / DuelRulesConfig hooks
     pub mana_burn: bool,
+    pub(crate) replaying_v1_cast: bool,
     pub ante_enabled: bool,
     pub first_player_skips_draw: bool,
     pub custom_max_hand_size: Option<usize>,
@@ -622,6 +623,7 @@ impl Game {
             cnt: Default::default(),
             mid: Default::default(),
             mana_burn: false,
+            replaying_v1_cast: false,
             ante_enabled: false,
             first_player_skips_draw: true,
             custom_max_hand_size: None,

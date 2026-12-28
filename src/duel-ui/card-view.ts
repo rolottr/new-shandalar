@@ -499,7 +499,11 @@ export class CardInspectorPopover {
   private showSeq = 0;
   private removeLiftFocusGuard: (() => void) | null = null;
 
-  constructor(host: HTMLElement, options?: { readonly onVisibilityChange?: (open: boolean) => void }) {
+  constructor(
+    host: HTMLElement,
+    options?: { readonly onVisibilityChange?: (open: boolean) => void },
+    private readonly battlefield?: () => readonly ObservablePermanent[],
+  ) {
     this.onVisibilityChange = options?.onVisibilityChange;
     this.root = document.createElement('div');
     this.root.className = 'sh-zoom-modal-backdrop';
@@ -544,7 +548,7 @@ export class CardInspectorPopover {
     const manaCost = card.manaCost || entry?.manaCost || '';
     const oracle = cardArtLoader.getOracleText(card.cardName) ?? '';
     const perm = isPermanent(card) ? card : null;
-    const statusLine = formatLivePermanentStatus(perm, entry);
+    const statusLine = formatLivePermanentStatus(perm, entry, this.battlefield?.());
 
     if (!this.isOpen) {
       this.previousActiveElement =
@@ -694,7 +698,7 @@ export class CardInspectorPopover {
 export function formatLivePermanentStatus(
   perm: ObservablePermanent | null,
   entry?: CardManifestEntry,
-  attachedNames?: readonly string[],
+  battlefield: readonly ObservablePermanent[] = [],
 ): string {
   if (!perm) return '';
   const parts: string[] = [];
@@ -717,7 +721,10 @@ export function formatLivePermanentStatus(
   for (const [ct, n] of Object.entries(perm.counters)) {
     if (n !== 0) parts.push(`${ct} ×${n}`);
   }
-  if (attachedNames && attachedNames.length > 0) {
+  const host = perm.attachedToId && battlefield.find((p) => p.objectId === perm.attachedToId);
+  if (host) parts.push(`Attached to ${host.cardName}`);
+  const attachedNames = battlefield.filter((p) => p.attachedToId === perm.objectId).map((p) => p.cardName);
+  if (attachedNames.length > 0) {
     parts.push(`Enchanted: ${attachedNames.join(', ')}`);
   }
   return parts.join(' · ');
