@@ -12,7 +12,7 @@ export function renderCardChoices(
   view: ObservableDuelView,
   ids: readonly ObjectId[],
   selected: ReadonlySet<ObjectId>,
-  mode: 'target' | 'card' | 'inspect',
+  mode: 'target' | 'card' | 'band' | 'inspect',
   available?: ReadonlySet<ObjectId>,
 ): string {
   const known = new Map<ObjectId, { card: ObservableCard; location: string }>();
@@ -20,7 +20,11 @@ export function renderCardChoices(
     for (const card of cards) known.set(card.objectId, { card, location });
   }
   add(view.choiceCards ?? [], '');
-  add(view.battlefield, 'Battlefield');
+  if (mode === 'band') {
+    for (const card of view.battlefield) {
+      known.set(card.objectId, { card, location: card.keywords.includes('Banding') ? 'Banding' : 'No banding' });
+    }
+  } else add(view.battlefield, 'Battlefield');
   add(view.self.hand, 'Your hand');
   add(view.opponent.revealedHandCards, 'Revealed hand');
   for (const seat of [view.self, view.opponent]) {
@@ -34,9 +38,9 @@ export function renderCardChoices(
     const card = info?.card;
     const name = escapeHtml(card?.cardName || 'Hidden card');
     const picked = selected.has(id);
-    const inspect = card ? `data-inspect-card="${name}"` : '';
+    const inspect = card ? `data-inspect-card="${name}" data-choice-key="inspect:${escapeHtml(id)}"` : '';
     const action = mode === 'inspect' ? inspect :
-      `data-pick-${mode}="${escapeHtml(id)}" aria-pressed="${picked}"`;
+      `data-pick-${mode === 'band' ? 'card' : mode}="${escapeHtml(id)}" data-choice-key="pick:${escapeHtml(id)}" aria-pressed="${picked}"`;
     const face = card ? { cardName: card.cardName } : { cardName: '', hidden: true };
     return `<div class="sh-choice-tile stone-inset">
       <button type="button" class="sh-choice-pick" ${action} ${available && !picked && !available.has(id) ? 'disabled' : ''}>

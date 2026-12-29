@@ -222,6 +222,8 @@ export class DuelScreen {
 
   private hadActiveModal = false;
   private pointerButton: HTMLButtonElement | null = null;
+  private choiceContext: object | null = null;
+  private choiceFocus: { key: string; pointer: boolean } | null = null;
   private modalReturnFocusEl: HTMLElement | null = null;
   private modalReturnFocusSelector: string | null = null;
   private modalReturnFocusCaptured = false;
@@ -1557,7 +1559,9 @@ export class DuelScreen {
       this.savedHandScrollLeft = existingHandEl.scrollLeft;
     }
 
-    const choiceScroll = this.modalHost.querySelector('.sh-choice-grid')?.scrollTop;
+    const oldGrid = this.modalHost.querySelector('.sh-choice-grid');
+    const choiceScroll = oldGrid?.scrollTop;
+    const modalScroll = oldGrid?.closest('.sh-modal')?.scrollTop;
     const oldTrack = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
     const pinnedEnd = oldTrack && oldTrack.scrollWidth > oldTrack.clientWidth &&
       oldTrack.scrollLeft + oldTrack.clientWidth >= oldTrack.scrollWidth - 1;
@@ -1902,7 +1906,16 @@ export class DuelScreen {
       this.updateScrollLimits(rail);
     }
     const grid = this.modalHost.querySelector('.sh-choice-grid');
-    if (grid && choiceScroll) grid.scrollTop = choiceScroll;
+    const context = grid ? this.pileModalState ??
+      (dec?.kind === 'choose_targets' ? dec.requirements[this.targetRequirementIndex] : dec) : null;
+    if (context !== this.choiceContext) {
+      this.choiceContext = context;
+      this.choiceFocus = null;
+    } else if (grid) {
+      if (choiceScroll) grid.scrollTop = choiceScroll;
+      const modal = grid.closest('.sh-modal');
+      if (modal && modalScroll) modal.scrollTop = modalScroll;
+    }
     this.bindRenderedInteractions();
     this.syncModalInertAndFocus();
 
@@ -3192,7 +3205,7 @@ export class DuelScreen {
             <div class="sh-modal sh-modal--mulligan stone-frame">
               <h2 class="sh-modal-title">${escapeHtml(dec.prompt)}</h2>
               <p class="sh-modal-sub">${bandHint}Selected ${this.selectedCardIds.size} of ${dec.minCards === dec.maxCards ? dec.maxCards : `${dec.minCards}-${dec.maxCards}`}</p>
-              ${renderCardChoices(view, dec.legalCardIds, this.selectedCardIds, 'card', available)}
+              ${renderCardChoices(view, dec.legalCardIds, this.selectedCardIds, groups ? 'band' : 'card', available)}
               <div class="sh-modal-actions">
                 <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-cards" ${canConfirm ? '' : 'disabled'}>${groups ? picked.length ? 'Form band' : 'No band' : 'Confirm'}</button>
               </div>
@@ -3533,7 +3546,10 @@ export class DuelScreen {
     if (topModal) {
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (!active || !topModal.contains(active)) {
-        const preferred =
+        const choice = this.choiceFocus && topModal.querySelector<HTMLButtonElement>(
+          `[data-choice-key="${CSS.escape(this.choiceFocus.key)}"]:enabled`,
+        );
+        const preferred = choice ??
           topModal.querySelector<HTMLElement>(
             '[data-action="confirm-x"], [data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]',
           ) ?? this.getModalFocusables(topModal)[0];
@@ -3632,6 +3648,18 @@ export class DuelScreen {
         if (this.decision?.kind === 'choose_targets') {
           this.handlePickTarget(seat);
         }
+      });
+    });
+
+    // Picker buttons are replaced on every selection. Track the object and
+    // action separately from the printed name, including when Inspect opens.
+    this.modalHost.querySelectorAll<HTMLButtonElement>('[data-choice-key]').forEach(btn => {
+      const key = btn.dataset.choiceKey!;
+      btn.addEventListener('focus', () => {
+        if (this.choiceFocus?.key !== key) this.choiceFocus = { key, pointer: this.pointerButton === btn };
+      });
+      btn.addEventListener('click', ev => {
+        this.choiceFocus = { key, pointer: ev.detail > 0 };
       });
     });
 
@@ -3896,7 +3924,7 @@ export class DuelScreen {
     this.queryRendered<HTMLElement>('[data-pick-card]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const dec = this.decision;
-        if (!dec || dec.kind !== 'choose_cards') return;
+        if (this.busy || !btn.isConnected || dec?.kind !== 'choose_cards') return;
         const id = btn.dataset.pickCard!;
         if (this.selectedCardIds.has(id)) {
           this.selectedCardIds.delete(id);
@@ -4540,7 +4568,15 @@ export class DuelScreen {
 
     const topModal = this.getTopOpenModal();
 
+    if (topModal && this.choiceFocus?.pointer && ev.target instanceof HTMLButtonElement &&
+        ev.target.dataset.choiceKey === this.choiceFocus.key && ev.key === ' ') {
+      ev.preventDefault();
+      return;
+    }
+
     if (ev.key === 'Tab' && topModal) {
+      if (this.choiceFocus && ev.target instanceof HTMLButtonElement &&
+          ev.target.dataset.choiceKey === this.choiceFocus.key) this.choiceFocus = null;
       ev.preventDefault();
       const focusables = this.getModalFocusables(topModal);
       if (focusables.length === 0) {
