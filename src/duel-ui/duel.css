@@ -2332,7 +2332,7 @@
   color: var(--sh-gold-bright);
 }
 .sh-duel-root:has(.sh-duel-toast) .sh-phase-tip { visibility: hidden; }
-.sh-duel-root:has(.sh-modal-backdrop) .sh-duel-toast.is-info { display: none; }
+.sh-duel-root:has(.sh-modal-backdrop, .sh-zoom-modal-backdrop:not([hidden])) .sh-duel-toast.is-info { display: none; }
 .sh-duel-toast.is-warn { color: #ffb3a3; border-color: #c94632; }
 
 /* ==========================================================================

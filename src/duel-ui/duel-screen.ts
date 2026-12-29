@@ -1351,6 +1351,7 @@ export class DuelScreen {
       if (ev.type === 'spell_cast') names.set(ev.objectId, ev.cardName);
       if (ev.type === 'stack_resolved' && ev.cardName) names.set(ev.stackObjectId, ev.cardName);
     }
+    const triggerSources = new Set(prior?.stack.filter(s => s.kind === 'triggered_ability').map(s => s.sourceId));
     const resolutions = events.filter(e => e.type === 'stack_resolved' && !e.fizzled && !e.countered);
     const resolved = resolutions.length === 1 && resolutions[0]?.type === 'stack_resolved' ? resolutions[0].cardName : null;
     const trigger = resolved && ['Venom', 'Thicket Basilisk', 'Cockatrice'].includes(resolved)
@@ -1368,7 +1369,8 @@ export class DuelScreen {
         continue;
       }
       if (trigger && ev.type === 'stack_resolved' && ev.cardName === trigger) continue;
-      const formatted = formatDuelEventLog(ev, names, trigger);
+      if (ev.type === 'ability_triggered') triggerSources.add(ev.sourceId);
+      const formatted = formatDuelEventLog(ev, names, trigger, triggerSources);
       if (formatted) {
         this.battleLog.push({ seq: ev.seq, ...formatted });
         if (!this.spellPreview.active && (ev.type === 'stack_resolved' || ev.type === 'regenerated' ||
@@ -3396,7 +3398,7 @@ export class DuelScreen {
     }
     if (loot?.campaignLife) {
       const { before, after } = loot.campaignLife;
-      prizes.push(`Campaign life ${before} → ${after}${after === 0 ? ' · You were slain' : ''}`);
+      prizes.push(`Campaign life fell from ${before} to ${after}.${after === 0 ? ' You were slain.' : ''}`);
     }
     if (loot?.goldDelta) prizes.push(`${loot.goldDelta > 0 ? '+' : ''}${loot.goldDelta} Gold`);
     if (loot?.amuletWon) prizes.push(`${createManaSymbolSvg(loot.amuletWon, 'sm')} ${colorFullName(loot.amuletWon)} Amulet`);
@@ -5044,7 +5046,9 @@ function computeAutoManaPayment(remainingCost: string, pool: ManaPool): Partial<
   return payment;
 }
 
-function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>, trigger: string | null): { text: string; tone: LogEntry['tone'] } | null {
+function formatDuelEventLog(
+  ev: DuelEvent, names: ReadonlyMap<ObjectId, string>, trigger: string | null, triggerSources: ReadonlySet<ObjectId>,
+): { text: string; tone: LogEntry['tone'] } | null {
   switch (ev.type) {
     case 'turn_started':
       return {
@@ -5059,7 +5063,7 @@ function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>,
     }
     case 'stack_resolved':
       return {
-        text: `${ev.cardName ?? 'Spell'} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
+        text: `${ev.cardName ?? 'Spell'}${triggerSources.has(ev.stackObjectId) ? ' trigger' : ''} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
         tone: 'spell',
       };
     case 'regenerated':

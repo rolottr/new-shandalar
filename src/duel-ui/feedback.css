@@ -1,5 +1,16 @@
+.sh-modal:has(> .sh-choice-grid) {
+  display: flex;
+  flex-direction: column;
+}
+.sh-modal:has(> .sh-choice-grid) > :not(.sh-choice-grid) { flex-shrink: 0; }
+@media (max-height: 480px) {
+  .sh-modal:has(> .sh-choice-grid) { padding-block: 6px; }
+  .sh-modal:has(> .sh-choice-grid) .sh-modal-sub { margin-bottom: 4px; }
+  .sh-choice-grid + .sh-modal-actions { margin-top: 5px; }
+}
 .sh-choice-grid {
   display: grid;
+  min-height: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(126px, 46%), 158px));
   justify-content: center;
   gap: 8px;

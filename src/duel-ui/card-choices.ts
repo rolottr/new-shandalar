@@ -28,7 +28,7 @@ export function renderCardChoices(
     for (const card of view.battlefield) {
       const stats = card.power == null ? '' : `${card.power}/${card.toughness}`;
       const auras = card.attachments.map(id => view.battlefield.find(p => p.objectId === id)?.cardName);
-      const location = [stats, card.tapped && 'Tapped', card.owner !== card.controller && 'Stolen', ...auras].filter(Boolean).join(' · ');
+      const location = [stats, card.tapped && 'Tapped', card.owner !== card.controller && 'Stolen', ...auras].filter(Boolean).join(', ');
       known.set(card.objectId, { card, location });
     }
   }
@@ -48,7 +48,7 @@ export function renderCardChoices(
     const location = escapeHtml(info?.location || (card ? 'Card' : 'Hidden'));
     const permanent = view.battlefield.some(p => p.objectId === id);
     const label = permanent
-      ? `${name} #${index + 1}${location === 'Card' ? '' : ' · ' + location}`
+      ? `${name} #${index + 1}${location === 'Card' ? '' : ' (' + location + ')'}`
       : location;
     const inspect = card ? `data-inspect-card="${name}" data-choice-key="inspect:${escapeHtml(id)}"` : '';
     const action = `data-pick-${mode === 'band' ? 'card' : mode}="${escapeHtml(id)}" data-choice-key="pick:${escapeHtml(id)}" aria-pressed="${picked}"`;
