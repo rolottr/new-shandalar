@@ -437,6 +437,25 @@
 /* --------------------------------------------------------------------------
    Viewport Alerts & Toasts
    -------------------------------------------------------------------------- */
+.ow-pause-cue {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 13;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  text-align: center;
+  font-size: .88rem;
+  padding: 6px 12px;
+  color: #fff3da;
+  background: #1b140ef2;
+  border: 2px ridge #cfaa65;
+}
+.ow-pause-cue strong { color: #ffd885; margin-right: 6px; }
+.ow-viewport:has(.ow-pause-cue:not([hidden])) .ow-toast-stack { bottom: 60px; }
+
 .ow-siege-banner {
   position: absolute;
   top: 8px;

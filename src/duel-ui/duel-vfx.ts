@@ -15,10 +15,11 @@
  * - Synchronized combat clash sparks
  * - Victory/Defeat Ante card transfer shimmer burst
  *
- * Respects `1x / 2x / Instant` speed multiplier and `prefers-reduced-motion`.
+ * Respects `0.5x / 1x / 2x / Instant` speed multiplier and `prefers-reduced-motion`.
  */
 
 import { Application, Container, Graphics } from 'pixi.js';
+import { DUEL_SPEEDS, type DuelSpeedMode } from './pacing';
 import type { ManaSymbol } from '../contracts/duel-port';
 
 export interface LocalRect {
@@ -142,8 +143,8 @@ export class DuelVfxLayer {
     void this.initPixi();
   }
 
-  setSpeedMode(mode: '1x' | '2x' | 'instant'): void {
-    this.speedScale = mode === 'instant' ? 0 : mode === '2x' ? 0.5 : 1;
+  setSpeedMode(mode: DuelSpeedMode): void {
+    this.speedScale = DUEL_SPEEDS[mode].effectScale;
   }
 
   private get reducedMotion(): boolean {

@@ -323,6 +323,24 @@ pub fn build_view(
         vec![]
     };
 
+    // Retain a stable target identity for a face-down card, never its printed
+    // characteristics, unless the viewer has permission to look at it.
+    let exile_card = |&id: &ObjectId| {
+        if g.knows(viewer, id) {
+            return observable_card(g, id);
+        }
+        let owner = SeatId::from_player_id(g.obj(id).owner);
+        ObservableCardDto {
+            object_id: obj_id_str(id),
+            card_name: String::new(),
+            owner,
+            controller: owner,
+            mana_cost: String::new(),
+            colors: vec![],
+            type_line: String::new(),
+            is_token: None,
+        }
+    };
     let self_state = ObservableSelfStateDto {
         seat: viewer_seat,
         life: self_p.life,
@@ -331,7 +349,7 @@ pub fn build_view(
         hand: self_p.hand.iter().map(|&id| observable_card(g, id)).collect(),
         library_count: self_p.library.len(),
         graveyard: self_p.graveyard.iter().map(|&id| observable_card(g, id)).collect(),
-        exile: self_p.exile.iter().map(|&id| observable_card(g, id)).collect(),
+        exile: self_p.exile.iter().map(exile_card).collect(),
         ante: vec![],
     };
 
@@ -344,7 +362,7 @@ pub fn build_view(
         revealed_hand_cards,
         library_count: opp_p.library.len(),
         graveyard: opp_p.graveyard.iter().map(|&id| observable_card(g, id)).collect(),
-        exile: opp_p.exile.iter().map(|&id| observable_card(g, id)).collect(),
+        exile: opp_p.exile.iter().map(exile_card).collect(),
         ante: vec![],
     };
 
@@ -523,7 +541,9 @@ pub fn map_events(
                     g.obj(*from)
                 };
                 // Hide card name when moving between hidden zones (library <-> hand) for opponent
-                let name = if matches!((*from_zone, *to_zone), (Zone::Library, Zone::Hand) | (Zone::Hand, Zone::Library)) {
+                let hidden_exile = (*to_zone == Zone::Exile && !g.is_public(*to))
+                    || (*from_zone == Zone::Exile && matches!(to_zone, Zone::Library | Zone::Hand));
+                let name = if hidden_exile || matches!((*from_zone, *to_zone), (Zone::Library, Zone::Hand) | (Zone::Hand, Zone::Library)) {
                     None
                 } else {
                     Some(card.clone())

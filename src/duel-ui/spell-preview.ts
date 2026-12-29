@@ -1,5 +1,5 @@
 import { cardArtLoader, mountCardFace, type CardFaceHandle } from '../cards';
-import type { DuelSpeedMode } from './duel-screen';
+import { DUEL_SPEEDS, type DuelSpeedMode } from './pacing';
 import { escapeHtml, renderOracleTextHtml } from './card-view';
 
 interface SpellNotice {
@@ -9,8 +9,6 @@ interface SpellNotice {
   targetIds: readonly string[];
   speed: DuelSpeedMode;
 }
-
-const readingTime = { '1x': 2600, '2x': 1550, instant: 900 };
 
 export class SpellPreview {
   private queue: SpellNotice[] = [];
@@ -82,7 +80,7 @@ export class SpellPreview {
     requestAnimationFrame(() => {
       if (this.queue[0] === current) this.revealTargets();
     });
-    this.remainingMs = readingTime[speed];
+    this.remainingMs = DUEL_SPEEDS[speed].previewMs;
     this.setPaused(false);
   }
 

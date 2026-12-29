@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use mtg_engine::card::{CardType, Keyword};
+use mtg_engine::card::{CardType, CostPart, Keyword};
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::mana::Color;
 use mtg_engine::{Game, ObjectId, PlayerId, Step, Target};
@@ -119,6 +119,21 @@ pub fn choose(
     }
 
     let me = g.pending().player().unwrap_or(PlayerId(1));
+    // Recheck the actual cost and remaining life for each payment (e.g. both
+    // Sylvan Library cards). The optional draw is a separate yes/no decision.
+    if let (DuelDecisionDto::YesNo { .. }, Some(cost)) = (&decision, g.pay_question_cost()) {
+        let life_cost: u32 = cost.parts.iter().filter_map(|part| match part {
+            CostPart::PayLife(n) => Some(*n),
+            _ => None,
+        }).sum();
+        if life_cost > 0 && life_cost >= g.player(me).life.max(0) as u32 {
+            return Ok(AiOutput {
+                choice: PlayerChoiceDto::YesNo { answer: false },
+                should_concede: false,
+                nodes_evaluated: 1,
+            });
+        }
+    }
     let concede = check_dead_on_board(g, me, tier);
 
     // Random preset fast-path

@@ -654,6 +654,21 @@ h4,
   gap: 5px;
 }
 
+.sh-game-speed {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.sh-game-speed select {
+  font: inherit;
+  color: #ffdf97;
+  background: #241a12;
+  border: 1px solid #aa844e;
+  padding: 4px;
+  cursor: pointer;
+}
+
 .shandalar-pause-status {
   min-height: 18px;
   font-size: 0.82rem;

@@ -12,7 +12,7 @@ export function renderCardChoices(
   view: ObservableDuelView,
   ids: readonly ObjectId[],
   selected: ReadonlySet<ObjectId>,
-  mode: 'target' | 'card' | 'band' | 'inspect',
+  mode: 'target' | 'card' | 'band',
   available?: ReadonlySet<ObjectId>,
 ): string {
   const known = new Map<ObjectId, { card: ObservableCard; location: string }>();
@@ -35,12 +35,11 @@ export function renderCardChoices(
 
   return `<div class="sh-choice-grid">${ids.map((id, index) => {
     const info = known.get(id);
-    const card = info?.card;
+    const card = info?.card.cardName ? info.card : undefined;
     const name = escapeHtml(card?.cardName || 'Hidden card');
     const picked = selected.has(id);
     const inspect = card ? `data-inspect-card="${name}" data-choice-key="inspect:${escapeHtml(id)}"` : '';
-    const action = mode === 'inspect' ? inspect :
-      `data-pick-${mode === 'band' ? 'card' : mode}="${escapeHtml(id)}" data-choice-key="pick:${escapeHtml(id)}" aria-pressed="${picked}"`;
+    const action = `data-pick-${mode === 'band' ? 'card' : mode}="${escapeHtml(id)}" data-choice-key="pick:${escapeHtml(id)}" aria-pressed="${picked}"`;
     const face = card ? { cardName: card.cardName } : { cardName: '', hidden: true };
     return `<div class="sh-choice-tile stone-inset">
       <button type="button" class="sh-choice-pick" ${action} ${available && !picked && !available.has(id) ? 'disabled' : ''}>
@@ -49,7 +48,7 @@ export function renderCardChoices(
         <strong>${name}</strong>
         ${card ? `<span>${escapeHtml(card.typeLine)}</span>${renderManaCostHtml(card.manaCost)}` : ''}
       </button>
-      ${mode !== 'inspect' && card ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm"
+      ${card ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm"
         aria-label="Inspect ${name}" ${inspect}>Inspect</button>` : ''}
     </div>`;
   }).join('')}</div>`;

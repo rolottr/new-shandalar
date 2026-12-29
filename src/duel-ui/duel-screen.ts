@@ -86,6 +86,8 @@ import {
 } from './card-view';
 import { createMusicControl, type MusicVolume } from '../audio/music-control';
 import { SpellPreview } from './spell-preview';
+import { DUEL_SPEEDS, savedSpeed, saveSpeed, type DuelSpeedMode } from './pacing';
+import { duelTools, zoneButtons, zoneInspector, type ZonePanel } from './zones';
 import { pileTargetCards, renderCardChoices } from './card-choices';
 import './feedback.css';
 import {
@@ -109,7 +111,7 @@ import {
 // ---------------------------------------------------------------------------
 
 export type DuelArenaBiome = 'white' | 'blue' | 'black' | 'red' | 'green' | 'arzakon';
-export type DuelSpeedMode = '1x' | '2x' | 'instant';
+export type { DuelSpeedMode } from './pacing';
 
 export type AnyDuelPort = {
   [K in keyof DuelPort]: (
@@ -180,12 +182,6 @@ export interface DuelScreenOptions {
   readonly onRetry?: () => void;
   readonly onComplete?: (outcome: DuelOutcome) => void;
 }
-
-const AI_PACING_MS: Record<DuelSpeedMode, number> = {
-  '1x': 220,
-  '2x': 80,
-  instant: 0,
-};
 
 interface AutoTapPlan {
   readonly sourceIds: ReadonlySet<ObjectId>;
@@ -269,7 +265,7 @@ export class DuelScreen {
   private pendingDragTargetId: ObjectId | SeatId | null = null;
   private savedHandScrollLeft = 0;
   private abilityPopoverObjectId: ObjectId | null = null;
-  private pileModalState: { seat: SeatId; zone: 'graveyard' | 'exile' } | null = null;
+  private pileModalState: ZonePanel | null = null;
 
   // Targeting state
   private confirmingEmptyTarget = false;
@@ -277,6 +273,7 @@ export class DuelScreen {
   private selectedTargetsByReq: (ObjectId | SeatId)[][] = [];
 
   // Combat tentative state
+  private ignoreAttackTapUntil = 0;
   private selectedAttackerIds = new Set<ObjectId>();
   private selectedBlockerPairs = new Map<ObjectId, ObjectId>();
   private activeBlockerForAssign: ObjectId | null = null;
@@ -324,7 +321,7 @@ export class DuelScreen {
 
   constructor(options: DuelScreenOptions) {
     this.options = options;
-    this.speedMode = options.initialSpeed ?? '1x';
+    this.speedMode = options.initialSpeed ?? savedSpeed();
     this.opponentStartingLife =
       options.opponentMeta?.startingLife ??
       options.config?.seats.opponent.startingLife ??
@@ -819,6 +816,7 @@ export class DuelScreen {
 
   setSpeedMode(mode: DuelSpeedMode): void {
     this.speedMode = mode;
+    saveSpeed(mode);
     this.vfx.setSpeedMode(mode);
     this.render();
   }
@@ -1025,7 +1023,7 @@ export class DuelScreen {
       isUnambiguousManaPayment(dec.remainingCost, dec.availablePool)
     ) {
       const payment = computeAutoManaPayment(dec.remainingCost, dec.availablePool);
-      const delay = this.speedMode === 'instant' ? 0 : 25;
+      const delay = 25 * DUEL_SPEEDS[this.speedMode].autoScale;
       this.autoPassTimer = window.setTimeout(() => {
         this.autoPassTimer = null;
         if (this.decision === dec && !this.fullControl && !this.destroyed && !this.busy && !this.automationPaused && !this.duelSettled) {
@@ -1039,7 +1037,7 @@ export class DuelScreen {
       if (this.spellPreview.active) return;
       const passOpt = dec.legalActions.find((a) => a.kind === 'pass');
       if (passOpt) {
-        const delay = this.speedMode === 'instant' ? 0 : 35;
+        const delay = 35 * DUEL_SPEEDS[this.speedMode].autoScale;
         this.autoPassTimer = window.setTimeout(() => {
           this.autoPassTimer = null;
           if (this.decision === dec && !this.destroyed && !this.busy && !this.automationPaused &&
@@ -1099,7 +1097,7 @@ export class DuelScreen {
       if (this.destroyed || this.abortSignal.aborted) return;
 
       const elapsed = performance.now() - startMs;
-      const floor = choice.kind === 'priority' && choice.actionId === 'pass' ? 0 : AI_PACING_MS[this.speedMode];
+      const floor = choice.kind === 'priority' && choice.actionId === 'pass' ? 0 : DUEL_SPEEDS[this.speedMode].aiMs;
       if (elapsed < floor) {
         await new Promise<void>((resolve) => {
           this.aiTimer = window.setTimeout(() => {
@@ -1362,7 +1360,7 @@ export class DuelScreen {
       this.showToast(summary, 'info');
     }
     if (pause && this.speedMode !== 'instant') {
-      this.combatPauseUntil = performance.now() + pause * (this.speedMode === '2x' ? 0.5 : 1);
+      this.combatPauseUntil = performance.now() + pause * DUEL_SPEEDS[this.speedMode].effectScale;
     }
     if (this.battleLog.length > 80) {
       this.battleLog.splice(0, this.battleLog.length - 80);
@@ -1610,6 +1608,7 @@ export class DuelScreen {
     }
 
     this.root.dataset.speed = this.speedMode;
+    this.root.dataset.turn = view.activeSeat;
     this.root.classList.toggle('is-full-control', this.fullControl);
     this.root.classList.toggle('is-targeting-mode', isTargeting);
     this.root.classList.toggle('has-stack', view.stack.length > 0);
@@ -1655,9 +1654,6 @@ export class DuelScreen {
       isArzakon,
     );
 
-    const speedLabel =
-      this.speedMode === 'instant' ? 'Fast' : this.speedMode === '2x' ? '2x' : '1x';
-
     const ruleSummary = this.buildPlainRuleSummary(view, arzakonYears);
 
     const hasPlayerManaPool = (['W', 'U', 'B', 'R', 'G', 'C'] as const).some(
@@ -1670,10 +1666,33 @@ export class DuelScreen {
     const phoneExtraControlsClass =
       hasPlayerManaPool && hasPhoneExtraButtons ? ' has-extra-controls' : '';
 
+    const profile = (seat: SeatId) => {
+      const own = seat === 'player';
+      const side = own ? view.self : view.opponent;
+      const name = escapeHtml(own ? playerName : oppName);
+      const legal = own ? playerLegalTarget : oppLegalTarget;
+      const selected = own ? playerSelectedTarget : oppSelectedTarget;
+      const target = `${legal ? ' is-legal-target' : ''}${selected ? ' is-selected-target' : ''}`;
+      const active = seat === view.activeSeat;
+      return `<div class="sh-profile-box sh-profile-box--${own ? 'player' : 'opp'} stone-inset${active ? ' is-turn' : ''}">
+        <button type="button" class="sh-portrait-btn${target}" data-seat-target="${seat}"
+          aria-label="${name}, ${side.life} life${active ? ', active turn' : ''}">
+          ${own ? playerPortraitHtml : oppPortraitHtml}
+        </button>
+        <div class="sh-profile-body">
+          <div class="sh-profile-top">
+            <span class="sh-profile-name">${name}</span>
+            <span class="sh-life-globe${side.life <= 5 ? ' is-critical' : ''}${target}"
+              data-life-value="${seat}" data-seat-target="${seat}">${side.life}</span>
+          </div>
+          ${zoneButtons(view, seat)}
+          ${renderManaPoolHtml(side.manaPool, view.rules.manaBurn)}
+          ${!own && arzakonYears !== null ? `<div class="sh-arzakon-readout">Banishment: +${arzakonYears} yrs</div>` : ''}
+        </div>
+      </div>`;
+    };
+
     const contextualBtnsHtml = [
-      isDeclaringAttackers && dec.legalAttackerIds.length > 0
-        ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--combat" data-action="attack-all" title="Attack with all legal creatures (A)">${this.selectedAttackerIds.size === dec.legalAttackerIds.length ? 'Clear' : 'Attack All'}</button>`
-        : '',
       isDeclaringBlockers && this.selectedBlockerPairs.size > 0
         ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear Blocks</button>'
         : '',
@@ -1688,6 +1707,7 @@ export class DuelScreen {
       <div class="sh-1997-layout">
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
         <aside class="sh-stone-column stone-frame" aria-label="Card Zoom and Duel Controls">
+          ${profile('opponent')}
           <div class="sh-zoom-dock" data-left-zoom="true">
             <button type="button" class="sh-zoom-frame stone-inset" data-action="open-zoom" aria-label="Inspect card">
               <div class="sh-zoom-face" data-left-zoom-host="true" aria-label="${escapeHtml(this.activeZoom?.cardName ?? 'Card Preview')}"></div>
@@ -1696,61 +1716,10 @@ export class DuelScreen {
             <div class="sh-zoom-status stone-inset${this.activeZoom?.statusLine ? '' : ' is-muted'}" data-left-zoom-status>${escapeHtml(this.activeZoom?.statusLine || this.activeZoom?.typeLine || '\u00a0')}</div>
           </div>
 
-          <div class="sh-profiles-stack">
-            <!-- Opponent Profile (1997 Life Pattern + 16faces / 5thwiz Portrait) -->
-            <div class="sh-profile-box sh-profile-box--opp stone-inset">
-              <button type="button"
-                class="sh-portrait-btn${oppLegalTarget ? ' is-legal-target' : ''}${oppSelectedTarget ? ' is-selected-target' : ''}"
-                data-seat-target="opponent"
-                aria-label="${escapeHtml(oppName)}, ${view.opponent.life} life">
-                ${oppPortraitHtml}
-              </button>
-              <div class="sh-profile-body">
-                <div class="sh-profile-top">
-                  <span class="sh-profile-name">${escapeHtml(oppName)}</span>
-                  <span class="sh-life-globe${view.opponent.life <= 5 ? ' is-critical' : ''}${oppLegalTarget ? ' is-legal-target' : ''}${oppSelectedTarget ? ' is-selected-target' : ''}" data-life-value="opponent" data-seat-target="opponent" title="Opponent Life">${view.opponent.life}</span>
-                </div>
-                <div class="sh-profile-counts">
-                  <span>H:${view.opponent.handCount}</span>
-                  <span>Lib:${view.opponent.libraryCount}</span>
-                  <button type="button" class="sh-text-link" data-open-pile="opponent:graveyard">GY:${view.opponent.graveyard.length}</button>
-                  ${view.opponent.exile.length > 0 ? `<button type="button" class="sh-text-link" data-open-pile="opponent:exile">Ex:${view.opponent.exile.length}</button>` : ''}
-                </div>
-                ${renderManaPoolHtml(view.opponent.manaPool, view.rules.manaBurn)}
-                ${arzakonYears !== null ? `<div class="sh-arzakon-readout">Banishment: +${arzakonYears} yrs</div>` : ''}
-              </div>
-            </div>
-
-            <!-- Player Profile (1997 Life Pattern + 16faces Portrait) -->
-            <div class="sh-profile-box sh-profile-box--player stone-inset">
-              <button type="button"
-                class="sh-portrait-btn${playerLegalTarget ? ' is-legal-target' : ''}${playerSelectedTarget ? ' is-selected-target' : ''}"
-                data-seat-target="player"
-                aria-label="${escapeHtml(playerName)}, ${view.self.life} life">
-                ${playerPortraitHtml}
-              </button>
-              <div class="sh-profile-body">
-                <div class="sh-profile-top">
-                  <span class="sh-profile-name">${escapeHtml(playerName)}</span>
-                  <span class="sh-life-globe${view.self.life <= 5 ? ' is-critical' : ''}${playerLegalTarget ? ' is-legal-target' : ''}${playerSelectedTarget ? ' is-selected-target' : ''}" data-life-value="player" data-seat-target="player" title="Your Life">${view.self.life}</span>
-                </div>
-                <div class="sh-profile-counts">
-                  <span>Lib:${view.self.libraryCount}</span>
-                  <button type="button" class="sh-text-link" data-open-pile="player:graveyard">GY:${view.self.graveyard.length}</button>
-                  ${view.self.exile.length > 0 ? `<button type="button" class="sh-text-link" data-open-pile="player:exile">Ex:${view.self.exile.length}</button>` : ''}
-                </div>
-                ${renderManaPoolHtml(view.self.manaPool, view.rules.manaBurn)}
-              </div>
-            </div>
-          </div>
-
+          ${profile('player')}
           <div class="sh-controls-dock">
             ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
             ${contextualBtnsHtml ? `<div class="sh-controls-row sh-controls-row--context">${contextualBtnsHtml}</div>` : ''}
-            <div class="sh-controls-row sh-controls-row--footer">
-              <button type="button" class="sh-bevel-btn${this.battleLogOpen ? ' is-active' : ''}" data-action="toggle-log" title="Duel Log">Log</button>
-              <button type="button" class="sh-bevel-btn" data-action="toggle-menu" title="Menu, Speed &amp; Hold Priority (Esc)">Menu</button>
-            </div>
           </div>
         </aside>
 
@@ -1758,27 +1727,8 @@ export class DuelScreen {
         <section class="sh-tabletop" aria-label="Shandalar Duel Tabletop">
           <!-- Phone-only compact beveled marble top bar (hidden on Desktop/Fold) -->
           <header class="sh-phone-topbar stone-frame">
-            <div class="sh-phone-opp">
-              <button type="button"
-                class="sh-portrait-btn sh-portrait-btn--sm${oppLegalTarget ? ' is-legal-target' : ''}${oppSelectedTarget ? ' is-selected-target' : ''}"
-                data-seat-target="opponent"
-                aria-label="${escapeHtml(oppName)}, ${view.opponent.life} life">
-                ${oppPortraitHtml}
-              </button>
-              <span class="sh-life-globe sh-life-globe--sm${view.opponent.life <= 5 ? ' is-critical' : ''}${oppLegalTarget ? ' is-legal-target' : ''}${oppSelectedTarget ? ' is-selected-target' : ''}" data-life-value="opponent" data-seat-target="opponent">${view.opponent.life}</span>
-              <div class="sh-phone-opp-meta">
-                <span class="sh-profile-name">${escapeHtml(oppName)}</span>
-                <span class="sh-profile-counts">
-                  <span>H:${view.opponent.handCount}</span>
-                  <span>L:${view.opponent.libraryCount}</span>
-                  <button type="button" class="sh-text-link" data-open-pile="opponent:graveyard">GY:${view.opponent.graveyard.length}</button>
-                </span>
-              </div>
-            </div>
-            <div class="sh-phone-top-btns">
-              <span class="sh-phone-stop-tip">Tap phase icons<br>to set stops</span>
-              <button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-menu">Menu</button>
-            </div>
+            ${profile('opponent')}
+            ${duelTools(this.battleLogOpen)}
           </header>
 
           <!-- Subtle classic tabletop turn & rule strip -->
@@ -1786,9 +1736,10 @@ export class DuelScreen {
             <div class="sh-felt-turn-info">
               <span class="sh-turn-num">Turn ${view.turnNumber}</span>
               <span class="sh-turn-sep">|</span>
-              <span class="sh-turn-who ${view.activeSeat === 'player' ? 'is-player' : 'is-opp'}">${view.activeSeat === 'player' ? 'Your Turn' : `${escapeHtml(oppName)}'s Turn`}</span>
+              <span aria-live="polite" class="sh-turn-who ${view.activeSeat === 'player' ? 'is-player' : 'is-opp'}">${view.activeSeat === 'player' ? 'Your Turn' : 'Opponent’s Turn'}</span>
               <span class="sh-turn-sep">|</span>
               <span class="sh-turn-step" role="status" tabindex="-1">${escapeHtml(formatStepName(view.phase, view.step))}${reason ? ` <b class="sh-stop-status">${reason}</b>` : ''}</span>
+              ${isPlayerPriority && !this.observing && view.activeSeat === 'opponent' && (this.fullControl || !this.shouldSmartAutoPass(dec)) ? '<b class="sh-response">Your priority</b>' : ''}
               <span class="sh-opp-thinking" ${dec?.seat === 'opponent' ? '' : 'hidden'}>Thinking...</span>
               ${view.rules.manaBurn ? '<span class="sh-turn-sep">|</span><span class="sh-turn-rule-text">Mana Burn</span>' : ''}
               ${this.fullControl ? '<button type="button" class="sh-hold-badge" data-action="toggle-fc" title="Hold Priority active — click or press Ctrl to return to Auto">Hold</button>' : ''}
@@ -1798,6 +1749,7 @@ export class DuelScreen {
             ${view.stack.length ? `<button type="button" class="sh-inline-card-link sh-stack-summary" data-action="toggle-stack-drawer">${escapeHtml(view.stack[view.stack.length - 1].description)}</button>` : ''}
             ${ruleSummary ? `<div class="sh-felt-rule-note">${ruleSummary}</div>` : ''}
             ${this.renderPromptStripHtml(dec)}
+            ${duelTools(this.battleLogOpen)}
           </div>
 
           ${phaseRibbon(view, this.editingStopsFor ?? view.activeSeat, this.phaseStops)}
@@ -1837,26 +1789,9 @@ export class DuelScreen {
 
           <!-- Phone-only compact beveled marble player bar -->
           <div class="sh-phone-playerbar stone-frame${phoneExtraControlsClass}">
-            <div class="sh-phone-player-left">
-              <button type="button"
-                class="sh-portrait-btn sh-portrait-btn--sm${playerLegalTarget ? ' is-legal-target' : ''}${playerSelectedTarget ? ' is-selected-target' : ''}"
-                data-seat-target="player"
-                aria-label="${escapeHtml(playerName)}, ${view.self.life} life">
-                ${playerPortraitHtml}
-              </button>
-              <span class="sh-life-globe sh-life-globe--sm${view.self.life <= 5 ? ' is-critical' : ''}${playerLegalTarget ? ' is-legal-target' : ''}${playerSelectedTarget ? ' is-selected-target' : ''}" data-life-value="player" data-seat-target="player">${view.self.life}</span>
-              <div class="sh-phone-opp-meta">
-                <span class="sh-profile-counts">
-                  <span>H:${view.self.hand.length}</span>
-                  <span>L:${view.self.libraryCount}</span>
-                  <button type="button" class="sh-text-link" data-open-pile="player:graveyard">GY:${view.self.graveyard.length}</button>
-                </span>
-                ${renderManaPoolHtml(view.self.manaPool, view.rules.manaBurn)}
-              </div>
-            </div>
+            ${profile('player')}
             <div class="sh-phone-player-actions">
               ${view.stack.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-stack-drawer">Stack (${view.stack.length})</button>` : ''}
-              ${isDeclaringAttackers && dec.legalAttackerIds.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm sh-bevel-btn--combat" data-action="attack-all">${this.selectedAttackerIds.size === dec.legalAttackerIds.length ? 'Clear' : 'All'}</button>` : ''}
               ${isDeclaringBlockers && (this.selectedBlockerPairs.size || this.activeBlockerForAssign) ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear</button>' : ''}
               ${this.canUndoManaNow() ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="undo-mana">Undo</button>' : ''}
               ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
@@ -1879,7 +1814,7 @@ export class DuelScreen {
 
     this.modalHost.innerHTML = `
       ${this.renderDecisionModalHtml(dec, view)}
-      ${this.pileModalState ? this.renderPileInspectorHtml(view, this.pileModalState) : ''}
+      ${this.pileModalState ? zoneInspector(view, this.pileModalState) : ''}
       ${this.pauseMenuOpen ? this.renderPauseMenuHtml() : ''}
       ${view.outcome ? this.renderOutcomeModalHtml(view.outcome, view) : ''}
     `;
@@ -2210,8 +2145,15 @@ export class DuelScreen {
 
     if (dec.kind === 'declare_attackers') {
       const n = this.selectedAttackerIds.size;
-      const label = n > 0 ? `Attack (${n})` : 'No Attacks';
-      return `<button type="button" class="${cls}${n > 0 ? ' sh-bevel-btn--combat' : ''}" data-action="primary">${label}${kbd('Space')}</button>`;
+      const confirm = `<button type="button" class="${cls}${n ? ' sh-bevel-btn--combat' : ''}" data-action="primary">${n ? `Attack (${n})` : 'No Attacks'}${kbd('Space')}</button>`;
+      if (!dec.legalAttackerIds.length) return confirm;
+      const all = `<button type="button" class="${cls} sh-bevel-btn--combat" data-action="attack-all">Attack All${kbd('A')}</button>`;
+      const clear = `<button type="button" class="${cls}" data-action="clear-attackers">Clear</button>`;
+      const partial = n > 0 && n < dec.legalAttackerIds.length;
+      const secondary = partial
+        ? `<div class="sh-attack-edit"><button type="button" class="sh-bevel-btn" data-action="attack-all" aria-label="Attack All">All</button>${clear}</div>`
+        : n ? clear : confirm;
+      return `<div class="sh-attack-actions">${n ? confirm : all}${secondary}</div>`;
     }
 
     if (dec.kind === 'declare_blockers') {
@@ -3295,54 +3237,24 @@ export class DuelScreen {
     }
   }
 
-  private renderPileInspectorHtml(
-    view: ObservableDuelView,
-    state: { seat: SeatId; zone: 'graveyard' | 'exile' },
-  ): string {
-    const cards =
-      state.seat === 'player'
-        ? state.zone === 'graveyard'
-          ? view.self.graveyard
-          : view.self.exile
-        : state.zone === 'graveyard'
-          ? view.opponent.graveyard
-          : view.opponent.exile;
-    const ownerLabel = state.seat === 'player' ? 'Your' : "Opponent's";
-    const zoneLabel = state.zone === 'graveyard' ? 'Graveyard' : 'Exile';
-
-    return `
-      <div class="sh-modal-backdrop" data-close-pile="backdrop">
-        <div class="sh-modal sh-modal--mulligan stone-frame">
-          <div class="sh-modal-header-row">
-            <h2 class="sh-modal-title">${ownerLabel} ${zoneLabel} (${cards.length})</h2>
-            <button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-close-pile="btn">Close</button>
-          </div>
-          ${
-            cards.length === 0
-              ? '<p class="sh-modal-sub">This zone is empty.</p>'
-              : renderCardChoices(view, cards.map(c => c.objectId), new Set(), 'inspect')
-          }
-        </div>
-      </div>
-    `;
-  }
-
   private renderPauseMenuHtml(): string {
-    const speedLabel =
-      this.speedMode === 'instant' ? 'Fast (Instant)' : this.speedMode === '2x' ? '2x Snappy' : '1x Standard';
     return `
       <div class="sh-modal-backdrop" data-action="close-menu-backdrop">
         <div class="sh-modal sh-modal--narrow stone-frame">
           <h2 class="sh-modal-title">Duel Menu</h2>
+          <label class="sh-bevel-btn sh-game-speed">Game Speed
+            <select data-duel-speed>
+              ${Object.entries(DUEL_SPEEDS).map(([mode, { label }]) => `<option value="${mode}" ${mode === this.speedMode ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>
+          </label>
           <p class="sh-modal-sub sh-pause-hint">Drag hand cards horizontally to sort (brief hold on touch), or up to play. Hold any card to zoom.</p>
-          <p class="sh-modal-sub">Tap a phase icon to toggle a stop. Switch turns with ⇄. A diamond waits for a play. A gold question mark waits for attackers.</p>
+          <p class="sh-modal-sub">Tap a phase icon to toggle a stop. Use ⇄ to edit either side’s stops. A diamond waits for a play. A gold question mark waits for attackers.</p>
           <div class="sh-pause-cardview-slot" data-pause-cardview-slot="true"></div>
           <div class="sh-pause-actions">
             <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="resume-duel">Resume Duel</button>
             <button type="button" class="sh-bevel-btn${this.fullControl ? ' is-active' : ''}" data-action="toggle-fc">Hold Priority (Expert): ${this.fullControl ? 'ON' : 'OFF'}</button>
             ${phaseSettings(this.phaseStops)}
             <button type="button" class="sh-bevel-btn" data-action="restore-stops">Restore default pauses · Keep extra stops</button>
-            <button type="button" class="sh-bevel-btn" data-action="cycle-speed">Game Speed: ${speedLabel}</button>
             <button type="button" class="sh-bevel-btn${this.battleLogOpen ? ' is-active' : ''}" data-action="toggle-log-from-menu">Duel Log</button>
             ${this.options.onPauseSave ? '<button type="button" class="sh-bevel-btn" data-action="pause-save">Save &amp; Suspend Duel</button>' : ''}
             ${
@@ -3588,8 +3500,10 @@ export class DuelScreen {
       this.modalReturnFocusSelector = null;
       this.modalReturnFocusCaptured = false;
       if (target) {
-        // Returning from a dialog does not select Menu for the next Space.
-        if (target instanceof HTMLButtonElement && target.dataset.action === 'toggle-menu') this.pointerButton = target;
+        // Keep Space bound to the current decision after browsing.
+        if (target instanceof HTMLButtonElement && (target.dataset.action === 'toggle-menu' || target.dataset.openPile)) {
+          this.pointerButton = target;
+        }
         target.focus({ preventScroll: true });
       }
     }
@@ -3603,6 +3517,11 @@ export class DuelScreen {
     this.disposeModalPlaceholderFaces = bindCardFacePlaceholders(this.modalHost, undefined, { lazyObserve: true });
 
     // Mount live Card View radio toggle inside Duel Pause Menu (Classic Full Card <-> Vector Frame)
+    const speed = this.modalHost.querySelector<HTMLSelectElement>('[data-duel-speed]');
+    speed?.addEventListener('change', () => {
+      this.setSpeedMode(speed.value as DuelSpeedMode);
+      this.modalHost.querySelector<HTMLSelectElement>('[data-duel-speed]')?.focus();
+    });
     const settings = this.modalHost.querySelector<HTMLDetailsElement>('.sh-stop-settings');
     settings?.addEventListener('toggle', () => {
       if (settings.open) settings.scrollIntoView({ block: 'start' });
@@ -3716,7 +3635,7 @@ export class DuelScreen {
     this.boardShell.querySelectorAll<HTMLElement>('[data-open-pile]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const raw = btn.dataset.openPile ?? '';
-        const [seat, zone] = raw.split(':') as [SeatId, 'graveyard' | 'exile'];
+        const [seat, zone] = raw.split(':') as [SeatId, ZonePanel['zone']];
         if (seat && zone) {
           this.captureModalReturnFocus(btn);
           this.clearAutoPass();
@@ -3789,6 +3708,11 @@ export class DuelScreen {
       el.addEventListener('click', (ev) => {
         if (!el.isConnected) return;
         const act = el.dataset.action;
+        if (act === 'primary' && ev.detail && ev.timeStamp < this.ignoreAttackTapUntil &&
+            this.decision?.kind === 'declare_attackers') return;
+        if (ev.detail && (act === 'attack-all' || act === 'clear-attackers')) {
+          this.ignoreAttackTapUntil = ev.timeStamp + 500;
+        }
         if (act === 'close-menu-backdrop') {
           if (ev.target !== el) return;
           if (performance.now() - this.menuOpenedAt < 700 && this.menuAt(ev)) return;
@@ -3798,6 +3722,9 @@ export class DuelScreen {
           this.captureModalReturnFocus(el);
         }
         this.handleNamedAction(act ?? '');
+        if (!ev.detail && (act === 'attack-all' || act === 'clear-attackers')) {
+          this.findVisibleInBoard('.sh-attack-actions button:first-child')?.focus();
+        }
       });
     });
 
@@ -3994,6 +3921,10 @@ export class DuelScreen {
         this.render();
         this.scheduleNextAutomaticStep();
         break;
+      case 'clear-attackers':
+        this.selectedAttackerIds.clear();
+        this.render();
+        break;
       case 'attack-all':
         if (this.decision?.kind === 'declare_attackers') {
           if (this.selectedAttackerIds.size === this.decision.legalAttackerIds.length) {
@@ -4020,15 +3951,6 @@ export class DuelScreen {
         this.render();
         this.showToast('Default stops restored. Other stops kept.', 'info');
         break;
-      case 'cycle-speed': {
-        const next: Record<DuelSpeedMode, DuelSpeedMode> = {
-          '1x': '2x',
-          '2x': 'instant',
-          instant: '1x',
-        };
-        this.setSpeedMode(next[this.speedMode]);
-        break;
-      }
       case 'toggle-log':
         this.battleLogOpen = !this.battleLogOpen;
         this.render();

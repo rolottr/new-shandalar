@@ -305,6 +305,7 @@ export class CampaignRouter {
       async ([{ OverworldScreen }], gen) => {
         const state = campaignStore.requireState();
         this.unmountCurrent();
+        if (state.screen === 'town' || state.screen === 'dungeon') state.pausedOnExit = true;
         state.screen = 'overworld';
         state.activeTownId = null;
         state.currentDungeon = null;
@@ -815,6 +816,7 @@ export class CampaignRouter {
               if (s.currentDungeon) {
                 s.life = Math.max(1, s.currentDungeon.carryOverLife);
               }
+              s.pausedOnExit = true;
               s.currentDungeon = null;
             });
             await campaignStore.commitSave();
@@ -1526,6 +1528,7 @@ export class CampaignRouter {
 
       campaignStore.mutate((s) => {
         if (s.currentDungeon) {
+          s.pausedOnExit = true;
           s.currentDungeon = null;
         }
         s.life = Math.max(0, Math.floor(s.life * 0.5));
@@ -1707,6 +1710,7 @@ export class CampaignRouter {
       this.pauseToggleHandle = null;
     }
     if (this.pauseModalEl) {
+      this.host.root.inert = false;
       this.pauseModalEl.remove();
       this.pauseModalEl = null;
     }
@@ -1735,6 +1739,11 @@ export class CampaignRouter {
         <div class="shandalar-pause-settings" data-pause-card-view></div>
         <div class="shandalar-pause-actions">
           <button class="ornate-btn ornate-btn--primary" data-pause="resume" type="button">Resume Game</button>
+          <label class="ornate-btn sh-game-speed">Game Speed
+            <select data-travel-speed>
+              ${[0.5, 1, 2, 3].map(speed => `<option value="${speed}" ${speed === state?.speedMultiplier ? 'selected' : ''}>${speed}×${speed === 0.5 ? ' Slow' : speed === 1 ? ' Standard' : ''}</option>`).join('')}
+            </select>
+          </label>
           <button class="ornate-btn" data-pause="save" type="button">Save Game</button>
           <button class="ornate-btn" data-pause="export" type="button">Export Save File</button>
           <button class="ornate-btn" data-pause="mute" type="button">
@@ -1752,6 +1761,14 @@ export class CampaignRouter {
       cardViewHost.append(this.pauseToggleHandle.element, createMusicControl(this.host.audio));
     }
 
+    const speed = overlay.querySelector<HTMLSelectElement>('[data-travel-speed]')!;
+    speed.addEventListener('change', () => {
+      const value = Number(speed.value);
+      if (state && (value === 0.5 || value === 1 || value === 2 || value === 3)) {
+        state.speedMultiplier = value;
+        void campaignStore.commitSave();
+      }
+    });
     const statusEl = overlay.querySelector<HTMLElement>('[data-pause-status]');
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) {
@@ -1787,6 +1804,7 @@ export class CampaignRouter {
       }
     });
 
+    this.host.root.inert = true;
     document.body.appendChild(overlay);
     this.pauseModalEl = overlay;
   }

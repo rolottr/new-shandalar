@@ -226,7 +226,8 @@ export interface CampaignState {
   gold: number;
   food: number;
   day: number;
-  speedMultiplier: 1 | 2 | 3;
+  speedMultiplier: 0.5 | 1 | 2 | 3;
+  pausedOnExit?: boolean;
 
   amulets: AmuletsBag;
   worldMagics: WorldMagicId[];

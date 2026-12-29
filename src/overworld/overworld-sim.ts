@@ -217,6 +217,7 @@ export class OverworldSimulation {
 
   // Input state
   private keysDown = new Set<string>();
+  private resumeKey: string | null = null;
   private touchAnalog: Vec2 = { x: 0, y: 0 };
 
   // Active & preview paths
@@ -232,6 +233,7 @@ export class OverworldSimulation {
   private saveSyncAccum = 0;
   private enterCooldownSec = 0;
   private encounterGraceSec = 2.0;
+  private exitGraceSec = 0;
   private lastExitedLandmarkId: string | null = null;
   private lastEncounterEntityId: string | null = null;
   private chasedNotifiedIds = new Set<string>();
@@ -248,6 +250,7 @@ export class OverworldSimulation {
   ) {
     this.map = map;
     this.state = state;
+    if (state.pausedOnExit) this.pauseOnExit();
     this.callbacks = callbacks;
     this.audio = options?.audio;
     this.rng = options?.encounterRng ?? createSeededRng((state.seed ^ 0xa5a51234) + state.day * 97);
@@ -336,6 +339,11 @@ export class OverworldSimulation {
   setKeyState(code: string, down: boolean): void {
     const k = code.toLowerCase();
     if (down) {
+      if (this.paused) {
+        this.setPaused(false);
+        // Keep even a quick tap that ends before the next animation frame.
+        this.resumeKey = k;
+      }
       this.keysDown.add(k);
     } else {
       this.keysDown.delete(k);
@@ -344,6 +352,7 @@ export class OverworldSimulation {
 
   clearInputs(): void {
     this.keysDown.clear();
+    this.resumeKey = null;
     this.touchAnalog = { x: 0, y: 0 };
   }
 
@@ -358,9 +367,19 @@ export class OverworldSimulation {
     }
   }
 
+  pauseOnExit(): void {
+    this.setPaused(true);
+    this.cancelWalkPath();
+    this.state.pausedOnExit = true;
+    // Allow room to step away from a roamer already at the gate.
+    this.exitGraceSec = 0.8;
+  }
+
   setPaused(paused: boolean): void {
     this.paused = paused;
+    if (!paused) delete this.state.pausedOnExit;
     if (paused) {
+      this.clearInputs();
       this.vx = 0;
       this.vy = 0;
       this.isMoving = false;
@@ -372,14 +391,14 @@ export class OverworldSimulation {
     return this.paused;
   }
 
-  setSpeedMultiplier(speed: 1 | 2 | 3): void {
+  setSpeedMultiplier(speed: CampaignState['speedMultiplier']): void {
     this.state.speedMultiplier = speed;
     this.callbacks.onStateMutated?.();
   }
 
-  cycleSpeed(): 1 | 2 | 3 {
-    const next: 1 | 2 | 3 =
-      this.state.speedMultiplier === 1 ? 2 : this.state.speedMultiplier === 2 ? 3 : 1;
+  cycleSpeed(): CampaignState['speedMultiplier'] {
+    const speed = this.state.speedMultiplier;
+    const next = speed === 1 ? 2 : speed === 2 ? 3 : speed === 3 ? 0.5 : 1;
     this.setSpeedMultiplier(next);
     return next;
   }
@@ -494,7 +513,7 @@ export class OverworldSimulation {
       this.activeWaypointIdx = 1;
       this.pendingLandmarkId = landmarkId;
       if (this.paused) {
-        this.paused = false;
+        this.setPaused(false);
       }
       return path;
     }
@@ -512,7 +531,7 @@ export class OverworldSimulation {
     this.activeWaypointIdx = 1;
     this.pendingLandmarkId = null;
     if (this.paused) {
-      this.paused = false;
+      this.setPaused(false);
     }
     return path;
   }
@@ -764,20 +783,21 @@ export class OverworldSimulation {
     }
 
     const dt = Math.min(0.05, Math.max(0, dtSec));
-    if (this.enterCooldownSec > 0) this.enterCooldownSec = Math.max(0, this.enterCooldownSec - dt);
-    if (this.encounterGraceSec > 0) this.encounterGraceSec = Math.max(0, this.encounterGraceSec - dt);
-
-    const speedScale = this.state.speedMultiplier;
-    const simDt = dt * speedScale;
+    const simDt = dt * this.state.speedMultiplier;
+    this.exitGraceSec = Math.max(0, this.exitGraceSec - simDt);
+    this.enterCooldownSec = Math.max(0, this.enterCooldownSec - simDt);
+    this.encounterGraceSec = Math.max(0, this.encounterGraceSec - simDt);
     const mods = this.getTravelModifiers();
 
     // 1. Resolve analog keyboard / touch joystick input
     let inputX = this.touchAnalog.x;
     let inputY = this.touchAnalog.y;
-    if (this.keysDown.has('keyw') || this.keysDown.has('arrowup')) inputY -= 1;
-    if (this.keysDown.has('keys') || this.keysDown.has('arrowdown')) inputY += 1;
-    if (this.keysDown.has('keya') || this.keysDown.has('arrowleft')) inputX -= 1;
-    if (this.keysDown.has('keyd') || this.keysDown.has('arrowright')) inputX += 1;
+    const pressed = (key: string) => this.keysDown.has(key) || this.resumeKey === key;
+    if (pressed('keyw') || pressed('arrowup')) inputY -= 1;
+    if (pressed('keys') || pressed('arrowdown')) inputY += 1;
+    if (pressed('keya') || pressed('arrowleft')) inputX -= 1;
+    if (pressed('keyd') || pressed('arrowright')) inputX += 1;
+    this.resumeKey = null;
 
     const inputMag = Math.hypot(inputX, inputY);
     const curTx = Math.max(0, Math.min(this.map.width - 1, Math.floor(world.playerX / TILE_SIZE)));
@@ -1174,7 +1194,7 @@ export class OverworldSimulation {
       // Check player intercept!
       const canCollide =
         this.encounterGraceSec <= 0 || ent.entityId !== this.lastEncounterEntityId;
-      if (canCollide && distToPlayer < 32) {
+      if (this.exitGraceSec <= 0 && canCollide && distToPlayer < 32) {
         this.triggerEnemyEncounter(ent);
         return true;
       }

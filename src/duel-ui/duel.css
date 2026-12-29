@@ -385,13 +385,14 @@
   background-size: auto, 345px 260px;
 }
 
-/* 1. Permanent Large Full-Card Zoom Panel at Top */
+/* 1. Permanent Large Full-Card Zoom between profiles */
 .sh-zoom-dock {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
   flex: 0 1 392px;
+  margin-block: auto;
 }
 .sh-zoom-frame {
   cursor: zoom-in;
@@ -436,17 +437,12 @@
 }
 
 /* 2. Classic Opponent & Player Stone Profile Boxes */
-.sh-profiles-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex-shrink: 0;
-}
 .sh-profile-box {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px;
+  gap: 4px;
+  flex: none;
+  padding: 3px;
   background-color: var(--sh-stone-inset);
   background-size: cover, cover;
   background-position: center, center;
@@ -522,7 +518,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 1px;
 }
 .sh-profile-top {
   display: flex;
@@ -584,17 +580,6 @@
 .sh-life-globe.is-life-down { background: #c93220; }
 .sh-life-globe.is-life-up { background: #267d43; }
 
-.sh-profile-counts {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  font-family: var(--sh-font-num);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.74rem;
-  color: #ecdec2;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
-}
 .sh-arzakon-readout {
   font-family: var(--sh-font-title);
   font-size: 0.72rem;
@@ -657,16 +642,7 @@
   width: 30px;
   cursor: pointer;
 }
-.sh-phase-tip, .sh-phone-stop-tip { display: none; }
-@media (pointer: coarse) and (min-width: 370px) and (max-width: 520px) {
-  .sh-phone-stop-tip {
-    display: block;
-    margin-right: 6px;
-    color: #ffda84;
-    font: bold 11px/1.35 var(--sh-font-body);
-    text-align: center;
-  }
-}
+.sh-phase-tip { display: none; }
 @media (pointer: coarse) and (min-width: 700px) {
   .sh-phase-tip { display: inline; color: #ffda84; font-size: 11px; }
 }
@@ -829,7 +805,6 @@
 
 /* 4. Classic Action Controls */
 .sh-controls-dock {
-  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -847,17 +822,6 @@
   padding: 3px 8px;
   font-size: 0.73rem;
 }
-.sh-controls-row--footer .sh-bevel-btn {
-  background: var(--plaque-quiet-bg, rgba(15, 12, 10, 0.78));
-  border-color: var(--plaque-border-quiet, rgba(120, 99, 68, 0.52));
-  color: var(--plaque-ink-muted, #c2b296);
-}
-.sh-controls-row--footer .sh-bevel-btn:hover:not(:disabled) {
-  border-color: var(--plaque-border-hover, #ba9556);
-  background: var(--plaque-quiet-bg-hover, rgba(28, 23, 19, 0.9));
-  color: var(--plaque-ink, #efe4cc);
-}
-
 /* ==========================================================================
    RIGHT PLAYFIELD: REAL 1997 MICROPROSE 5-COLOR PLAYMAT (`terr_*patt.png`)
    ========================================================================== */
@@ -1063,9 +1027,9 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 5px 12px;
-  background: rgba(15, 22, 17, 0.84);
-  border-bottom: 2px solid #18130d;
+  padding: 3px 6px;
+  background: linear-gradient(90deg, var(--turn-dark), #100f0ce6 75%);
+  border-bottom: 2px solid var(--turn-light);
   box-shadow: 0 1px 0 rgba(154, 136, 104, 0.25);
   font-size: 0.78rem;
   flex-shrink: 0;
@@ -1083,12 +1047,86 @@
   color: var(--sh-text);
 }
 .sh-turn-sep { color: #756750; }
+.sh-duel-root[data-turn="player"] { --turn-light: #a7ffde; --turn-dark: #143f31; }
+.sh-duel-root[data-turn="opponent"] { --turn-light: #ffba90; --turn-dark: #57241b; }
 .sh-turn-who {
-  font-family: var(--sh-font-title);
-  font-weight: 700;
+  background: var(--turn-light);
+  color: #20170d;
+  border: 2px outset var(--turn-light);
+  padding: 2px 7px;
+  font: bold 15px/1.1 var(--sh-font-title);
+  text-shadow: none;
+  white-space: nowrap;
 }
-.sh-turn-who.is-player { color: #9be0ac; }
-.sh-turn-who.is-opp { color: #f09784; }
+.sh-response { color: #ffebac; }
+.sh-profile-box.is-turn {
+  border-color: var(--turn-light);
+  box-shadow: inset 0 0 0 1px var(--turn-light), inset 0 0 28px var(--turn-dark);
+}
+.sh-profile-box.is-turn .sh-portrait-btn {
+  border-color: var(--turn-light);
+  box-shadow: 0 0 7px var(--turn-light);
+}
+.sh-profile-box.is-turn .sh-profile-name::before {
+  content: "▶ ";
+  color: var(--turn-light);
+}
+.sh-zones {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.sh-zones button {
+  appearance: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  background: #100d0ac9;
+  border: 1px outset #79613f;
+  color: #fff3ce;
+  font: 14px/1 var(--sh-font-num);
+  font-variant-numeric: tabular-nums;
+}
+.sh-zones svg { flex: 0 1 22px; min-width: 0; }
+.sh-zones button:hover, .sh-duel-tools button[aria-pressed=true] {
+  border-color: #ffd38a;
+  background: #4a321d;
+}
+.sh-attack-actions { display: grid; gap: 4px; }
+.sh-attack-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sh-duel-root .sh-attack-edit .sh-bevel-btn { min-width: 0; padding: 0; }
+.sh-duel-tools {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.sh-duel-tools .sh-bevel-btn {
+  width: 36px;
+  min-width: 36px;
+  height: 34px;
+  padding: 0;
+}
+.sh-zones button:focus-visible, .sh-duel-tools button:focus-visible {
+  outline: 2px solid #fff2a6;
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .sh-zones button, .sh-duel-tools .sh-bevel-btn, .sh-attack-actions .sh-bevel-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (max-width: 520px) {
+  .sh-felt-status-bar .sh-duel-tools { display: none; }
+  .sh-profile-box { flex: 1 1 232px; min-width: 0; }
+  .sh-duel-root .sh-phone-topbar .sh-duel-tools button { padding: 0; }
+  .sh-phone-player-actions .sh-attack-actions { width: 104px; }
+  .sh-duel-root .sh-phone-player-actions .sh-attack-actions button { min-height: 44px; }
+}
 .sh-turn-step {
   font-family: var(--sh-font-title);
   font-weight: 700;
@@ -2214,14 +2252,14 @@
     --hand-h: 118px;
   }
   .sh-1997-layout {
-    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-columns: 248px minmax(0, 1fr);
   }
   .sh-stone-column {
     padding: 6px;
     gap: 6px;
   }
   .sh-zoom-img,
-  .sh-zoom-face { max-width: 200px; }
+  .sh-zoom-face { max-width: 220px; }
   .sh-portrait-btn { width: 38px; height: 38px; }
   .sh-profile-name { font-size: 0.76rem; }
   .sh-life-globe { min-width: 34px; height: 25px; font-size: 0.94rem; }
@@ -2268,26 +2306,6 @@
     background-position: center, center;
     background-repeat: no-repeat, no-repeat;
   }
-  .sh-phone-opp {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    flex: 1;
-  }
-  .sh-phone-opp-meta {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    gap: 1px;
-  }
-  .sh-phone-top-btns {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-  }
-
   .sh-felt-status-bar {
     padding: 3px 8px;
     font-size: 0.72rem;
@@ -2383,21 +2401,6 @@
     background-size: cover, cover;
     background-position: center, center;
     background-repeat: no-repeat, no-repeat;
-  }
-  .sh-phone-player-left {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-  }
-  .sh-phone-playerbar .sh-portrait-btn--sm {
-    width: 34px;
-    height: 34px;
-  }
-  .sh-phone-playerbar .sh-profile-counts {
-    gap: 5px;
-    font-size: 0.68rem;
-    white-space: nowrap;
   }
   .sh-phone-player-actions {
     display: flex;
@@ -2498,9 +2501,8 @@
 }
 
 @media (max-width: 520px) {
-  .sh-phone-playerbar, .sh-phone-player-left { flex-wrap: wrap; }
+  .sh-phone-playerbar { flex-wrap: wrap; }
   .sh-phone-player-actions { margin-left: auto; }
-  .sh-phone-playerbar .sh-phone-opp-meta { flex: 1; }
   .sh-felt-side { max-height: 55%; }
   .sh-felt-side .sh-stack-cascade { max-height: 46dvh; }
   .sh-target-bar-chips .sh-target-tray-btn { flex: none; }
@@ -2546,7 +2548,7 @@
   .sh-stack-cascade { max-height: 100%; }
 }
 @media (min-width: 521px) and (max-width: 1079px) {
-  .sh-zoom-dock { flex-basis: 318px; }
+  .sh-zoom-dock { flex-basis: 348px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2673,26 +2675,13 @@
   .sh-duel-root .sh-modal-actions [data-action="back-to-targets"],
   .sh-duel-root .sh-modal-actions [data-action="confirm-empty-target"] { min-height: 44px; }
 }
-@media (pointer: coarse) and (min-width: 521px) {
-  .sh-profile-body:not(:has([data-open-pile$=":exile"])) {
-    position: relative;
-    min-height: 44px;
-    padding-right: 47px;
-  }
-  .sh-profile-body:not(:has([data-open-pile$=":exile"])) .sh-text-link {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 44px;
-  }
-}
 .sh-zoom-rules { display: none; }
 @container (max-height: 218px) {
-  .sh-zoom-face:has(.sh-vface):has(+ .sh-zoom-rules:not(:empty)) {
+  .sh-zoom-face:has(+ .sh-zoom-rules:not(:empty)) {
     flex: none;
     width: min(37%, 71.4cqh);
   }
-  .sh-zoom-face:has(.sh-vface) + .sh-zoom-rules:not(:empty) {
+  .sh-zoom-face + .sh-zoom-rules:not(:empty) {
     display: block;
     margin-left: 4px;
     flex: 1;
@@ -2708,10 +2697,10 @@
   .sh-zoom-rules p { margin: 0; }
 }
 @media (max-height: 480px) {
-  .sh-zoom-dock:has(.sh-vface) .sh-zoom-status.is-muted {
+  .sh-zoom-dock .sh-zoom-status.is-muted {
     font-size: 0;
   }
-  .sh-zoom-dock:has(.sh-vface) .sh-zoom-status.is-muted::before {
+  .sh-zoom-dock .sh-zoom-status.is-muted::before {
     content: attr(data-card-name);
     font-size: 0.74rem;
   }

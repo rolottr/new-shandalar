@@ -364,7 +364,13 @@ export class OverworldScreen {
     this.minimapBaseCanvas = this.bakeMinimapBase();
     this.boundKeyDown = (e) => this.handleKeyDown(e);
     this.boundKeyUp = (e) => this.handleKeyUp(e);
-    this.boundBlur = () => this.sim.clearInputs();
+    this.boundBlur = () => {
+      this.sim.clearInputs();
+      this.activePointers.clear();
+      this.pointerDownPos = null;
+      this.isTouchDragMoving = false;
+      this.lastFrameMs = performance.now();
+    };
   }
 
   async mount(): Promise<void> {
@@ -395,6 +401,7 @@ export class OverworldScreen {
     window.removeEventListener('keydown', this.boundKeyDown);
     window.removeEventListener('keyup', this.boundKeyUp);
     window.removeEventListener('blur', this.boundBlur);
+    document.removeEventListener('visibilitychange', this.boundBlur);
     this.disposeEncounterCardFaces?.();
     this.disposeEncounterCardFaces = null;
     this.renderer?.destroy();
@@ -406,7 +413,8 @@ export class OverworldScreen {
     this.sim.grantReturnGrace(exitedTownId, fledEntityId);
     this.sim.syncSanctumUnlock();
     this.closeEncounterDialog(false);
-    this.sim.setPaused(false);
+    if (exitedTownId && !fledEntityId) this.sim.pauseOnExit();
+    else this.sim.setPaused(false);
     this.renderer?.snapCameraToPlayer();
     this.refreshHud();
   }
@@ -606,6 +614,9 @@ export class OverworldScreen {
       <!-- Full-Bleed Real 1997 Isometric Overworld Viewport -->
       <main class="ow-viewport" aria-label="Shandalar Overworld">
         <div class="ow-canvas-host"></div>
+        <div class="ow-pause-cue stone-frame" role="status" hidden>
+          <strong>Ⅱ Paused</strong> Move or tap the map to resume
+        </div>
 
         <!-- Pulsing Siege Alert Bar (only shown when a town is under siege) -->
         <div class="ow-siege-banner stone-frame" hidden></div>
@@ -757,6 +768,7 @@ export class OverworldScreen {
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
     window.addEventListener('blur', this.boundBlur);
+    document.addEventListener('visibilitychange', this.boundBlur);
 
     this.containerEl.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
@@ -764,7 +776,7 @@ export class OverworldScreen {
 
       const actionBtn = target.closest<HTMLElement>('[data-action]');
       if (actionBtn) {
-        this.handleAction(actionBtn.dataset.action ?? '');
+        this.handleAction(actionBtn.dataset.mob === 'speed' && this.sim.paused ? 'toggle-pause' : actionBtn.dataset.action ?? '');
         return;
       }
 
@@ -854,7 +866,8 @@ export class OverworldScreen {
     });
 
     const handlePointerEnd = (e: PointerEvent) => {
-      const wasSingle = this.activePointers.size === 1;
+      if (!this.activePointers.has(e.pointerId)) return;
+      const wasSingle = this.activePointers.size === 1 && e.type === 'pointerup';
       this.activePointers.delete(e.pointerId);
 
       if (this.isTouchDragMoving) {
@@ -916,6 +929,8 @@ export class OverworldScreen {
 
   private handleKeyDown(e: KeyboardEvent): void {
     const tag = (e.target as HTMLElement | null)?.tagName;
+    if (e.repeat || document.hidden) return;
+    if (this.containerEl.closest('[inert]') && e.code !== 'Escape') return;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
     if (e.code === 'Escape') {
@@ -975,11 +990,9 @@ export class OverworldScreen {
 
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       if (e.code.startsWith('Arrow')) e.preventDefault();
-      if (this.sim.paused) {
-        this.sim.setPaused(false);
-        this.refreshHud();
-      }
+      const wasPaused = this.sim.paused;
       this.sim.setKeyState(e.code, true);
+      if (wasPaused) this.refreshHud();
     }
   }
 
@@ -1000,11 +1013,7 @@ export class OverworldScreen {
         this.openStatusModal();
         break;
       case 'cycle-speed':
-        if (this.sim.paused) {
-          this.sim.setPaused(false);
-        } else {
-          this.sim.cycleSpeed();
-        }
+        this.sim.cycleSpeed();
         this.refreshHud();
         break;
       case 'toggle-pause':
@@ -1110,7 +1119,7 @@ export class OverworldScreen {
       if (!target) return;
       if (target === this.statusOverlayEl || target.closest('[data-sclose]')) {
         this.statusOverlayEl.hidden = true;
-        this.sim.setPaused(false);
+        if (!this.state.pausedOnExit) this.sim.setPaused(false);
         return;
       }
       const sact = target.closest<HTMLElement>('[data-sact]')?.dataset.sact;
@@ -1121,7 +1130,7 @@ export class OverworldScreen {
       } else if (sact === 'center') {
         this.renderer?.snapCameraToPlayer();
         this.statusOverlayEl.hidden = true;
-        this.sim.setPaused(false);
+        if (!this.state.pausedOnExit) this.sim.setPaused(false);
       }
     };
   }
@@ -1660,7 +1669,7 @@ export class OverworldScreen {
       if (!target) return;
       if (target === this.questsOverlayEl || target.closest('[data-qclose]')) {
         this.questsOverlayEl.hidden = true;
-        this.sim.setPaused(false);
+        if (!this.state.pausedOnExit) this.sim.setPaused(false);
         return;
       }
       const locBtn = target.closest<HTMLElement>('[data-locate]');
@@ -1668,7 +1677,7 @@ export class OverworldScreen {
         const id = locBtn.dataset.locate!;
         const coords = this.findLandmarkCoords(id);
         this.questsOverlayEl.hidden = true;
-        this.sim.setPaused(false);
+        if (!this.state.pausedOnExit) this.sim.setPaused(false);
         this.renderer?.panTemporarilyTo(coords.x, coords.y, 3.0);
         this.showToast(`Located ${this.findLandmarkLabel(id) ?? 'target'}.`, 'info');
       }
@@ -1684,7 +1693,7 @@ export class OverworldScreen {
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
 
-    this.sim.update(dtSec);
+    if (!document.hidden) this.sim.update(dtSec);
     this.renderer?.renderFrame(dtSec);
 
     this.hudRefreshAccum += dtSec;
@@ -1720,6 +1729,8 @@ export class OverworldScreen {
     setText('[data-mob="gold"]', `${Math.round(s.gold)}`);
     setText('[data-mob="food"]', `${foodDisp}`);
     setText('[data-mob="day"]', `Day ${dayInt}`);
+    const cue = this.containerEl.querySelector<HTMLElement>('.ow-pause-cue');
+    if (cue) cue.hidden = !this.sim.paused || !!this.activeEncounter || !!this.renderer?.getTargetingMode();
     const mobSpeedEl = this.containerEl.querySelector<HTMLElement>('[data-mob="speed"]');
     if (mobSpeedEl) {
       const speedTxt = this.sim.paused ? 'Play' : `${s.speedMultiplier}x`;
