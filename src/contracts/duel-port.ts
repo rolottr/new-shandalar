@@ -284,6 +284,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'choose_cards';
+      readonly canCancel?: boolean;
       readonly seat: SeatId;
       readonly prompt: string;
       readonly zone: ZoneId;

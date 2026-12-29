@@ -3205,7 +3205,8 @@ export class DuelScreen {
               <p class="sh-modal-sub">${bandHint}Selected ${this.selectedCardIds.size} of ${dec.minCards === dec.maxCards ? dec.maxCards : `${dec.minCards}-${dec.maxCards}`}</p>
               ${renderCardChoices(view, dec.legalCardIds, this.selectedCardIds, groups ? 'band' : 'card', available)}
               <div class="sh-modal-actions">
-                <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-cards" ${canConfirm ? '' : 'disabled'}>${groups ? picked.length ? 'Form band' : 'No band' : 'Confirm'}</button>
+                ${cancel}
+                <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-cards" ${canConfirm ? '' : 'disabled'}>${groups ? picked.length ? 'Form band' : 'No band' : dec.canCancel ? 'Sacrifice' : 'Confirm'}</button>
               </div>
             </div>
           </div>

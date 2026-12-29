@@ -448,6 +448,7 @@ pub enum DuelDecisionDto {
     },
     #[serde(rename_all = "camelCase")]
     ChooseCards {
+        can_cancel: bool,
         seat: SeatId,
         prompt: String,
         zone: ZoneId,

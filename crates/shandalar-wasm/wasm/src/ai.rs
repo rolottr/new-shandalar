@@ -1925,6 +1925,9 @@ fn choose_for_interaction(
                 _ => return PlayerChoiceDto::ChooseMode { mode_indices: vec![0] },
             };
             match stage {
+                InteractionStage::ChooseSacrifice => PlayerChoiceDto::ChooseCards {
+                    card_ids: ch.sacrifice.iter().copied().map(obj_id_str).collect(),
+                },
                 InteractionStage::ChooseMode => PlayerChoiceDto::ChooseMode {
                     mode_indices: if ch.modes.is_empty() { vec![0] } else { ch.modes.clone() },
                 },

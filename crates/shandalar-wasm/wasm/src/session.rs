@@ -791,11 +791,11 @@ impl DuelSession {
                     return self.err_result("INVALID_CHOICE", "Invalid cast card id");
                 };
                 let g = self.game.as_ref().unwrap();
-                let candidates = cast_candidates(g, player, card);
+                let mut candidates = cast_candidates(g, player, card);
                 if candidates.is_empty() {
                     return self.err_result("INSUFFICIENT_MANA", "Card cannot currently be cast");
                 }
-                if let Some(stage) = next_interaction_stage(&candidates) {
+                if let Some(stage) = next_interaction_stage(g, player, &mut candidates) {
                     self.pending_interaction = Some(PendingInteraction::Cast {
                         seat: SeatId::from_player_id(player),
                         card: card.0,
@@ -815,7 +815,7 @@ impl DuelSession {
                     return self.err_result("INVALID_CHOICE", "Invalid activate action id");
                 };
                 let g = self.game.as_ref().unwrap();
-                let candidates: Vec<Action> = g
+                let mut candidates: Vec<Action> = g
                     .legal_actions_of_card(player, source)
                     .into_iter()
                     .filter(|a| matches!(a, Action::Activate { source: s, index: i, .. } if *s == source && *i == index))
@@ -823,7 +823,7 @@ impl DuelSession {
                 if candidates.is_empty() {
                     return self.err_result("INVALID_CHOICE", "Ability cannot currently be activated");
                 }
-                if let Some(stage) = next_interaction_stage(&candidates) {
+                if let Some(stage) = next_interaction_stage(g, player, &mut candidates) {
                     self.pending_interaction = Some(PendingInteraction::Activate {
                         seat: SeatId::from_player_id(player),
                         source: source.0,
@@ -893,7 +893,21 @@ impl DuelSession {
     where
         F: FnOnce(Vec<Action>, InteractionStage) -> PendingInteraction,
     {
-        let filtered: Vec<Action> = match (stage, choice) {
+        let mut filtered: Vec<Action> = match (stage, choice) {
+            (InteractionStage::ChooseSacrifice, PlayerChoiceDto::ChooseCards { card_ids }) => {
+                let [id] = card_ids.as_slice() else {
+                    return self.err_result("INVALID_CHOICE", "Choose one permanent to sacrifice");
+                };
+                let Some(selected) = parse_obj_id(id) else {
+                    return self.err_result("INVALID_CHOICE", "Invalid permanent");
+                };
+                let Some(action) = candidates.into_iter().find(|a| matches!(a,
+                    Action::Cast { choices, .. } | Action::Activate { choices, .. }
+                        if choices.sacrifice == [selected])) else {
+                    return self.err_result("INVALID_CHOICE", "That permanent cannot be sacrificed");
+                };
+                return self.submit_engine(seat.to_player_id(), action);
+            }
             (InteractionStage::ChooseMode, PlayerChoiceDto::ChooseMode { mode_indices }) => {
                 candidates
                     .into_iter()
@@ -980,10 +994,13 @@ impl DuelSession {
             return self.err_result("ILLEGAL_TARGET", "Selected mode/X/targets is not legal");
         }
 
-        if matches!(stage, InteractionStage::ChooseTargets) {
-            return self.submit_engine(seat.to_player_id(), filtered[0].clone());
-        }
-        if let Some(next_stage) = next_interaction_stage(&filtered) {
+        let g = self.game.as_ref().unwrap();
+        let next = if stage == InteractionStage::ChooseTargets {
+            sacrifice_stage(g, seat.to_player_id(), &mut filtered)
+        } else {
+            next_interaction_stage(g, seat.to_player_id(), &mut filtered)
+        };
+        if let Some(next_stage) = next {
             self.pending_interaction = Some(rebuild(filtered, next_stage));
             self.ok_no_events()
         } else {

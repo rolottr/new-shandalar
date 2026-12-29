@@ -43,6 +43,7 @@ pub enum InteractionStage {
     ChooseMode,
     ChooseX,
     ChooseTargets,
+    ChooseSacrifice,
 }
 
 pub fn obj_id_str(id: ObjectId) -> ObjectIdStr {
@@ -1067,6 +1068,7 @@ pub fn build_decision(
                 }
             };
             Some(DuelDecisionDto::ChooseCards {
+                can_cancel: false,
                 seat: SeatId::from_player_id(player),
                 prompt,
                 zone,
@@ -1173,6 +1175,7 @@ pub fn build_decision(
                 .map(|s| g.chars(s).name.clone())
                 .unwrap_or_else(|| format!("{purpose:?}"));
             Some(DuelDecisionDto::ChooseCards {
+                can_cancel: false,
                 seat: SeatId::from_player_id(player),
                 prompt: format!("{src_name}: Choose cards to keep on top"),
                 zone: ZoneId::Library,
@@ -1338,6 +1341,18 @@ fn build_cast_or_act_stage(
 ) -> DuelDecisionDto {
     let src_name = g.chars(source).name.clone();
     match stage {
+        InteractionStage::ChooseSacrifice => DuelDecisionDto::ChooseCards {
+            seat,
+            can_cancel: true,
+            prompt: format!("{src_name} · Choose {} to sacrifice",
+                match src_name.as_str() { "Sacrifice" => "a creature", "Atog" | "Dwarven Weaponsmith" => "an artifact", _ => "a permanent" }),
+            zone: ZoneId::Battlefield,
+            min_cards: 1,
+            max_cards: 1,
+            band_groups: None,
+            legal_card_ids: candidates.iter().filter_map(choices_of)
+                .flat_map(|ch| ch.sacrifice.iter().copied()).map(obj_id_str).collect(),
+        },
         InteractionStage::ChooseMode => {
             let mut mode_indices: Vec<usize> = candidates
                 .iter()
@@ -1449,8 +1464,25 @@ fn build_cast_or_act_stage(
     }
 }
 
-/// Inspect candidates for a cast/activate group to determine whether an interactive prompt is needed.
-pub fn next_interaction_stage(candidates: &[Action]) -> Option<InteractionStage> {
+// The action enumerator caps combinations. Once targets are fixed, rebuild
+// the single-permanent cost from the full pool, including tokens and duplicates.
+pub fn sacrifice_stage(g: &Game, player: PlayerId, candidates: &mut Vec<Action>) -> Option<InteractionStage> {
+    let base = candidates.first()?;
+    if choices_of(base)?.sacrifice.len() != 1 { return None; }
+    let (pool, 1) = g.cost_pick_pool(player, base, 0)? else { return None };
+    let legal: Vec<_> = pool.into_iter().filter_map(|id| {
+        let mut action = base.clone();
+        match &mut action {
+            Action::Cast { choices, .. } | Action::Activate { choices, .. } => choices.sacrifice = vec![id],
+            _ => return None,
+        }
+        g.check_action(player, &action).ok().map(|_| action)
+    }).collect();
+    if !legal.is_empty() { *candidates = legal; }
+    Some(InteractionStage::ChooseSacrifice)
+}
+
+pub fn next_interaction_stage(g: &Game, player: PlayerId, candidates: &mut Vec<Action>) -> Option<InteractionStage> {
     let mut modes: Vec<&Vec<usize>> = candidates
         .iter()
         .filter_map(|a| choices_of(a).map(|c| &c.modes))
@@ -1476,7 +1508,7 @@ pub fn next_interaction_stage(candidates: &[Action]) -> Option<InteractionStage>
         return Some(InteractionStage::ChooseTargets);
     }
 
-    None
+    sacrifice_stage(g, player, candidates)
 }
 
 /// Extract detailed mana source metadata for `src/engine/auto-tapper.ts`.
