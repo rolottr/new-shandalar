@@ -260,7 +260,9 @@ fn build_creature_profile(g: &Game, id: ObjectId, defender: PlayerId, controller
 
     // Detect regeneration shields or regeneration activated ability
     let name_lower = c.name.to_ascii_lowercase();
-    let has_regen_ability = o.def.source.as_deref().is_some_and(|s| s.contains("AB$ Regenerate"));
+    let has_regen_ability = o.def.source.as_deref().is_some_and(|s| s.contains("AB$ Regenerate"))
+        || g.battlefield.iter().any(|&a| g.obj(a).attached_to == Some(id)
+            && g.obj(a).controller == o.controller && g.chars(a).name == "Regeneration");
     let can_regen = o.regen_shields > 0 || indestructible || (has_regen_ability && controller_open_mana >= 1);
 
     // Detect firebreathing / mana-sink pumps (Shivan Dragon, Sengir/Frozen Shade, Dragon Whelp, etc.)
@@ -620,10 +622,8 @@ fn choose_priority(
     }
 
     let me = seat.to_player_id();
-    // Let our own spell or shield resolve before spending a second answer.
-    if g.stack.last().is_some_and(|item| item.controller == me) {
-        return PlayerChoiceDto::Priority { action_id: "pass".into() };
-    }
+    // Even our own triggers (e.g. Venom on a stolen creature) can destroy our blocker.
+    let own_stack = g.stack.last().is_some_and(|item| item.controller == me);
     let _fold = g.fold_same_targets_scope();
     let raw_actions = g.legal_actions(me);
     let leaving = pending_removals(g, me);
@@ -633,6 +633,10 @@ fn choose_priority(
     let mut candidates: Vec<(Action, String, i32)> = Vec::new();
 
     for raw in &raw_actions {
+        if own_stack && !matches!(raw, Action::Pass)
+            && !matches!(raw, Action::Activate { source, index, .. } if is_regen_ability(g, *source, *index)) {
+            continue;
+        }
         match raw {
             Action::ActivateMana { .. } | Action::ActivateManaPool { .. } => {
                 // Skip raw mana tapping so AI doesn't mana-burn itself by floating unused mana!
@@ -650,7 +654,8 @@ fn choose_priority(
             Action::Cast { card, choices } => {
                 // Gate pure mana rituals (Dark Ritual / Channel): NEVER cast speculatively or outside own Main phases!
                 let card_name = g.chars(*card).name.as_str();
-                if buffs_enemy_host(g, me, card_name, choices) {
+                if buffs_enemy_host(g, me, card_name, choices)
+                    || (card_name == "Giant Growth" && !useful_growth(g, me, raw, choices)) {
                     continue;
                 }
                 if redundant_bolt(card_name, choices, &leaving) {
@@ -687,7 +692,7 @@ fn choose_priority(
                         })
                         .or(g.obj(*source).attached_to)
                         .unwrap_or(*source);
-                    if g.obj(target_id).controller != me || g.obj(target_id).regen_shields > 0 || !creature_faces_lethal_threat(g, target_id) {
+                    if !useful_regeneration(g, me, raw, target_id) {
                         continue;
                     }
                     let aid = format!("act:{}:{}", source.0, index);
@@ -862,7 +867,7 @@ fn roll_forward_stack(sim: &mut Game, me: PlayerId, max_steps: usize) {
 // Priority chooses a spell, then the bridge asks for targets separately.
 // Both searches must agree on which creatures the AI intends to help.
 fn buffs_enemy_host(g: &Game, me: PlayerId, name: &str, choices: &mtg_engine::Choices) -> bool {
-    matches!(name, "Regeneration" | "Firebreathing" | "Blessing" | "Holy Strength"
+    matches!(name, "Lure" | "Giant Growth" | "Regeneration" | "Firebreathing" | "Blessing" | "Holy Strength"
         | "Unholy Strength" | "Giant Strength" | "Flight" | "Aspect of Wolf" | "Wild Growth")
         && choices.targets.iter().flatten().any(|t| {
             matches!(t, Target::Object(id) if g.obj(*id).controller != me)
@@ -996,7 +1001,7 @@ fn spell_macro_bonus(
                     return -300;
                 }
                 // Strongly prefer casting during DeclareBlockers (combat trick!)
-                if g.step == Step::DeclareBlockers {
+                if g.step == Step::DeclareBlockers || name == "Giant Growth" {
                     bonus += 45;
                 } else {
                     bonus -= 35;
@@ -1206,106 +1211,52 @@ fn is_prevent_damage_ability(g: &Game, source: ObjectId, _index: usize) -> bool 
         .is_some_and(|s| s.contains("AB$ PreventDamage"))
 }
 
-/// Returns true ONLY if creature `id` is currently facing a genuine destruction or lethal-damage threat
-/// (a stack spell/ability targeting it or sweeping the board, or lethal combat damage in DeclareBlockers/FirstStrike).
-fn creature_faces_lethal_threat(g: &Game, id: ObjectId) -> bool {
-    let o = g.obj(id);
-    let c = g.chars(id);
-    if !c.types.has(CardType::Creature) {
+// Resolve only public, already committed effects and imminent combat damage.
+// Stop at any new choice. This also handles delayed destruction and prevention.
+fn preview_response(g: &Game, me: PlayerId, response: Option<&Action>, id: ObjectId) -> Option<(Game, bool)> {
+    let mut sim = g.clone();
+    if let Some(action) = response {
+        sim.submit(me, action.clone()).ok()?;
+    }
+    let mut regenerated = false;
+    for _ in 0..16 {
+        if sim.stack.is_empty() && !matches!(sim.step, Step::DeclareBlockers | Step::FirstStrikeDamage) {
+            break;
+        }
+        let Decision::Priority { player } = sim.pending() else { break };
+        let events = sim.submit(player, Action::Pass).ok()?;
+        regenerated |= events.iter().any(|e| matches!(e, mtg_engine::events::Event::Regenerated { card } if *card == id));
+    }
+    Some((sim, regenerated))
+}
+
+fn useful_regeneration(g: &Game, me: PlayerId, action: &Action, id: ObjectId) -> bool {
+    if g.obj(id).controller != me || g.obj(id).regen_shields > 0
+        || (g.stack.is_empty() && !matches!(g.step, Step::DeclareBlockers | Step::FirstStrikeDamage)) {
         return false;
     }
-    let rem_toughness = c.toughness.unwrap_or(1) - o.damage;
-    if rem_toughness <= 0 {
-        return true;
+    if g.stack.iter().any(|item| item.controller == me && item.ability.as_ref().is_some_and(|ab|
+        ab.nodes.iter().any(|n| matches!(n.effect, mtg_engine::card::Effect::Regenerate { .. })))
+        && (item.source == id || g.obj(item.source).attached_to == Some(id)
+            || item.targets.iter().flatten().any(|t| *t == Target::Object(id)))) {
+        return false;
     }
+    preview_response(g, me, Some(action), id).is_some_and(|(_, used)| used)
+}
 
-    // 1. Check stack for targeted removal/damage or board sweepers
-    let mut incoming = 0;
-    for item in &g.stack {
-        let targets_me = item
-            .targets
-            .iter()
-            .flatten()
-            .any(|t| *t == Target::Object(id));
-        if targets_me {
-            let known_damage = match g.chars(item.source).name.as_str() {
-                "Fireball" => Some(fireball_damage(item.x, item.targets.iter().flatten().count())),
-                "Lightning Bolt" | "Chain Lightning" => Some(3),
-                "Prodigal Sorcerer" => Some(1),
-                "Incinerate" | "Terror" | "Disintegrate" | "Swords to Plowshares" => continue,
-                _ => None,
-            };
-            if let Some(amount) = known_damage {
-                incoming += amount as i32;
-                if incoming >= rem_toughness { return true; }
-                continue;
-            }
-            // Friendly buffs/regeneration aren't lethal threats; opponent or harmful spells/abilities are!
-            if item.controller != o.controller {
-                return true;
-            }
-            let src_text = g.obj(item.source).def.source.as_deref().unwrap_or("");
-            if src_text.contains("DealDamage") || src_text.contains("Destroy") {
-                return true;
-            }
-        }
-        // Check sweepers / mass damage / mass destroy on stack (e.g. Earthquake, Pestilence, Nevinyrral's Disk, Hurricane, Inferno)
-        let src_name = g.chars(item.source).name.as_str();
-        let src_text = g.obj(item.source).def.source.as_deref().unwrap_or("");
-        if src_name == "Wrath of God" {
-            continue;
-        }
-        if matches!(
-            src_name,
-            "Nevinyrral's Disk" | "Pestilence" | "Earthquake" | "Hurricane" | "Inferno" | "Pyroclasm"
-        ) || src_text.contains("DestroyAll")
-            || src_text.contains("DamageAll")
-        {
-            return true;
-        }
+fn useful_growth(g: &Game, me: PlayerId, action: &Action, choices: &mtg_engine::Choices) -> bool {
+    let Some(&Target::Object(id)) = choices.targets.iter().flatten().next() else { return false };
+    if g.obj(id).controller != me
+        || (g.stack.is_empty() && !matches!(g.step, Step::DeclareBlockers | Step::FirstStrikeDamage)) {
+        return false;
     }
-
-    // 2. Check active combat for lethal incoming combat damage after blockers are declared
-    if matches!(g.step, Step::DeclareBlockers | Step::FirstStrikeDamage) {
-        if let Some(combat) = &g.combat {
-            // Is `id` an attacker being blocked by lethal blockers?
-            if combat.attackers.iter().any(|&(a, _)| a == id) {
-                let mut incoming = 0i32;
-                let mut has_deathtouch = false;
-                for &(blk, atk) in &combat.blocks {
-                    if atk == id {
-                        let bc = g.chars(blk);
-                        let p = bc.power.unwrap_or(0).max(0);
-                        incoming += if bc.has(&Keyword::DoubleStrike) { p * 2 } else { p };
-                        if bc.has(&Keyword::Deathtouch) && p > 0 {
-                            has_deathtouch = true;
-                        }
-                    }
-                }
-                if incoming >= rem_toughness || has_deathtouch {
-                    return true;
-                }
-            }
-            // Is `id` a blocker blocking lethal attacker(s)?
-            let mut incoming = 0i32;
-            let mut has_deathtouch = false;
-            for &(blk, atk) in &combat.blocks {
-                if blk == id {
-                    let ac = g.chars(atk);
-                    let p = ac.power.unwrap_or(0).max(0);
-                    incoming += if ac.has(&Keyword::DoubleStrike) { p * 2 } else { p };
-                    if ac.has(&Keyword::Deathtouch) && p > 0 {
-                        has_deathtouch = true;
-                    }
-                }
-            }
-            if incoming >= rem_toughness || has_deathtouch {
-                return true;
-            }
-        }
-    }
-
-    false
+    let Some((pass, _)) = preview_response(g, me, None, id) else { return false };
+    let Some((grow, _)) = preview_response(g, me, Some(action), id) else { return false };
+    let foe = SeatId::from_player_id(me).other().to_player_id();
+    (!pass.is_on_battlefield(id) && grow.is_on_battlefield(id))
+        || grow.player(foe).life < pass.player(foe).life
+        || grow.player(me).life > pass.player(me).life
+        || g.permanents_of(foe).iter().any(|&p| pass.is_on_battlefield(p) && !grow.is_on_battlefield(p))
 }
 
 fn ability_macro_bonus(
@@ -1701,8 +1652,15 @@ fn choose_blockers(
     // Prioritize blocking the highest-power threats first!
     attackers.sort_by(|a, b| b.power.cmp(&a.power));
 
-    let mut used_blockers: Vec<ObjectId> = Vec::new();
-    let mut blocks: Vec<BlockerDeclarationDto> = Vec::new();
+    let required = match g.pending() {
+        Decision::DeclareBlockers { candidates, attackers, .. } => g.required_blocks(&candidates, &attackers),
+        _ => vec![],
+    };
+    let mut used_blockers: Vec<_> = required.iter().map(|&(b, _)| b).collect();
+    let mut blocks: Vec<_> = required.iter().map(|&(b, a)| BlockerDeclarationDto {
+        blocker_id: obj_id_str(b),
+        attacker_id: obj_id_str(a),
+    }).collect();
 
     // Calculate total incoming damage if unblocked
     let mut remaining_incoming: i32 = attackers
@@ -1712,6 +1670,10 @@ fn choose_blockers(
 
     for atk in &attackers {
         *nodes += 1;
+        if required.iter().any(|&(_, a)| a == atk.id) && !atk.trample {
+            remaining_incoming -= if atk.double_strike { atk.power * 2 } else { atk.power }.max(0);
+            continue;
+        }
         let atk_str = obj_id_str(atk.id);
         let Some(legal_strs) = legal_blockers_by_attacker.get(&atk_str) else { continue };
         let avail: Vec<CreatureProfile> = legal_strs
@@ -1728,6 +1690,11 @@ fn choose_blockers(
         let atk_dmg = if atk.double_strike { atk.power * 2 } else { atk.power }.max(0);
         let facing_lethal = remaining_incoming >= my_life;
 
+        let delayed_destroy = matches!(atk.name.as_str(), "Thicket Basilisk" | "Cockatrice")
+            || g.battlefield.iter().any(|&a| g.obj(a).attached_to == Some(atk.id) && g.chars(a).name == "Venom");
+        let loses_to_trigger = |blk: &CreatureProfile| delayed_destroy && !blk.can_regen
+            && !g.chars(blk.id).types.has_subtype("Wall");
+
         // 1. Check for favorable single block (eat attacker without losing blocker, or positive-value trade)
         let mut best_single: Option<(i32, &CreatureProfile)> = None;
         for blk in &avail {
@@ -1736,7 +1703,7 @@ fn choose_blockers(
             let blk_fs = (blk.first_strike || blk.double_strike) && !atk.first_strike && !atk.double_strike;
             let atk_fs = (atk.first_strike || atk.double_strike) && !blk.first_strike && !blk.double_strike;
 
-            let mut my_loss = if atk_kills && !(blk_fs && blk_kills) { blk.threat_value } else { 0 };
+            let mut my_loss = if loses_to_trigger(blk) || (atk_kills && !(blk_fs && blk_kills)) { blk.threat_value } else { 0 };
             let opp_loss = if blk_kills && !(atk_fs && atk_kills) { atk.threat_value } else { 0 };
 
             // Extra reluctance to throw away mana dorks / pingers / Royal Assassin unless lethal!
@@ -1791,7 +1758,7 @@ fn choose_blockers(
                     let combined_pow = b1.power + b2.power;
                     if combined_pow >= atk.toughness - atk.damage {
                         // Assume attacker kills the more valuable blocker it can kill
-                        let lost_val = if atk.power >= b1.toughness + b2.toughness {
+                        let lost_val = if (loses_to_trigger(b1) && loses_to_trigger(b2)) || atk.power >= b1.toughness + b2.toughness {
                             b1.threat_value + b2.threat_value
                         } else if atk.power >= b1.toughness && atk.power >= b2.toughness {
                             b1.threat_value.max(b2.threat_value)
@@ -1887,7 +1854,8 @@ fn choose_for_interaction(
             let mut best_val = i32::MIN;
             let mut ranked: Vec<_> = candidates.iter().collect();
             ranked.retain(|a| !matches!(a, Action::Cast { choices, .. }
-                if buffs_enemy_host(g, me, &src_name, choices)));
+                if buffs_enemy_host(g, me, &src_name, choices)
+                    || (src_name == "Giant Growth" && !useful_growth(g, me, a, choices))));
             if src_name == "Lightning Bolt" {
                 let leaving = pending_removals(g, me);
                 ranked.retain(|a| !matches!(a, Action::Cast { choices, .. }

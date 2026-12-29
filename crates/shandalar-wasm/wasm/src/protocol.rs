@@ -606,6 +606,10 @@ pub enum DuelEventDto {
         seq: u64,
         object_id: ObjectIdStr,
         #[serde(skip_serializing_if = "Option::is_none")]
+        is_token: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        destroyed: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         card_name: Option<String>,
         from: ZoneId,
         to: ZoneId,
@@ -651,6 +655,12 @@ pub enum DuelEventDto {
         countered: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         fizzled: Option<bool>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Regenerated {
+        seq: u64,
+        object_id: ObjectIdStr,
+        card_name: String,
     },
     #[serde(rename_all = "camelCase")]
     PermanentTapped {

@@ -364,11 +364,12 @@ export type DuelEvent =
   | { readonly seq: number; readonly type: 'mana_added'; readonly seat: SeatId; readonly sourceId: ObjectId; readonly color: ManaSymbol; readonly amount: number }
   | { readonly seq: number; readonly type: 'mana_spent'; readonly seat: SeatId; readonly spent: Partial<ManaPool> }
   | { readonly seq: number; readonly type: 'mana_burned'; readonly seat: SeatId; readonly amount: number; readonly newLife: number }
-  | { readonly seq: number; readonly type: 'zone_changed'; readonly objectId: ObjectId; readonly cardName?: string; readonly from: ZoneId; readonly to: ZoneId; readonly owner: SeatId; readonly controller: SeatId }
+  | { readonly seq: number; readonly type: 'zone_changed'; readonly isToken?: boolean; readonly destroyed?: boolean; readonly objectId: ObjectId; readonly cardName?: string; readonly from: ZoneId; readonly to: ZoneId; readonly owner: SeatId; readonly controller: SeatId }
   | { readonly seq: number; readonly type: 'spell_cast'; readonly objectId: ObjectId; readonly cardName: string; readonly caster: SeatId; readonly targets: readonly (ObjectId | SeatId)[]; readonly xValue?: number; readonly isCopy?: boolean }
   | { readonly seq: number; readonly type: 'ability_activated'; readonly stackObjectId: ObjectId; readonly sourceId: ObjectId; readonly controller: SeatId; readonly description: string; readonly targets: readonly (ObjectId | SeatId)[] }
   | { readonly seq: number; readonly type: 'ability_triggered'; readonly stackObjectId: ObjectId; readonly sourceId: ObjectId; readonly controller: SeatId; readonly description: string }
   | { readonly seq: number; readonly type: 'stack_resolved'; readonly stackObjectId: ObjectId; readonly cardName?: string; readonly countered?: boolean; readonly fizzled?: boolean }
+  | { readonly seq: number; readonly type: 'regenerated'; readonly objectId: ObjectId; readonly cardName: string }
   | { readonly seq: number; readonly type: 'permanent_tapped'; readonly objectId: ObjectId; readonly tapped: boolean }
   | { readonly seq: number; readonly type: 'damage_dealt'; readonly sourceId: ObjectId; readonly targetId: ObjectId | SeatId; readonly amount: number; readonly isCombat: boolean }
   | { readonly seq: number; readonly type: 'damage_prevented'; readonly sourceId: ObjectId; readonly targetId: ObjectId | SeatId; readonly preventedAmount: number; readonly preventionSourceId: ObjectId }

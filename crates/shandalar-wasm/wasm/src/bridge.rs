@@ -170,7 +170,9 @@ pub fn format_keyword(kw: &Keyword) -> String {
         Keyword::Fear => "Fear".into(),
         Keyword::Landwalk(land) => format!("{land}walk"),
         Keyword::Protection(c) => format!("Protection from {}", c.word().to_lowercase()),
-        other => format!("{other:?}"),
+        Keyword::Enchant(_) => "Enchant".into(),
+        Keyword::AllMustBlock(_) => "Must be blocked by all able creatures".into(),
+        other => format!("{other:?}").split(['(', '{']).next().unwrap_or("").trim().into(),
     }
 }
 
@@ -556,6 +558,9 @@ pub fn map_events(
                 out.push(DuelEventDto::ZoneChanged {
                     seq: next_seq(seq),
                     object_id: obj_id_str(*to),
+                    is_token: (obj.token || (*from_zone == Zone::Battlefield && g.obj(*from).token)).then_some(true),
+                    destroyed: (*from_zone == Zone::Battlefield && raw_events.iter().any(|e|
+                        matches!(e, Event::Destroyed { card, .. } if card == from))).then_some(true),
                     card_name: name,
                     from: map_zone(*from_zone),
                     to: map_zone(*to_zone),
@@ -627,6 +632,13 @@ pub fn map_events(
                     card_name: name,
                     countered: matches!(ev, Event::Countered { .. }).then_some(true),
                     fizzled: matches!(ev, Event::Fizzled { .. }).then_some(true),
+                });
+            }
+            Event::Regenerated { card } => {
+                out.push(DuelEventDto::Regenerated {
+                    seq: next_seq(seq),
+                    object_id: obj_id_str(*card),
+                    card_name: g.chars(*card).name.clone(),
                 });
             }
             Event::Tapped { card } => {

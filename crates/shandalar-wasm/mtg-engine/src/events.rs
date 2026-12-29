@@ -149,6 +149,7 @@ pub enum Event {
     UnlessCostPaid { player: PlayerId, source: ObjectId, cost: crate::card::Cost, paid: bool },
     /// 被消灭（`card` 是离场前的对象；`by`：做这件事的咒语或异能的操控者）
     Destroyed { card: ObjectId, by: Option<PlayerId> },
+    Regenerated { card: ObjectId },
     /// 搜了（`owner` 的）牌库
     LibrarySearched { player: PlayerId, owner: PlayerId },
     /// 搜牌库一张都没找到（`source`：让他搜的咒语或异能）。`empty`：能搜的范围里根本没有符合的牌；

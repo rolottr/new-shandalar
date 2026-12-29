@@ -890,6 +890,7 @@ impl Game {
     /// 重生（701.15）：横置、移除伤害、移出战斗。
     pub(crate) fn regenerate_in_place(&mut self, id: ObjectId) {
         self.cnt_note_regenerated(id);
+        self.emit(Event::Regenerated { card: id });
         let o = self.obj_mut(id);
         o.damage = 0;
         o.deathtouched = false;
