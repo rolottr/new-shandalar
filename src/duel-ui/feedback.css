@@ -110,6 +110,15 @@
   outline-offset: -2px;
   box-shadow: 0 0 7px #ffc14f;
 }
+.sh-seat-board .sh-tcard.sh-preview-target {
+  scroll-margin-inline: calc(var(--name-space, 10px) / 2 + 4px);
+  outline: 3px solid #ffdc65;
+  outline-offset: 1px;
+}
+.sh-card-slot[data-name]:has(> .sh-preview-target)::after {
+  background: #ffdc65;
+  color: #241306;
+}
 .sh-stack-picker .sh-target-tray-btn {
   white-space: normal;
   text-align: left;

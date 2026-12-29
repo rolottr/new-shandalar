@@ -16,6 +16,8 @@ export class SpellPreview {
   private queue: SpellNotice[] = [];
   private face?: CardFaceHandle;
   private timer?: number;
+  private expiresAt = 0;
+  private remainingMs = 0;
   private readonly element = document.createElement('button');
 
   constructor(
@@ -76,20 +78,46 @@ export class SpellPreview {
         <small>Inspect card</small>
       </span>`;
     this.face = mountCardFace(this.element.querySelector('.sh-preview-face')!, { cardName }, 'inspect');
-    // Reveal off-screen targets once, so later manual scrolling still works.
-    for (const target of this.element.parentElement!.querySelectorAll('.sh-seat-board .sh-preview-target')) {
+    // Let the scroll cues reserve space before measuring the target's lane.
+    requestAnimationFrame(() => {
+      if (this.queue[0] === current) this.revealTargets();
+    });
+    this.remainingMs = readingTime[speed];
+    this.setPaused(false);
+  }
+
+  revealTargets(): void {
+    const arena = this.element.parentElement;
+    if (!arena || !this.active) return;
+    for (const target of arena.querySelectorAll('.sh-seat-board .sh-preview-target')) {
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
+  }
+
+  setPaused(paused: boolean): void {
+    if (!this.face) return;
+    if (paused) {
+      if (this.timer !== undefined) {
+        window.clearTimeout(this.timer);
+        this.timer = undefined;
+        this.remainingMs = Math.max(0, this.expiresAt - performance.now());
+      }
+      return;
+    }
+    if (this.timer !== undefined) return;
+    this.expiresAt = performance.now() + this.remainingMs;
     this.timer = window.setTimeout(() => {
+      this.timer = undefined;
       this.face?.dispose();
       this.face = undefined;
       this.queue.shift();
       this.showNext();
-    }, readingTime[speed]);
+    }, this.remainingMs);
   }
 
   clear(): void {
     window.clearTimeout(this.timer);
+    this.timer = undefined;
     this.face?.dispose();
     this.face = undefined;
     this.queue = [];
