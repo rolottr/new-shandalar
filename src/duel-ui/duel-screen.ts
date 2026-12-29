@@ -253,6 +253,7 @@ export class DuelScreen {
   private editingStopsFor: SeatId | null = null;
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private observing: {
+    previous: ObservableDuelView | null;
     remaining: readonly ObservableDuelView[];
     view: ObservableDuelView;
     decision: DuelDecision;
@@ -565,7 +566,7 @@ export class DuelScreen {
     // real intermediate boards without exposing the following decision or
     // injecting synthetic actions into a replay or a saved game.
     if (nextDecision && !nextView.outcome && result?.automaticSteps?.length) {
-      this.observing = { remaining: result.automaticSteps, view: nextView, decision: nextDecision, events };
+      this.observing = { previous: this.view, remaining: result.automaticSteps, view: nextView, decision: nextDecision, events };
       this.advanceObservation();
     } else {
       this.recordEvents(events, nextView);
@@ -583,7 +584,7 @@ export class DuelScreen {
       this.setDecisionView(frame, null);
     } else {
       this.observing = null;
-      this.recordEvents(pending.events, pending.view);
+      this.recordEvents(pending.events, pending.view, pending.previous);
       this.setDecisionView(pending.view, pending.decision);
     }
   }
@@ -1336,9 +1337,18 @@ export class DuelScreen {
     }
   }
 
-  private recordEvents(events: readonly DuelEvent[], nextView: ObservableDuelView): void {
+  private recordEvents(events: readonly DuelEvent[], nextView: ObservableDuelView, prior = this.view): void {
     // Removed permanents still have names in the prior view. New spells have their splits on the next stack.
-    const names = new Map(this.view?.battlefield.map((p) => [p.objectId, p.cardName]));
+    const names = new Map([...(prior?.battlefield ?? []), ...(prior?.stack ?? []),
+      ...nextView.battlefield, ...nextView.stack].map(p => [p.objectId, p.cardName]));
+    for (const ev of events) {
+      if (ev.type === 'spell_cast') names.set(ev.objectId, ev.cardName);
+      if (ev.type === 'stack_resolved' && ev.cardName) names.set(ev.stackObjectId, ev.cardName);
+    }
+    const resolutions = events.filter(e => e.type === 'stack_resolved' && !e.fizzled && !e.countered);
+    const resolved = resolutions.length === 1 && resolutions[0]?.type === 'stack_resolved' ? resolutions[0].cardName : null;
+    const trigger = resolved && ['Venom', 'Thicket Basilisk', 'Cockatrice'].includes(resolved)
+      && events.some(e => e.type === 'regenerated' || (e.type === 'zone_changed' && e.destroyed)) ? resolved : null;
     const combat: string[] = [];
     const losses: string[] = [];
     let pause = 0;
@@ -1348,18 +1358,28 @@ export class DuelScreen {
         this.recordSpell(ev.seq, item ?? {
           controller: ev.caster, cardName: ev.cardName, targets: ev.targets,
           description: ev.cardName + (ev.xValue == null ? '' : ' (X=' + ev.xValue + ')'),
-        }, this.view ?? nextView);
+        }, prior ?? nextView);
         continue;
       }
-      const formatted = formatDuelEventLog(ev, names);
+      if (trigger && ev.type === 'stack_resolved' && ev.cardName === trigger) continue;
+      const formatted = formatDuelEventLog(ev, names, trigger);
       if (formatted) {
         this.battleLog.push({ seq: ev.seq, ...formatted });
-        if (ev.type === 'stack_resolved' && !this.spellPreview.active) this.showToast(formatted.text, 'info');
+        if (!this.spellPreview.active && (ev.type === 'stack_resolved' || ev.type === 'regenerated' ||
+            (trigger && ev.type === 'zone_changed' && ev.destroyed))) this.showToast(formatted.text, 'info');
         if (ev.type === 'combat_attackers_declared' || ev.type === 'combat_blockers_declared') {
           pause = 850;
         }
         if (ev.type === 'damage_dealt' && ev.isCombat) combat.push(formatted.text);
         if (ev.type === 'zone_changed') losses.push(formatted.text);
+      }
+    }
+    if (events.length && prior) {
+      for (const card of nextView.battlefield) {
+        const previous = prior.battlefield.find(p => p.objectId === card.objectId);
+        if (!previous || previous.controller === card.controller) continue;
+        const who = card.controller === 'player' ? 'You' : 'Foe';
+        this.battleLog.push({ seq: nextView.lastEventSeq, tone: 'spell', text: `${who} gained control of ${card.cardName}.` });
       }
     }
     if (combat.length) {
@@ -5002,7 +5022,7 @@ function computeAutoManaPayment(remainingCost: string, pool: ManaPool): Partial<
   return payment;
 }
 
-function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>): { text: string; tone: LogEntry['tone'] } | null {
+function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>, trigger: string | null): { text: string; tone: LogEntry['tone'] } | null {
   switch (ev.type) {
     case 'turn_started':
       return {
@@ -5020,9 +5040,30 @@ function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>)
         text: `${ev.cardName ?? 'Spell'} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
         tone: 'spell',
       };
-    case 'zone_changed':
-      return ev.from === 'battlefield' && ev.to === 'graveyard' && ev.cardName
-        ? { text: `${ev.cardName} went to the graveyard.`, tone: 'damage' } : null;
+    case 'regenerated':
+      return { text: `${ev.cardName} regenerated${trigger ? ' against ' + trigger : ''}.`, tone: 'spell' };
+    case 'zone_changed': {
+      if (!ev.cardName) return null;
+      const owner = ev.owner === 'player' ? 'your' : 'the foe’s';
+      if (ev.isToken && ev.to === 'battlefield') return { text: `${ev.cardName} entered the battlefield.`, tone: 'spell' };
+      if (ev.destroyed && trigger) {
+        const result = ev.isToken ? 'It ceased to exist.' : `It went to ${owner} graveyard.`;
+        return { text: `${trigger} destroyed ${ev.cardName}. ${result}`, tone: 'damage' };
+      }
+      if (ev.isToken && ev.from === 'battlefield') return { text: `${ev.cardName} left the battlefield and ceased to exist.`, tone: 'damage' };
+      if (ev.from === 'battlefield' && ev.to === 'graveyard') {
+        return { text: `${ev.cardName} ${ev.destroyed ? 'was destroyed and ' : ''}went to ${owner} graveyard.`, tone: 'damage' };
+      }
+      if (ev.to === 'exile') return { text: `${ev.cardName} was exiled.`, tone: 'spell' };
+      if (ev.to === 'hand' && ['battlefield', 'graveyard', 'exile'].includes(ev.from)) {
+        return { text: `${ev.cardName} returned from ${ev.from === 'exile' ? '' : 'the '}${ev.from} to ${owner} hand.`, tone: 'spell' };
+      }
+      if (ev.to === 'battlefield' && (ev.from === 'graveyard' || ev.from === 'exile')) {
+        const controller = ev.controller === 'player' ? 'your' : 'the foe’s';
+        return { text: `${ev.cardName} returned from ${ev.from === 'exile' ? 'exile' : owner + ' graveyard'} under ${controller} control.`, tone: 'spell' };
+      }
+      return null;
+    }
     case 'damage_dealt': {
       const target = ev.targetId === 'player' ? 'you' : ev.targetId === 'opponent' ? 'opponent'
         : names.get(ev.targetId) ?? 'a permanent';
