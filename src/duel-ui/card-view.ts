@@ -323,9 +323,10 @@ export function tuckAttachments(
 ): HTMLElement {
   if (!cards) return slot;
   const group = document.createElement('div');
-  group.className = 'sh-enchanted';
+  group.className = 'sh-enchanted' + (cards.length > 1 || slot.classList.contains('sh-card-slot--land') ? ' is-side' : '');
   const row = document.createElement('div');
   row.className = 'sh-aura-row';
+  row.style.setProperty('--aura-rows', String(Math.min(cards.length, 3)));
   for (const { card, parent } of cards) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -392,9 +393,11 @@ export function createPermanentElement(
 
   el.dataset.objectId = perm.objectId;
   el.dataset.cardName = perm.cardName;
+  const owner = perm.owner === perm.controller ? '' : perm.owner === 'player' ? 'Owned by you' : 'Owned by foe';
+  if (owner) el.title = owner;
   el.setAttribute(
     'aria-label',
-    `${perm.cardName}${isCreature ? ` ${perm.power}/${perm.toughness}` : ''}${perm.tapped ? ' (tapped)' : ''}`,
+    `${perm.cardName}${isCreature ? ` ${perm.power}/${perm.toughness}` : ''}${perm.tapped ? ' (tapped)' : ''}${owner ? ', ' + owner : ''}`,
   );
 
   // Keep the live numbers legible on small or rotated scans.
@@ -758,6 +761,7 @@ export function formatLivePermanentStatus(
 ): string {
   if (!perm) return '';
   const parts: string[] = [];
+  if (perm.owner !== perm.controller) parts.push(perm.owner === 'player' ? 'Owned by you' : 'Owned by foe');
   if (perm.power !== null && perm.toughness !== null) {
     const effT = perm.toughness - perm.damageMarked;
     const baseP = entry?.power != null ? Number(entry.power) : perm.power;

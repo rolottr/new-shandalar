@@ -605,8 +605,13 @@ export class DuelScreen {
   }
 
   private ensureDefaultZoomCard(): void {
-    if (this.activeZoom) return;
     if (!this.view) return;
+    if (this.activeZoom?.objectId) {
+      const id = this.activeZoom.objectId;
+      if (this.view.self.hand.some(c => c.objectId === id) || this.view.stack.some(c => c.objectId === id) ||
+          this.view.battlefield.some(c => c.objectId === id)) return;
+    }
+    this.activeZoom = null;
     const topStack = this.view.stack[this.view.stack.length - 1];
     if (topStack) {
       const entry = cardArtLoader.getEntry(topStack.cardName);
@@ -626,6 +631,7 @@ export class DuelScreen {
     if (firstHand) {
       const entry = cardArtLoader.getEntry(firstHand.cardName);
       this.activeZoom = {
+        objectId: firstHand.objectId,
         cardName: firstHand.cardName,
         colors: firstHand.colors,
         typeLine: firstHand.typeLine,
@@ -2040,7 +2046,18 @@ export class DuelScreen {
   private layoutPhaseTrack(offset: number | null): void {
     const track = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
     if (!track?.clientWidth) return;
-    this.root.style.setProperty('--sh-toast-top', `${track.getBoundingClientRect().bottom + 4}px`);
+    const hand = this.boardShell.querySelector('.sh-opp-hand-strip')?.getBoundingClientRect();
+    const dock = this.boardShell.querySelector('.sh-zoom-dock')?.getBoundingClientRect();
+    const tip = this.boardShell.querySelector('.sh-phase-tip')?.getBoundingClientRect();
+    const tools = this.boardShell.querySelector('.sh-felt-status-bar .sh-duel-tools')?.getBoundingClientRect();
+    const space = tip && tools && tip.width && tools.y < tip.bottom ? tools.x - tip.x - 6 : 0;
+    const region = tip && space >= 160 ? new DOMRect(tip.x, tip.y, space, tip.height)
+      : (hand && hand.height >= 40) || !dock?.width ? hand : dock;
+    if (region) {
+      this.root.style.setProperty('--sh-toast-top', `${region.y + region.height / 2}px`);
+      this.root.style.setProperty('--sh-toast-left', `${region.x + region.width / 2}px`);
+      this.root.style.setProperty('--sh-toast-width', `${Math.min(region.width - 6, 560)}px`);
+    }
     const arrows = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
     const ribbon = track.parentElement!;
     ribbon.classList.remove('is-paged');
@@ -2606,6 +2623,7 @@ export class DuelScreen {
     el.addEventListener('pointerenter', () => {
       const entry = cardArtLoader.getEntry(card.cardName);
       this.setLeftZoom({
+        objectId: card.objectId,
         cardName: card.cardName,
         colors: card.colors,
         typeLine: card.typeLine,
@@ -2640,6 +2658,7 @@ export class DuelScreen {
 
       const entry = cardArtLoader.getEntry(card.cardName);
       this.setLeftZoom({
+        objectId: card.objectId,
         cardName: card.cardName,
         colors: card.colors,
         typeLine: card.typeLine,
@@ -3071,14 +3090,14 @@ export class DuelScreen {
                       `;
                     }
                     return `
-                      <button type="button" class="sh-tcard sh-mull-card" aria-label="Inspect ${escapeHtml(c.cardName)}" data-inspect-card="${escapeHtml(c.cardName)}">
+                      <button type="button" class="sh-tcard sh-mull-card" aria-label="Inspect ${escapeHtml(c.cardName)}" data-inspect-card="${escapeHtml(c.cardName)}" data-object-id="${escapeHtml(c.objectId)}">
                         ${renderCardFacePlaceholderHtml({ cardName: c.cardName }, 'hand', 'sh-tcard-face')}
                       </button>
                     `;
                   })
                   .join('')}
                 ${needBottom > 0 ? dec.hand.map(c => `
-                  <button type="button" class="sh-mull-inspect" aria-label="Inspect ${escapeHtml(c.cardName)}" data-inspect-card="${escapeHtml(c.cardName)}">View</button>
+                  <button type="button" class="sh-mull-inspect" aria-label="Inspect ${escapeHtml(c.cardName)}" data-inspect-card="${escapeHtml(c.cardName)}" data-object-id="${escapeHtml(c.objectId)}">View</button>
                 `).join('') : ''}
               </div>
               <div class="sh-modal-actions">
@@ -3735,6 +3754,7 @@ export class DuelScreen {
       el.addEventListener('pointerenter', () => {
         const entry = cardArtLoader.getEntry(name);
         this.setLeftZoom({
+          objectId: el.dataset.objectId,
           cardName: name,
           colors: entry?.colors,
           typeLine: entry?.typeLine,
@@ -3753,6 +3773,7 @@ export class DuelScreen {
         }
         const entry = cardArtLoader.getEntry(name);
         this.setLeftZoom({
+          objectId: el.dataset.objectId,
           cardName: name,
           colors: entry?.colors,
           typeLine: entry?.typeLine,
@@ -3830,6 +3851,7 @@ export class DuelScreen {
         if (!name) return;
         const entry = cardArtLoader.getEntry(name);
         this.setLeftZoom({
+          objectId: btn.dataset.mulliganBottom,
           cardName: name,
           colors: entry?.colors,
           typeLine: entry?.typeLine,

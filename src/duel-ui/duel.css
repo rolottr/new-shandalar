@@ -1577,6 +1577,43 @@
   font: bold 11px/1 var(--sh-font-body);
   white-space: nowrap;
 }
+/* Short lanes need the full card height. Put the exposed names on the
+   left edge of the host and start another column after three attachments. */
+@container battlefield (max-width: 660px) or (max-height: 415px) {
+  .sh-enchanted.is-side {
+    --tuck-space: 0px;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 4px;
+  }
+  .sh-lane > .sh-enchanted.is-side > .sh-card-slot { margin: 0; }
+  .is-side .sh-aura-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(var(--aura-rows), minmax(0, 1fr));
+    gap: 3px;
+  }
+  .is-side .sh-aura-row::before { inset: 3px -9px 3px 4px; }
+  .is-side .sh-aura-tuck {
+    height: clamp(24px, (100cqh - 6px) / var(--aura-rows), 44px);
+    min-width: 88px;
+    max-width: 124px;
+    padding: 0 4px;
+    white-space: normal;
+    border-top-width: 2px;
+    border-left: 4px solid var(--rim);
+    line-height: 1;
+  }
+}
+@container battlefield (max-height: 300px) {
+  .sh-enchanted:not(.is-side) {
+    --tuck-space: 0px;
+    grid-template-columns: auto auto;
+    align-items: center;
+  }
+  .sh-enchanted:not(.is-side) .sh-aura-row::before { inset: 3px -9px 3px 4px; }
+  .sh-enchanted:not(.is-side) .sh-aura-tuck { height: 44px; }
+}
 .sh-aura-tuck[data-color="R"] { --rim: #db6c4a; }
 .sh-aura-tuck[data-color="G"] { --rim: #61b88c; }
 .sh-aura-tuck[data-color="U"] { --rim: #78b9e1; }
@@ -2286,14 +2323,16 @@
   pointer-events: none;
   position: fixed;
   top: var(--sh-toast-top, 48px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: var(--sh-toast-left, 50%);
+  transform: translate(-50%, -50%);
   z-index: 75;
   padding: 7px 14px;
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--sh-gold-bright);
 }
+.sh-duel-root:has(.sh-duel-toast) .sh-phase-tip { visibility: hidden; }
+.sh-duel-root:has(.sh-modal-backdrop) .sh-duel-toast.is-info { display: none; }
 .sh-duel-toast.is-warn { color: #ffb3a3; border-color: #c94632; }
 
 /* ==========================================================================
@@ -2734,7 +2773,13 @@
 }
 .sh-duel-root .sh-target-bar:focus { outline: none; }
 .sh-duel-root [data-action="review-empty-target"] { color: #dacba9; }
-.sh-duel-toast { width: max-content; max-width: min(94vw, 560px); text-align: center; }
+.sh-duel-toast {
+  width: max-content;
+  max-width: var(--sh-toast-width, min(94vw, 560px));
+  padding: 4px 8px;
+  line-height: 1.15;
+  text-align: center;
+}
 @media (pointer: coarse) {
   .sh-duel-root .sh-modal-actions [data-action="back-to-targets"],
   .sh-duel-root .sh-modal-actions [data-action="confirm-empty-target"] { min-height: 44px; }
@@ -2783,4 +2828,16 @@
     overscroll-behavior-x: contain;
   }
   .sh-seat-board.is-crowded:has(.sh-enchanted) .sh-lane { display: contents; }
+}
+
+
+@container battlefield (min-height: 416px) and (max-width: 480px) {
+  .sh-seat-board:has(.sh-lane--perms .sh-enchanted) {
+    grid-template-rows: minmax(0, .9fr) minmax(0, 1.1fr);
+  }
+  .sh-seat-board[data-zone="player-board"]:has(.sh-lane--perms .sh-enchanted) {
+    grid-template-rows: minmax(0, 1.1fr) minmax(0, .9fr);
+  }
+  .sh-seat-board:has(.sh-enchanted) .sh-lane--perms { gap: 7px; padding-inline: 5px; }
+  .sh-lane--perms > .sh-enchanted:not(.is-side) .sh-aura-tuck { padding-inline: 3px; }
 }
