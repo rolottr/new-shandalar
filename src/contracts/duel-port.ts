@@ -305,6 +305,7 @@ export type DuelDecision =
     }
   | {
       readonly kind: 'yes_no';
+      readonly sylvanPayment?: { readonly cardId: ObjectId | null; readonly lifeCost: number };
       readonly seat: SeatId;
       readonly sourceId?: ObjectId;
       readonly prompt: string;

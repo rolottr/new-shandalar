@@ -453,6 +453,7 @@
   background: #1b140ef2;
   border: 2px ridge #cfaa65;
 }
+.ow-pause-cue [data-hud="gate-warning"] { color: #ffba90; font-weight: bold; }
 .ow-pause-cue strong { color: #ffd885; margin-right: 6px; }
 .ow-viewport:has(.ow-pause-cue:not([hidden])) .ow-toast-stack { bottom: 60px; }
 

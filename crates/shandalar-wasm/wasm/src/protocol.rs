@@ -364,6 +364,13 @@ pub struct ModalOptionDto {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SylvanPaymentDto {
+    pub card_id: Option<ObjectIdStr>,
+    pub life_cost: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DuelDecisionDto {
     #[serde(rename_all = "camelCase")]
@@ -464,6 +471,8 @@ pub enum DuelDecisionDto {
         #[serde(skip_serializing_if = "Option::is_none")]
         source_id: Option<ObjectIdStr>,
         prompt: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sylvan_payment: Option<SylvanPaymentDto>,
     },
     #[serde(rename_all = "camelCase")]
     ChooseManaPayment {

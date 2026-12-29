@@ -278,7 +278,11 @@ export class DuelScreen {
   private selectedTargetsByReq: (ObjectId | SeatId)[][] = [];
 
   // Combat tentative state
-  private ignoreAttackTapUntil = 0;
+  private attackReadyAt = 0;
+  private clearedAttackers = false;
+  private confirmingSkipAttack = false;
+  private confirmingLifePayment = false;
+  private paymentReadyAt = 0;
   private selectedAttackerIds = new Set<ObjectId>();
   private selectedBlockerPairs = new Map<ObjectId, ObjectId>();
   private activeBlockerForAssign: ObjectId | null = null;
@@ -586,6 +590,9 @@ export class DuelScreen {
     this.editingStopsFor = null;
     this.view = nextView;
     this.decision = nextDecision;
+    if (nextDecision?.kind === 'yes_no' && nextDecision.sylvanPayment) {
+      this.paymentReadyAt = performance.now() + 450;
+    }
     if (!nextView.stack.length) this.stackDrawerExpanded = false;
 
     this.resetTransientSelectionState();
@@ -756,6 +763,10 @@ export class DuelScreen {
     this.targetRequirementIndex = 0;
     this.selectedTargetsByReq = [];
     this.confirmingEmptyTarget = false;
+    this.confirmingLifePayment = false;
+    this.clearedAttackers = false;
+    this.confirmingSkipAttack = false;
+    this.attackReadyAt = 0;
     this.selectedAttackerIds.clear();
     this.selectedBlockerPairs.clear();
     this.activeBlockerForAssign = null;
@@ -2062,7 +2073,7 @@ export class DuelScreen {
     }
     if (stopped) return 'Stopped';
     if (this.fullControl) return 'Held';
-    if (this.keepCurrentPriority && !view.stack.length) return 'Done to pass';
+    if (this.keepCurrentPriority && !view.stack.length) return 'Pass when ready';
     if (this.shouldSmartAutoPass(dec)) return '';
     return view.stack.length ? 'Priority' : 'Play available';
   }
@@ -2135,7 +2146,7 @@ export class DuelScreen {
 
     if (dec.kind === 'priority') {
       const automatic = !this.fullControl && this.shouldSmartAutoPass(dec);
-      const label = automatic ? 'Auto…' : view.stack.length ? 'Pass' : 'Done';
+      const label = automatic ? 'Auto…' : view.stack.length || view.activeSeat === 'opponent' ? 'Pass' : 'Done';
       return `<button type="button" class="${cls}" data-action="primary">${label}${kbd('Space')}</button>`;
     }
 
@@ -2614,7 +2625,7 @@ export class DuelScreen {
       if (this.busy) return;
 
       if (!action) {
-        if (window.innerWidth <= 520) {
+        if (window.innerWidth <= 600) {
           this.mobileZoomModal.show(card);
         }
         return;
@@ -2664,7 +2675,7 @@ export class DuelScreen {
 
       const dec = this.decision;
       if (!dec || dec.seat !== 'player') {
-        if (window.innerWidth <= 520) this.mobileZoomModal.show(perm);
+        if (window.innerWidth <= 600) this.mobileZoomModal.show(perm);
         return;
       }
 
@@ -2750,7 +2761,7 @@ export class DuelScreen {
 
       if (dec.kind === 'choose_targets') {
         this.showToast('Choose a highlighted card or player.', 'info');
-      } else if (window.innerWidth <= 520) {
+      } else if (window.innerWidth <= 600) {
         this.mobileZoomModal.show(perm);
       }
     });
@@ -2822,6 +2833,11 @@ export class DuelScreen {
     }
 
     if (dec.kind === 'declare_attackers') {
+      if (!this.selectedAttackerIds.size && this.clearedAttackers && !this.confirmingSkipAttack) {
+        this.confirmingSkipAttack = true;
+        this.render();
+        return;
+      }
       const defendingSeat: SeatId = dec.defendingSeats[0] ?? 'opponent';
       const attackers: AttackerDeclaration[] = Array.from(this.selectedAttackerIds).map(
         (attackerId) => ({ attackerId, defendingSeat }),
@@ -2945,6 +2961,17 @@ export class DuelScreen {
     const cancel = this.canCancelPlay
       ? '<button type="button" class="sh-bevel-btn" data-action="cancel-cast">Cancel</button>'
       : '';
+    if (this.confirmingSkipAttack && dec.kind === 'declare_attackers') {
+      return `<div class="sh-modal-backdrop">
+        <div class="sh-modal stone-frame" role="alertdialog" aria-modal="true" aria-labelledby="skip-attack-title">
+          <h2 class="sh-modal-title" id="skip-attack-title">Declare no attackers?</h2>
+          <div class="sh-modal-actions">
+            <button type="button" class="sh-bevel-btn" data-action="back-to-attackers">Choose attackers</button>
+            <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="skip-attack">No Attacks</button>
+          </div>
+        </div>
+      </div>`;
+    }
     if (this.confirmingEmptyTarget && dec.kind === 'choose_targets') {
       const cost = dec.requirements[this.targetRequirementIndex]?.paymentByCount?.[0]?.manaCost;
       const message = cost
@@ -3100,6 +3127,26 @@ export class DuelScreen {
         `;
 
       case 'yes_no':
+        if (dec.sylvanPayment) {
+          const { cardId, lifeCost } = dec.sylvanPayment;
+          const name = escapeHtml(view.self.hand.find(c => c.objectId === cardId)?.cardName || 'this card');
+          const after = view.self.life - lifeCost;
+          const lethal = after <= 0;
+          const confirm = lethal && this.confirmingLifePayment;
+          return `<div class="sh-modal-backdrop">
+            <div class="sh-modal sh-payment stone-frame" role="alertdialog" aria-modal="true" aria-labelledby="pay-title" aria-describedby="pay-details">
+              <h2 class="sh-modal-title" id="pay-title">${confirm ? 'Confirm lethal payment' : 'Sylvan Library'} · ${name}</h2>
+              <p class="sh-modal-sub" id="pay-details">
+                Pay ${lifeCost} life to keep ${name}, or put it on top of your library for free.
+                <strong class="${lethal ? 'is-lethal' : ''}">Life drops from ${view.self.life} to ${after}.${lethal ? ' You will lose the duel.' : ''}</strong>
+              </p>
+              <div class="sh-modal-actions${confirm ? ' is-confirming' : ''}">
+                <button type="button" class="sh-bevel-btn" data-yesno="no">Return to top</button>
+                <button type="button" class="sh-bevel-btn sh-bevel-btn--${lethal ? 'danger' : 'primary'}" data-yesno="yes">${confirm ? 'Pay and lose' : 'Pay ' + lifeCost + ' life' + (lethal ? '…' : '')}</button>
+              </div>
+            </div>
+          </div>`;
+        }
         return `
           <div class="sh-modal-backdrop">
             <div class="sh-modal stone-frame">
@@ -3674,7 +3721,7 @@ export class DuelScreen {
           power: entry?.power ?? null,
           toughness: entry?.toughness ?? null,
         });
-        if (window.innerWidth <= 520 || el.closest('.sh-modal, .sh-battle-log')) {
+        if (window.innerWidth <= 600 || el.closest('.sh-modal, .sh-battle-log')) {
           this.mobileZoomModal.show({
             cardName: name,
             manaCost: entry?.manaCost,
@@ -3684,6 +3731,21 @@ export class DuelScreen {
         }
       });
     });
+
+    // Keep repeated taps from acting on a new decision in the same slot.
+    // Re-rendering or rotating must not restart the waiting period.
+    const armAt = (button: HTMLButtonElement, readyAt: number) => {
+      const delay = readyAt - performance.now();
+      if (delay <= 0) return;
+      button.disabled = true;
+      window.setTimeout(() => {
+        if (button.isConnected) button.disabled = false;
+      }, Math.ceil(delay));
+    };
+    this.queryRendered<HTMLButtonElement>('.sh-attack-actions [data-action="primary"]')
+      .forEach(btn => armAt(btn, this.attackReadyAt));
+    const payment = this.modalHost.querySelector<HTMLButtonElement>('.sh-payment [data-yesno="yes"]');
+    if (payment) armAt(payment, this.paymentReadyAt);
 
     // Never let the second tap of a double-tap spend the card.
     const spend = this.modalHost.querySelector<HTMLButtonElement>('[data-action="confirm-empty-target"]');
@@ -3696,10 +3758,8 @@ export class DuelScreen {
       el.addEventListener('click', (ev) => {
         if (!el.isConnected) return;
         const act = el.dataset.action;
-        if (act === 'primary' && ev.detail && ev.timeStamp < this.ignoreAttackTapUntil &&
-            this.decision?.kind === 'declare_attackers') return;
         if (ev.detail && (act === 'attack-all' || act === 'clear-attackers')) {
-          this.ignoreAttackTapUntil = ev.timeStamp + 500;
+          this.attackReadyAt = performance.now() + 250;
         }
         if (act === 'close-menu-backdrop') {
           if (ev.target !== el) return;
@@ -3832,7 +3892,17 @@ export class DuelScreen {
     // Yes / No
     this.queryRendered<HTMLElement>('[data-yesno]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        void this.submitChoice({ kind: 'yes_no', answer: btn.dataset.yesno === 'yes' });
+        const dec = this.decision;
+        if (this.busy || !btn.isConnected || dec?.kind !== 'yes_no') return;
+        const answer = btn.dataset.yesno === 'yes';
+        if (answer && dec.sylvanPayment && !this.confirmingLifePayment &&
+            this.view && dec.sylvanPayment.lifeCost >= this.view.self.life) {
+          this.confirmingLifePayment = true;
+          this.paymentReadyAt = performance.now() + 450;
+          this.render();
+          return;
+        }
+        void this.submitChoice({ kind: 'yes_no', answer });
       });
     });
 
@@ -3909,7 +3979,15 @@ export class DuelScreen {
         this.render();
         this.scheduleNextAutomaticStep();
         break;
+      case 'skip-attack':
+        if (this.confirmingSkipAttack) this.handlePrimaryAction();
+        break;
+      case 'back-to-attackers':
+        this.confirmingSkipAttack = false;
+        this.render();
+        break;
       case 'clear-attackers':
+        this.clearedAttackers = true;
         this.selectedAttackerIds.clear();
         this.render();
         break;
@@ -4150,13 +4228,13 @@ export class DuelScreen {
     const resolveTargetPoint = (id: ObjectId | SeatId): { x: number; y: number } | null => {
       const r = resolveRect(id);
       if (id === 'opponent') {
-        if (window.innerWidth > 520 && r) {
+        if (window.innerWidth > 600 && r) {
           return { x: Math.max(feltLeft + 8, r.x + r.width + 6), y: r.cy };
         }
         return { x: feltCx, y: feltTop + 5 };
       }
       if (id === 'player') {
-        if (window.innerWidth > 520 && r) {
+        if (window.innerWidth > 600 && r) {
           return { x: Math.max(feltLeft + 8, r.x + r.width + 6), y: r.cy };
         }
         return { x: feltCx, y: feltBottom - 5 };
@@ -4528,7 +4606,7 @@ export class DuelScreen {
         this.handleNamedAction('resume-duel');
         return;
       }
-      if ((this.stackDrawerExpanded && window.innerWidth <= 520) || this.battleLogOpen) {
+      if ((this.stackDrawerExpanded && window.innerWidth <= 600) || this.battleLogOpen) {
         this.stackDrawerExpanded = false;
         this.battleLogOpen = false;
         this.render();
@@ -4542,10 +4620,19 @@ export class DuelScreen {
         this.cancelPlay();
         return;
       }
-      if (this.activeBlockerForAssign || this.selectedBlockerPairs.size || this.selectedAttackerIds.size) {
+      if (this.confirmingSkipAttack) {
+        this.handleNamedAction('back-to-attackers');
+        return;
+      }
+      if (this.confirmingLifePayment) {
+        this.confirmingLifePayment = false;
+        this.paymentReadyAt = performance.now() + 450;
+        this.render();
+        return;
+      }
+      if (this.activeBlockerForAssign || this.selectedBlockerPairs.size) {
         this.activeBlockerForAssign = null;
         this.selectedBlockerPairs.clear();
-        this.selectedAttackerIds.clear();
         this.render();
         return;
       }
@@ -4899,6 +4986,12 @@ function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>)
         text: `Turn ${ev.turnNumber}: ${ev.activeSeat === 'player' ? 'Your Turn' : 'Opponent Turn'}${ev.isExtraTurn ? ' (Extra Turn)' : ''}`,
         tone: 'turn',
       };
+    case 'ability_activated': {
+      const source = names.get(ev.sourceId);
+      const abilities = source ? cardArtLoader.getOracleText(source)?.split('\n').filter(line => line.includes(':')) : [];
+      const detail = abilities?.length === 1 ? ' · ' + abilities[0] : '';
+      return { text: `${ev.controller === 'player' ? 'You' : 'Foe'} activated ${source ?? ev.description}${detail}`, tone: 'spell' };
+    }
     case 'stack_resolved':
       return {
         text: `${ev.cardName ?? 'Spell'} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,

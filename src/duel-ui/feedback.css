@@ -50,8 +50,16 @@
 @media (max-width: 400px) {
   .sh-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-height: 500px) {
-  .sh-choice-grid { max-height: 48dvh; }
+@media (max-height: 655px), (max-width: 430px) {
+  .sh-choice-grid { max-height: min(60dvh, 590px); }
+  .sh-choice-pick .sh-cface-host { width: min(100%, 22dvh); }
+  .sh-choice-pick > strong, .sh-choice-pick > span:not(.sh-choice-source, .sh-cface-host) { display: none; }
+  .sh-choice-pick { padding: 0; }
+  .sh-choice-tile { gap: 3px; }
+}
+@media (max-width: 430px) and (min-height: 656px) {
+  /* Fit two rows of choices and their Inspect buttons on portrait phones. */
+  .sh-choice-pick .sh-cface-host { width: min(100%, max(106px, 13dvh)); }
 }
 
 .sh-zone-panel {
@@ -197,7 +205,7 @@
   }
   .sh-stack-picker .sh-target-tray-btn { max-width: 100%; }
 }
-@media (max-height: 620px) and (min-width: 521px) {
+@media (max-height: 620px) and (min-width: 601px) {
   .sh-felt-arena:has(> .sh-spell-preview) { display: flex; }
   .sh-spell-preview {
     align-self: center;
@@ -214,7 +222,7 @@
   .sh-preview-copy > :nth-child(n+3) { grid-column: 1 / -1; }
   .sh-preview-rules { -webkit-line-clamp: 3; font-size: .84rem; }
 }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-felt-arena:has(> .sh-spell-preview) .sh-felt-side {
     grid-row: 2;
     top: 0;

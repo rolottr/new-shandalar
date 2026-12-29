@@ -10,7 +10,7 @@
  * - Zero battlefield badge soup: normal cards stay clean and readable; ONLY modified /
  *   damaged P/T overrides and active counters show tiny unobtrusive corner numerals.
  * - Dedicated permanent Left-Column Full-Card Zoom panel (Desktop & Fold) + clean
- *   beveled stone Card Zoom modal for Phone (`<=520px`).
+ *   beveled stone Card Zoom modal for Phone (`<=600px`).
  */
 
 import { shandalar1997DuelUrl } from '../contracts/assets';

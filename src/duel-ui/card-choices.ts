@@ -42,7 +42,7 @@ export function renderCardChoices(
     const action = `data-pick-${mode === 'band' ? 'card' : mode}="${escapeHtml(id)}" data-choice-key="pick:${escapeHtml(id)}" aria-pressed="${picked}"`;
     const face = card ? { cardName: card.cardName } : { cardName: '', hidden: true };
     return `<div class="sh-choice-tile stone-inset">
-      <button type="button" class="sh-choice-pick" ${action} ${available && !picked && !available.has(id) ? 'disabled' : ''}>
+      <button type="button" class="sh-choice-pick" aria-label="${name}, ${escapeHtml(info?.location || 'card')} ${index + 1}" ${action} ${available && !picked && !available.has(id) ? 'disabled' : ''}>
         <span class="sh-choice-source">${picked ? '✓ ' : ''}${escapeHtml(info?.location || 'Card')} · ${index + 1}</span>
         ${renderCardFacePlaceholderHtml(face, 'hand')}
         <strong>${name}</strong>

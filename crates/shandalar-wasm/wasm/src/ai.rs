@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use mtg_engine::card::{CardType, CostPart, Keyword};
+use mtg_engine::card::{CardType, Keyword};
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::mana::Color;
 use mtg_engine::{Game, ObjectId, PlayerId, Step, Target};
@@ -121,12 +121,9 @@ pub fn choose(
     let me = g.pending().player().unwrap_or(PlayerId(1));
     // Recheck the actual cost and remaining life for each payment (e.g. both
     // Sylvan Library cards). The optional draw is a separate yes/no decision.
-    if let (DuelDecisionDto::YesNo { .. }, Some(cost)) = (&decision, g.pay_question_cost()) {
-        let life_cost: u32 = cost.parts.iter().filter_map(|part| match part {
-            CostPart::PayLife(n) => Some(*n),
-            _ => None,
-        }).sum();
-        if life_cost > 0 && life_cost >= g.player(me).life.max(0) as u32 {
+    if let (DuelDecisionDto::YesNo { sylvan_payment, .. }, Some(cost)) = (&decision, pending_life_payment(g)) {
+        let reserve = if sylvan_payment.is_some() { sylvan_reserve(g, me) } else { 1 };
+        if (g.player(me).life as i64) - (cost as i64) < reserve as i64 {
             return Ok(AiOutput {
                 choice: PlayerChoiceDto::YesNo { answer: false },
                 should_concede: false,
@@ -191,7 +188,7 @@ pub fn choose(
         DuelDecisionDto::ChooseColor { seat, legal_colors, .. } => {
             choose_color_heuristic(g, *seat, legal_colors)
         }
-        DuelDecisionDto::YesNo { seat, source_id, prompt } => {
+        DuelDecisionDto::YesNo { seat, source_id, prompt, .. } => {
             choose_yes_no_heuristic(g, *seat, source_id.as_deref(), prompt)
         }
         DuelDecisionDto::ChooseManaPayment { available_pool, .. } => {
@@ -2126,6 +2123,25 @@ fn choose_color_heuristic(
         .max_by_key(|c| demand[c.to_engine().index()])
         .unwrap_or(ManaColorDto::R);
     PlayerChoiceDto::ChooseColor { color: best }
+}
+
+// A speculative extra card is not worth entering burn range. Budget for
+// the next attack even if the creatures are tapped now. Use only public
+// permanents, never the opposing hand, library or campaign deck list.
+fn sylvan_reserve(g: &Game, me: PlayerId) -> i32 {
+    let opp = SeatId::from_player_id(me).other().to_player_id();
+    let mut attack = 0;
+    let mut burn = 0;
+    for id in g.permanents_of(opp) {
+        let c = g.chars(id);
+        if c.types.has(CardType::Creature) && !c.has(&Keyword::Defender) {
+            attack += c.power.unwrap_or(0).max(0);
+        }
+        if c.types.has_subtype("Mountain") || c.name == "Mox Ruby" {
+            burn = 3;
+        }
+    }
+    6 + attack + burn + scan_opp_tactical_context(g, opp).pinger_damage
 }
 
 fn choose_yes_no_heuristic(

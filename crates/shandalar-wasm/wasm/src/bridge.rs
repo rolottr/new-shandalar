@@ -1057,7 +1057,13 @@ pub fn build_decision(
                 }
                 _ => {
                     let s = source.map(|x| g.chars(x).name.clone()).unwrap_or_else(|| format!("{purpose:?}"));
-                    format!("{s}: Choose {min}..={max} card(s)")
+                    let count = if min == max { min.to_string() } else { format!("{min}–{max}") };
+                    let noun = if max == 1 { "card" } else { "cards" };
+                    if s == "Sylvan Library" {
+                        format!("{s} · Choose {count} {noun} drawn this turn. For each, pay 4 life or return it to the top of your library.")
+                    } else {
+                        format!("{s}: Choose {count} {noun}")
+                    }
                 }
             };
             Some(DuelDecisionDto::ChooseCards {
@@ -1083,10 +1089,34 @@ pub fn build_decision(
                 .map(|s| g.chars(s).name.clone())
                 .unwrap_or_else(|| format!("{purpose:?}"));
             if options.len() == 2 && matches!((&options[0], &options[1]), (Opt::Yes, Opt::No)) {
+                // RepeatEach stores only the card for this iteration in Remembered.
+                // Send an ID, never a hand name. Only the payer can look it up.
+                let sylvan = src_name == "Sylvan Library";
+                let sylvan_payment = if sylvan {
+                    pending_life_payment(g).map(|life_cost| {
+                        let card_id = source.and_then(|id| g.memory(id)).and_then(|m| {
+                            m.remembered.iter().find_map(|t| match *t {
+                                Target::Object(id) if g.obj(id).zone == Zone::Hand && g.knows(player, id) => Some(obj_id_str(id)),
+                                _ => None,
+                            })
+                        });
+                        SylvanPaymentDto { card_id, life_cost }
+                    })
+                } else {
+                    None
+                };
+                let prompt = if let Some(payment) = &sylvan_payment {
+                    format!("{src_name} · Pay {} life or return the card to the top of your library.", payment.life_cost)
+                } else if sylvan {
+                    format!("{src_name} · Draw two extra cards? Then choose two drawn this turn. For each, pay 4 life or put it back on top of your library.")
+                } else {
+                    format!("{src_name}: Accept optional effect?")
+                };
                 return Some(DuelDecisionDto::YesNo {
                     seat: SeatId::from_player_id(player),
                     source_id: source.map(obj_id_str),
-                    prompt: format!("{src_name}: Accept optional effect?"),
+                    prompt,
+                    sylvan_payment,
                 });
             }
             if !options.is_empty() && options.iter().all(|o| matches!(o, Opt::Color(_))) {
@@ -1542,4 +1572,12 @@ fn color_to_sym(c: Color) -> ManaSymbolDto {
         Color::R => ManaSymbolDto::R,
         Color::G => ManaSymbolDto::G,
     }
+}
+
+pub fn pending_life_payment(g: &Game) -> Option<u32> {
+    let life: u32 = g.pay_question_cost()?.parts.iter().filter_map(|part| match part {
+        CostPart::PayLife(n) => Some(*n),
+        _ => None,
+    }).sum();
+    (life > 0).then_some(life)
 }

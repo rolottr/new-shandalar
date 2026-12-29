@@ -1041,6 +1041,7 @@
   flex-wrap: wrap;
 }
 .sh-turn-num {
+  font-size: clamp(13px, 1.15vw, 17px);
   font-family: var(--sh-font-title);
   font-variant-numeric: tabular-nums lining-nums;
   font-weight: 700;
@@ -1098,7 +1099,7 @@
 }
 .sh-attack-actions { display: grid; gap: 4px; }
 .sh-attack-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.sh-duel-root .sh-attack-edit .sh-bevel-btn { min-width: 0; padding: 0; }
+.sh-duel-root .sh-attack-actions .sh-attack-edit .sh-bevel-btn { min-width: 44px; padding: 0; }
 .sh-duel-tools {
   display: flex;
   gap: 4px;
@@ -1120,7 +1121,7 @@
     min-width: 44px;
   }
 }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-felt-status-bar .sh-duel-tools { display: none; }
   .sh-profile-box { flex: 1 1 232px; min-width: 0; }
   .sh-duel-root .sh-phone-topbar .sh-duel-tools button { padding: 0; }
@@ -1963,6 +1964,16 @@
   flex-wrap: wrap;
 }
 
+.sh-payment .sh-modal-sub { line-height: 1.45; font-size: 1rem; }
+.sh-payment strong { display: block; margin-top: 8px; color: #ffdf97; }
+.sh-payment strong.is-lethal { color: #ffac94; }
+.sh-payment .sh-modal-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.sh-payment .sh-modal-actions.is-confirming [data-yesno="yes"] { grid-row: 1; grid-column: 1; }
+.sh-payment button, [data-action="back-to-attackers"], [data-action="skip-attack"] {
+  min-height: 44px;
+  padding-inline: 5px;
+}
+
 /* Real 5:7 Classic Cards Grid for London Mulligan / Pile Inspector / Choose Cards */
 .sh-mulligan-cards {
   display: grid;
@@ -1983,7 +1994,7 @@
   min-height: 34px;
   font: 14px var(--sh-font-body);
 }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-modal-backdrop:has(.sh-mulligan-cards) { padding: 4px; }
   .sh-modal.sh-modal--mulligan:has(.sh-mulligan-cards) { padding-inline: 7px; }
   .sh-mulligan-cards .sh-bottom-ribbon { font-size: 8px; letter-spacing: 0; }
@@ -2173,7 +2184,7 @@
   color: #fff2ca;
 }
 .sh-modal-actions [data-mulligan] { min-height: 44px; min-width: 100px; }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-outcome-backdrop { padding: 10px; }
   .sh-finale { min-height: 215px; padding-inline: 2px; grid-template-columns: 27% 46% 27%; }
   .sh-final-mage { font-size: 14px; }
@@ -2286,7 +2297,7 @@
 .sh-duel-toast.is-warn { color: #ffb3a3; border-color: #c94632; }
 
 /* ==========================================================================
-   Unfolded Android Fold (521px - 1079px, e.g. 768×820)
+   Unfolded Android Fold (601px - 1079px, e.g. 768×820)
    Keeps authentic Left Carved-Stone Column (210px) + Right Green-Felt Tabletop!
    ========================================================================== */
 
@@ -2315,12 +2326,12 @@
 }
 
 /* ==========================================================================
-   Phone Portrait (<= 520px, e.g. 390×844)
+   Phone Portrait (<= 600px, e.g. 390×844)
    Full-width Green-Felt Tabletop + compact beveled stone top/bottom bars,
    real 5:7 cards with 90° tapping, two-step target tray, tap-to-zoom modal!
    ========================================================================== */
 
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-duel-root {
     --perm-limit: 76px;
     --land-limit: 70px;
@@ -2542,7 +2553,7 @@
   .has-stack .sh-ante-card { width: 30px; height: 42px; }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-phone-playerbar { flex-wrap: wrap; }
   .sh-phone-player-actions { margin-left: auto; }
   .sh-felt-side { max-height: 55%; }
@@ -2571,7 +2582,7 @@
 .sh-board-scroll:disabled { visibility: hidden; }
 .sh-stack-summary { display: none; }
 .sh-seat-board .sh-vface-pt { display: none; }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .sh-inline-card-link.sh-stack-summary {
     display: block;
     overflow: hidden;
@@ -2581,7 +2592,7 @@
   }
   .sh-phone-ante-readout { flex-basis: auto; }
 }
-@media (max-height: 540px) and (min-width: 521px) {
+@media (max-height: 540px) and (min-width: 601px) {
   .sh-target-bar { flex-direction: row; }
   .sh-target-bar-head { flex: 1 0 56%; }
   .sh-target-bar-chips { max-width: 43%; }
@@ -2589,7 +2600,7 @@
   .has-stack .sh-ante-sub { max-width: 76px; }
   .sh-stack-cascade { max-height: 100%; }
 }
-@media (min-width: 521px) and (max-width: 1079px) {
+@media (min-width: 601px) and (max-width: 1079px) {
   .sh-zoom-dock { flex-basis: 348px; }
 }
 

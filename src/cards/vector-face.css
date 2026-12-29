@@ -408,17 +408,6 @@
     line-height: 1.15;
     padding: 2.2% 3%;
   }
-
-  .sh-vface:not(.is-inspect) .sh-vface-para {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .sh-vface:not(.is-inspect) .sh-vface-para:nth-child(n + 2) {
-    display: none;
-  }
 }
 
 @container sh-vface (min-width: 230px) {
@@ -483,4 +472,18 @@
     line-height: 1.1;
     gap: 0.1em;
   }
+}
+
+/* Scale the complete rules box with the card. An absolute font floor
+   on thumbnails can push later abilities below the frame. */
+@container sh-vface (min-width: 105px) {
+  .sh-vface:not(.is-inspect) .sh-vface-rulesbox {
+    padding: 1% 2%;
+    gap: 0.06em;
+    font-size: min(6cqi, 16px);
+    line-height: 1.08;
+  }
+  .sh-vface.is-rules-md:not(.is-inspect) .sh-vface-rulesbox { font-size: min(4.65cqi, 14px); }
+  .sh-vface.is-rules-lg:not(.is-inspect) .sh-vface-rulesbox { font-size: min(3.9cqi, 11.6px); }
+  .sh-vface.is-rules-xl:not(.is-inspect) .sh-vface-rulesbox { font-size: min(2.8cqi, 10.4px); }
 }

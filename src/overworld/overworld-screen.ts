@@ -616,6 +616,7 @@ export class OverworldScreen {
         <div class="ow-canvas-host"></div>
         <div class="ow-pause-cue stone-frame" role="status" hidden>
           <strong>Ⅱ Paused</strong> Move or tap the map to resume
+          <div data-hud="gate-warning" hidden>Enemy nearby! Move away now for a head start.</div>
         </div>
 
         <!-- Pulsing Siege Alert Bar (only shown when a town is under siege) -->
@@ -1731,6 +1732,8 @@ export class OverworldScreen {
     setText('[data-mob="day"]', `Day ${dayInt}`);
     const cue = this.containerEl.querySelector<HTMLElement>('.ow-pause-cue');
     if (cue) cue.hidden = !this.sim.paused || !!this.activeEncounter || !!this.renderer?.getTargetingMode();
+    const warning = cue?.querySelector<HTMLElement>('[data-hud="gate-warning"]');
+    if (warning) warning.hidden = !this.sim.waitingEnemyNearby;
     const mobSpeedEl = this.containerEl.querySelector<HTMLElement>('[data-mob="speed"]');
     if (mobSpeedEl) {
       const speedTxt = this.sim.paused ? 'Play' : `${s.speedMultiplier}x`;

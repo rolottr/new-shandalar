@@ -206,7 +206,9 @@ export function createVectorFace(
         ? model.oracleText
         : cardArtLoader.getOracleText(model.cardName) ?? entry?.oracleText ?? '';
 
-    const trimmed = oracle.trim();
+    // Keep all ability lines. Leave parenthetical reminder text for Inspect.
+    const short = oracle.replace(/\s*\([^()]*\)/g, '').trim();
+    const trimmed = currentDensity === 'inspect' || !short ? oracle.trim() : short;
     const len = trimmed.length;
     rulesBox.replaceChildren();
     root.classList.toggle('is-rules-md', len > 75 && len <= 145);

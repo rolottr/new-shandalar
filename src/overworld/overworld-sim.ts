@@ -233,7 +233,7 @@ export class OverworldSimulation {
   private saveSyncAccum = 0;
   private enterCooldownSec = 0;
   private encounterGraceSec = 2.0;
-  private exitGraceSec = 0;
+  private gateStart: { x: number; y: number; nearby: Set<string>; remaining: number } | null = null;
   private lastExitedLandmarkId: string | null = null;
   private lastEncounterEntityId: string | null = null;
   private chasedNotifiedIds = new Set<string>();
@@ -371,13 +371,39 @@ export class OverworldSimulation {
     this.setPaused(true);
     this.cancelWalkPath();
     this.state.pausedOnExit = true;
-    // Allow room to step away from a roamer already at the gate.
-    this.exitGraceSec = 0.8;
+    this.gateStart = null;
+  }
+
+  private atGate(enemy: OverworldEnemyEntity): boolean {
+    const world = this.state.world;
+    return !!world && !enemy.defeated &&
+      Math.hypot(world.playerX - enemy.x, world.playerY - enemy.y) <= 2 * TILE_SIZE;
+  }
+
+  private beginHeadStart(): void {
+    // Only enemies already at the exit wait. Riding past other enemies,
+    // pausing again or changing speed cannot extend this head start.
+    const world = this.state.world;
+    if (!world) return;
+    const { playerX: x, playerY: y } = world;
+    const nearby = new Set(world.roamers
+      .filter(r => this.atGate(r))
+      .map(r => r.entityId));
+    this.gateStart = nearby.size ? { x, y, nearby, remaining: 1.5 } : null;
+  }
+
+  get waitingEnemyNearby(): boolean {
+    return this.state.pausedOnExit
+      ? !!this.state.world?.roamers.some(r => this.atGate(r))
+      : this.gateStart !== null;
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (!paused) delete this.state.pausedOnExit;
+    if (!paused && this.state.pausedOnExit) {
+      this.beginHeadStart();
+      delete this.state.pausedOnExit;
+    }
     if (paused) {
       this.clearInputs();
       this.vx = 0;
@@ -784,7 +810,13 @@ export class OverworldSimulation {
 
     const dt = Math.min(0.05, Math.max(0, dtSec));
     const simDt = dt * this.state.speedMultiplier;
-    this.exitGraceSec = Math.max(0, this.exitGraceSec - simDt);
+    if (this.gateStart) {
+      const gate = this.gateStart;
+      gate.remaining -= dt;
+      if (gate.remaining <= 0 || Math.hypot(world.playerX - gate.x, world.playerY - gate.y) >= 2 * TILE_SIZE) {
+        this.gateStart = null;
+      }
+    }
     this.enterCooldownSec = Math.max(0, this.enterCooldownSec - simDt);
     this.encounterGraceSec = Math.max(0, this.encounterGraceSec - simDt);
     const mods = this.getTravelModifiers();
@@ -1101,7 +1133,7 @@ export class OverworldSimulation {
 
     // Update every active roamer & siege army
     for (const ent of world.roamers) {
-      if (ent.defeated) continue;
+      if (ent.defeated || this.gateStart?.nearby.has(ent.entityId)) continue;
       const arch = this.getEnemyArchetype(ent.archetypeId);
       const baseSpeed = BASE_WALK_SPEED_PX * 0.56 * Math.max(0.65, Math.min(1.25, arch.speed));
       const distToPlayer = Math.hypot(px - ent.x, py - ent.y);
@@ -1194,7 +1226,7 @@ export class OverworldSimulation {
       // Check player intercept!
       const canCollide =
         this.encounterGraceSec <= 0 || ent.entityId !== this.lastEncounterEntityId;
-      if (this.exitGraceSec <= 0 && canCollide && distToPlayer < 32) {
+      if (canCollide && distToPlayer < 32) {
         this.triggerEnemyEncounter(ent);
         return true;
       }
