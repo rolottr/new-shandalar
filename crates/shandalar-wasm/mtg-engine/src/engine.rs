@@ -439,8 +439,18 @@ impl Game {
                 if !self.pending_triggers.is_empty() {
                     continue;
                 }
+                self.entered_automatic_step = false;
                 self.settled = true;
                 return;
+            }
+            // Only observe completed steps that actually ran without priority.
+            // Discards and other mandatory decisions above take precedence.
+            if self.entered_automatic_step {
+                self.entered_automatic_step = false;
+                if let Some(mut frames) = self.automatic_steps.take() {
+                    frames.push(self.clone());
+                    self.automatic_steps = Some(frames);
+                }
             }
             self.advance_step();
         }
@@ -554,6 +564,7 @@ impl Game {
         if self.tail_take_skip(step, active) || self.step_skipped(step, active) || self.step_replaced(step, active) {
             return;
         }
+        self.entered_automatic_step = matches!(step, Step::Untap | Step::Cleanup);
         self.form_step_actions(step);
         self.flow3_step_actions(step);
         // 魔王启动阴谋（crate::seat::scheme）

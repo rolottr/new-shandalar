@@ -209,7 +209,7 @@ pub extern "C" fn sa_view(session_id: u32, seat: u32) -> usize {
         let r = rt.borrow();
         match r.sessions.get(&session_id) {
             Some(sess) => match sess.view(seat_id) {
-                Ok(v) => write_json(&v.to_json_value()),
+                Ok(v) => write_json(&serde_json::to_value(v).unwrap_or(Value::Null)),
                 Err(e) => write_json(&json!({ "ok": false, "error": e })),
             },
             None => write_json(&json!({ "ok": false, "error": "Unknown session handle" })),

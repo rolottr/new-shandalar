@@ -750,6 +750,8 @@ pub struct StepResultDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<StepErrorDto>,
     pub events: Vec<DuelEventDto>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automatic_steps: Vec<ObservableDuelViewDto>,
     pub next_decision: Option<DuelDecisionDto>,
     pub outcome: Option<DuelOutcomeDto>,
 }
@@ -866,25 +868,13 @@ pub struct ObservableDuelViewDto {
     pub phase: PhaseId,
     pub step: StepId,
     pub rules: DuelRulesConfigDto,
+    #[serde(rename = "self")]
     pub self_state: ObservableSelfStateDto,
     pub opponent: ObservableOpponentStateDto,
     pub battlefield: Vec<ObservablePermanentDto>,
     pub stack: Vec<ObservableStackItemDto>,
     pub outcome: Option<DuelOutcomeDto>,
     pub last_event_seq: u64,
-}
-
-/// Rename `self_state` -> `self` when serializing `ObservableDuelViewDto`!
-impl ObservableDuelViewDto {
-    pub fn to_json_value(&self) -> serde_json::Value {
-        let mut v = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
-        if let Some(obj) = v.as_object_mut() {
-            if let Some(s) = obj.remove("selfState") {
-                obj.insert("self".to_string(), s);
-            }
-        }
-        v
-    }
 }
 
 // ---------------------------------------------------------------------------

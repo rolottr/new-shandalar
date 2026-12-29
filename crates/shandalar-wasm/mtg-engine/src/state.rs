@@ -495,6 +495,9 @@ pub struct Game {
     /// Shandalar / DuelRulesConfig hooks
     pub mana_burn: bool,
     pub(crate) replaying_v1_cast: bool,
+    /// Optional presentation frames. Off during replay and AI search.
+    pub automatic_steps: Option<Vec<Game>>,
+    pub(crate) entered_automatic_step: bool,
     pub ante_enabled: bool,
     pub first_player_skips_draw: bool,
     pub custom_max_hand_size: Option<usize>,
@@ -624,6 +627,8 @@ impl Game {
             mid: Default::default(),
             mana_burn: false,
             replaying_v1_cast: false,
+            automatic_steps: None,
+            entered_automatic_step: false,
             ante_enabled: false,
             first_player_skips_draw: true,
             custom_max_hand_size: None,

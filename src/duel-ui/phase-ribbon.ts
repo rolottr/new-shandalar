@@ -1,0 +1,304 @@
+import type { ObservableDuelView, SeatId, StepId } from '../contracts/duel-port';
+
+const palette: Record<string, string> = {
+  x: '170f18', k: '3d2630', c: '975133', o: 'e58837', g: 'ffbf49', y: 'ffeb8c', w: 'fffee5',
+  d: '153051', b: '3263a1', a: '64b9ea', i: 'b6f3ff', s: '7993ac', l: 'c3d5e0',
+  v: '583799', p: 'a47af3', f: 'efb8ff', r: '9c203c', R: 'ef4243', h: 'ff9772',
+  t: '11615a', e: '22b582', m: '78f4ab',
+};
+
+// Original sixteen-pixel tiles. Group same-colour runs so scaling never interpolates an atlas.
+function tile(rows: string): string {
+  const paths = new Map<string, string>();
+  rows.trim().split('\n').forEach((row, y) => {
+    for (const run of row.matchAll(/([^.])\1*/g)) {
+      const color = palette[run[1]];
+      const n = run[0].length;
+      paths.set(color, (paths.get(color) ?? '') + `M${run.index} ${y}h${n}v1h-${n}z`);
+    }
+  });
+  const art = [...paths].map(([color, d]) => `<path fill="#${color}" d="${d}"/>`).join('');
+  return `<svg class="sh-phase-icon" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">${art}</svg>`;
+}
+
+const icons = {
+  UNT: tile(`
+....xxxxxxxx....
+..xxwwwwwwwmxx..
+.xwmmmeeeeemmmx.
+xwmmetxxxxxtemmx
+xmmetx.....xtemx
+xmmtx...y...xtex
+xmetx..ywy..xtex
+xmetx...y....xtx
+.xmetx...wx...x.
+.xwmmtxxxwmx....
+..xwmmmmmwwmx...
+...xwmmmemmmex..
+....xtteeemmx...
+.....xxxxemx....
+.........mx.....
+.........x......`),
+  UPK: tile(`
+..xxxxxxxxxxxx..
+.xwyyyyyyyyyygx.
+.xogggggggggocx.
+..xckxxxxxxkcx..
+..xgxiwwwwixgx..
+..xcxbffffbxcx..
+..xoxxbppbxxox..
+..xgx.xvvx.xgx..
+..xgx.xffx.xgx..
+..xoxxdbfdxxox..
+..xcxidffdixcx..
+..xgxafppfaxgx..
+..xkxppvvvpxkx..
+.xwyyyyyyyyyygx.
+.xogggggggggocx.
+..xxxxxxxxxxxx..`),
+  DRW: tile(`
+....xxxxxxxxxx..
+..xxiggggggggox.
+.xwyoxxxxxxxxox.
+.xgoxwiiiiiiiwx.
+xwcoxibbbbbbaix.
+xgcoxibddddbaix.
+xgcoxibdiydbaix.
+xgcoxibiywybaix.
+xgcoxibywwwybix.
+xgcoxibiywybaix.
+xgcoxibdiydbaix.
+.xcoxibbbbbbaix.
+.xcoxwaaaaaaawx.
+..xoxxxxxxxxxxx.
+..xggggggggox...
+...xxxxxxxxx....`),
+  M1: tile(`
+.......yy.......
+...g..gyyg..g...
+..oyg..gg..gyo..
+...g..xxxx..g...
+....xxwyygxx....
+g..xwygggggox..g
+ygoxygoxxocgxogy
+...xygxwwxogx...
+..xxgoxwwxcgxx..
+.gxxxxxxxxxxxxg.
+..xgwywwwwygox..
+....xcxwwxcx....
+....xcxwwxcx....
+...xxgxwwxgxx...
+..xwyyyyyyyygx..
+..xxxxxxxxxxxx..`),
+  BEG: tile(`
+..........xx....
+.........xwgx...
+........xywgox..
+........xyoygx..
+.......xywcoxgx.
+......xwwycoxgx.
+.....xwygggcoxgx
+.xx.xwyggccxxxgx
+.xyxyygccxhRx.xx
+.xyogccx.xRRx...
+..xocxx..xRrx...
+..xxx..xxhRrx...
+......xhRRrx....
+......xrrxx.....
+......xxx.......
+................`),
+  ATK: tile(`
+............xxx.
+...........xiwx.
+..........xiwax.
+.........xiwabx.
+........xiwabx..
+.......xiwabx...
+..xx..xiwabx....
+.xygxxiwabx.....
+.xoggywabx......
+..xxgogbx.xx....
+...xrxogxxgx....
+..xhrxxggocx....
+.xhrx..xccx.....
+xygx............
+xogx............
+.xx.............`),
+  BLK: tile(`
+.......xx.......
+.....xxyyxx.....
+..xxxygwwgyxxx..
+.xwygbbwwbbbggx.
+.xygbaawwabbogx.
+.xygaibwwbbdogx.
+.xygwwwwwwwwogx.
+.xygllliilllogx.
+.xygabbwwbbdogx.
+..xgbbbwwbddox..
+..xygbbwwbdgox..
+...xygbwwdgox...
+....xygllgox....
+.....xyggox.....
+......xgox......
+.......xx.......`),
+  FST: tile(`
+........xxyyygx.
+.......xgywwgx..
+...p..xgywwgx...
+..pfpxgywwgx..f.
+...pxgywwgx..pfp
+..vxgywwgx....p.
+..xgywwwyyyggx..
+.xgwwwwwwwygx...
+.xgggggwwygx....
+.....xgwwgx..v..
+..f.xgwwgx..pfp.
+.pfpxwwgx....p..
+..pxwwgx........
+..xyggx.........
+.xyox...........
+.xx.............`),
+  DMG: tile(`
+..h..........R..
+..Rh...x....Rh..
+...x..xg....x...
+..xxx.xyx.xxxx..
+.xwhhRxgxRhRRRx.
+xwhRRRxgxhRRrrrx
+xhRRRxgxRRRRrrrx
+xRRRxgyggxRrrrrx
+xrRRxxxgxrrrrrx.
+.xrRRxgxRrrrrx..
+..xrrxgxrrrrx...
+...xxgxrrrrx..R.
+.R..xxrrrrx.....
+.....xrrrx......
+......xrx.......
+.......x........`),
+  CE: tile(`
+..xx............
+.xwyx...xxxx....
+.xgoxxxxwwwwxxx.
+..xgxwiiwwwwllix
+..xgxwwwiiwwwlx.
+..xgxwwwliwwlx..
+..xgxiiillwwilx.
+..xgxllxxxlllsx.
+..xgxxx...xxxxx.
+..xgx...........
+..xgx.......e...
+..xgx..e...em...
+..xgx..me.emt...
+..xgx..tmemt....
+.xogox..ttt.....
+.xxxxx..........`),
+  M2: tile(`
+......xxx.......
+....xxifx....f..
+...xwipx....pfp.
+..xwipx......p..
+..xfpvx...f.....
+.xwfpvx..pfp..x.
+.xwfpvxx..p..xpx
+..xfpppvxxxxxpvx
+..xvfffpppppvvx.
+.xxxxxxxxxxxxxx.
+.xywwwygoywwwgx.
+..xcwwoxxcwwox..
+..xcwwoxxcwwox..
+..xcwwoxxcwwox..
+.xywwwygoywwwgx.
+.xxxxxxxxxxxxxx.`),
+  END: tile(`
+........x.......
+.......xgx......
+......xgox..o...
+...g..xygxx.....
+.....xywyogx....
+.....xgwyyox....
+......xgcox.....
+.....xxkkxxx....
+.....xwwwwwx....
+.....xywylgx....
+.....xywylgx....
+.....xylwwwx.xx.
+...xxxylllgxxgox
+..xwyyyyyyyygox.
+...xoggggggocx..
+....xxxxxxxx....`),
+  CLN: tile(`
+.............xx.
+...y........xygx
+..ywy......xyocx
+...y......xyocx.
+.........xyocx..
+........xyocx...
+.......xgocx..i.
+.....xxrrcx..iwi
+....xwgRRrx...i.
+..xxwyggRrx.....
+.xwyygogocx.....
+.xyggogoox......
+xgogoogocx......
+.xogogocx.......
+..xcoocx........
+...xxxx.........`),
+};
+
+const track = [
+  ['UNT', 'untap', 'Untap'], ['UPK', 'upkeep', 'Upkeep'], ['DRW', 'draw', 'Draw'],
+  ['M1', 'main', 'Main 1'], ['BEG', 'beginning_of_combat', 'Combat', 'Begin combat'],
+  ['ATK', 'declare_attackers', 'Attack', 'Declare attackers'],
+  ['BLK', 'declare_blockers', 'Block', 'Declare blockers'],
+  ['FST', 'first_strike_damage', '1st strike', 'First strike damage'],
+  ['DMG', 'combat_damage', 'Damage', 'Combat damage'],
+  ['CE', 'end_of_combat', 'End combat'],
+  ['M2', 'main', 'Main 2'], ['END', 'end', 'End', 'End step'], ['CLN', 'cleanup', 'Cleanup'],
+] as const satisfies readonly [keyof typeof icons, StepId, string, string?][];
+
+type Phase = Pick<ObservableDuelView, 'phase' | 'step'>;
+export function phaseId({ phase, step }: Phase): string {
+  if (phase === 'postcombat_main') return 'M2';
+  return track.find(([, key]) => key === step)![0];
+}
+export function stopKey(view: ObservableDuelView): string {
+  return `${view.activeSeat}:${phaseId(view)}`;
+}
+
+const storeKey = 'shandalar.duel.phaseStops.v1';
+export function readStops(): Set<string> {
+  try {
+    const keys: unknown = JSON.parse(localStorage.getItem(storeKey) ?? '[]');
+    if (Array.isArray(keys)) return new Set(keys.filter(key => track.some(([id]) =>
+      key === 'player:' + id || key === 'opponent:' + id)));
+  } catch { /* Storage may be disabled. */ }
+  return new Set();
+}
+export function saveStops(stops: Set<string>): void {
+  try { localStorage.setItem(storeKey, JSON.stringify([...stops])); } catch { /* Session only. */ }
+}
+
+export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<string>): string {
+  const active = phaseId(view);
+  const own = seat === 'player';
+  const whose = own ? 'your turn' : 'opponent’s turn';
+  return `<nav class="sh-phase-ribbon" aria-label="Phase stops">
+    <button class="sh-stop-seat" type="button" data-stop-seat="${seat}" aria-label="Editing stops on ${whose}. Switch to ${own ? 'opponent' : 'your'} turn" title="Switch turns to edit stops">
+      <span>Stops ⇄</span><strong>${own ? 'Yours' : 'Foe'}</strong>
+    </button>
+    <button class="sh-phase-scroll" type="button" aria-label="Earlier steps" data-phase-scroll="-1" tabindex="-1" hidden>‹</button>
+    <div class="sh-phase-track" role="group" aria-label="Toggle stops on ${whose}">
+      ${track.map(([id,, label, name = label]) => {
+        const key = `${seat}:${id}`;
+        const current = id === active;
+        const stopped = stops.has(key);
+        const title = `${name} · ${whose} · ${stopped ? 'Remove stop' : 'Set stop'}`;
+        return `<button type="button" class="sh-phase-step${current ? ' is-current' : ''}${stopped ? ' has-stop' : ''}"
+          data-phase-stop="${key}" aria-label="${name} stop on ${whose}" aria-pressed="${stopped}" title="${title}"
+          ${current ? 'aria-current="step"' : ''}>${icons[id]}<span>${label}</span>
+          ${stopped ? '<i class="sh-stop-mark" aria-hidden="true"></i>' : ''}</button>`;
+      }).join('')}
+    </div>
+    <button class="sh-phase-scroll" type="button" aria-label="Later steps" data-phase-scroll="1" tabindex="-1" hidden>›</button>
+  </nav>`;
+}
