@@ -6,6 +6,7 @@ interface SpellNotice {
   cardName: string;
   description: string;
   targets: string;
+  targetIds: readonly string[];
   speed: DuelSpeedMode;
 }
 
@@ -37,13 +38,25 @@ export class SpellPreview {
     this.queue.push(notice);
   }
 
-  attach(lanes: HTMLElement): void {
+  attach(arena: HTMLElement): void {
     if (!this.active) return;
-    lanes.appendChild(this.element);
+    arena.prepend(this.element);
     if (!this.face) this.showNext();
+    else this.markTargets();
+  }
+
+  private markTargets(): void {
+    const table = this.element.closest('.sh-1997-layout');
+    if (!table) return;
+    const ids = this.queue[0]?.targetIds ?? [];
+    for (const el of table.querySelectorAll<HTMLElement>('[data-object-id], [data-seat-target]')) {
+      const id = el.dataset.objectId ?? el.dataset.seatTarget;
+      el.classList.toggle('sh-preview-target', !!id && ids.includes(id));
+    }
   }
 
   private showNext(): void {
+    this.markTargets();
     const current = this.queue[0];
     if (!current) {
       this.element.remove();
@@ -63,6 +76,10 @@ export class SpellPreview {
         <small>Inspect card</small>
       </span>`;
     this.face = mountCardFace(this.element.querySelector('.sh-preview-face')!, { cardName }, 'inspect');
+    // Reveal off-screen targets once, so later manual scrolling still works.
+    for (const target of this.element.parentElement!.querySelectorAll('.sh-seat-board .sh-preview-target')) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     this.timer = window.setTimeout(() => {
       this.face?.dispose();
       this.face = undefined;
@@ -76,6 +93,7 @@ export class SpellPreview {
     this.face?.dispose();
     this.face = undefined;
     this.queue = [];
+    this.markTargets();
     this.element.remove();
   }
 }

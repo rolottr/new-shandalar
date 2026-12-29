@@ -204,7 +204,7 @@ export function mountCardFace(
       classicImg = document.createElement('img');
       classicImg.className = 'sh-cface-scan';
       classicImg.draggable = false;
-      classicImg.decoding = 'async';
+      classicImg.decoding = 'sync';
       root!.replaceChildren(classicImg);
       activeRenderedMode = 'classic';
     }
@@ -213,9 +213,12 @@ export function mountCardFace(
     img.alt = model.cardName || 'Magic card';
     img.removeAttribute('srcset');
 
-    const entry = cardArtLoader.getEntry(model.cardName);
-    const instantSvg = getInstantSvgPlaceholder(model, entry);
+    const placeholder = () => getInstantSvgPlaceholder(
+      { ...model, oracleText: model.oracleText ?? cardArtLoader.getOracleText(model.cardName) },
+      cardArtLoader.getEntry(model.cardName),
+    );
     img.onerror = () => {
+      const instantSvg = placeholder();
       if (img.src !== instantSvg) img.src = instantSvg;
       img.dataset.artState = 'fallback';
     };
@@ -228,7 +231,13 @@ export function mountCardFace(
     }
 
     releaseClassicArt();
-    img.src = instantSvg;
+    classicArtHandle = plan && cardArtLoader.acquireCachedArt(plan);
+    if (classicArtHandle) {
+      img.src = classicArtHandle.url;
+      img.dataset.artState = 'loaded';
+      return;
+    }
+    img.src = placeholder();
     img.dataset.artState = 'loading';
 
     const priority: ArtLoadPriority = density === 'inspect' ? 0 : 1;
@@ -239,7 +248,7 @@ export function mountCardFace(
       }
       if (!acquired || acquired.variant !== 'normal') {
         acquired?.release();
-        img.src = getInstantSvgPlaceholder(model, cardArtLoader.getEntry(model.cardName));
+        img.src = placeholder();
         img.dataset.artState = 'fallback';
         return;
       }

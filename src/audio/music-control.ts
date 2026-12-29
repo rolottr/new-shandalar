@@ -1,7 +1,7 @@
 import type { AudioManagerPort } from '../contracts/content';
 import { audioManager } from './audio-manager';
 
-export type MusicVolume = Pick<AudioManagerPort, 'getMusicVolume' | 'setMusicVolume'>;
+export type MusicVolume = Pick<AudioManagerPort, 'getMusicVolume' | 'setMusicVolume' | 'isMuted'>;
 
 const unmuteKey = 'new-shandalar:unmute-volume';
 
@@ -19,21 +19,24 @@ export function createMusicControl(audio: MusicVolume = audioManager): HTMLEleme
   const row = document.createElement('div');
   row.className = 'sh-music-volume';
   row.innerHTML = `<label>Music <input type="range" min="0" max="100" step="1"></label>
-    <output></output><button type="button" aria-label="Mute music">Mute</button>`;
+    <output></output><button type="button"></button>
+    ${audio.isMuted() ? '<small>All audio is muted. Music level saved.</small>' : ''}`;
   const input = row.querySelector('input')!;
   const output = row.querySelector('output')!;
   const toggle = row.querySelector('button')!;
   let lastAudible = unmuteVolume();
+  let gestureStart = 0;
+  let lastDecrease = -Infinity;
   function refresh(): void {
     const value = Math.round(audio.getMusicVolume() * 100);
     if (value) lastAudible = value;
     input.value = String(value);
     output.value = value + '%';
-    toggle.textContent = value ? 'Mute' : 'Unmute';
-    toggle.setAttribute('aria-label', toggle.textContent + ' music');
+    toggle.textContent = value ? 'Mute music' : 'Unmute music';
   }
-  function setVolume(percent: number): void {
+  function setVolume(percent: number, restore = lastAudible): void {
     if (!percent) {
+      lastAudible = restore || lastAudible;
       try {
         localStorage.setItem(unmuteKey, String(lastAudible));
       } catch {
@@ -43,7 +46,16 @@ export function createMusicControl(audio: MusicVolume = audioManager): HTMLEleme
     audio.setMusicVolume(percent / 100);
     refresh();
   }
-  input.addEventListener('input', () => setVolume(input.valueAsNumber));
+  input.addEventListener('pointerdown', () => {
+    gestureStart = input.valueAsNumber || lastAudible;
+    lastDecrease = -Infinity;
+  });
+  input.addEventListener('keydown', ev => {
+    const decreasing = ['ArrowLeft', 'ArrowDown', 'PageDown'].includes(ev.key);
+    if (!decreasing || ev.timeStamp - lastDecrease > 500) gestureStart = input.valueAsNumber || lastAudible;
+    lastDecrease = decreasing ? ev.timeStamp : -Infinity;
+  });
+  input.addEventListener('input', () => setVolume(input.valueAsNumber, gestureStart));
   toggle.addEventListener('click', () => setVolume(input.valueAsNumber ? 0 : lastAudible));
   refresh();
   return row;

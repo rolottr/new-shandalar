@@ -1736,7 +1736,7 @@ export class CampaignRouter {
           <button class="ornate-btn" data-pause="save" type="button">Save Game</button>
           <button class="ornate-btn" data-pause="export" type="button">Export Save File</button>
           <button class="ornate-btn" data-pause="mute" type="button">
-            ${this.host.audio.isMuted() ? 'Sound: Off' : 'Sound: On'}
+            ${this.host.audio.isMuted() ? 'Unmute all audio' : 'Mute all audio'}
           </button>
           <button class="ornate-btn ornate-btn--danger" data-pause="title" type="button">Main Menu</button>
         </div>
@@ -1778,7 +1778,8 @@ export class CampaignRouter {
       } else if (action === 'mute') {
         const nextMuted = !this.host.audio.isMuted();
         this.host.audio.setMuted(nextMuted);
-        btn.textContent = nextMuted ? 'Sound: Off' : 'Sound: On';
+        btn.textContent = nextMuted ? 'Unmute all audio' : 'Mute all audio';
+        cardViewHost?.querySelector('.sh-music-volume')?.replaceWith(createMusicControl(this.host.audio));
       } else if (action === 'title') {
         void campaignStore.commitSave().then(() => this.returnToTitle());
       }

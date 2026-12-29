@@ -257,6 +257,8 @@ export class DuelScreen {
   private stackDrawerExpanded = false;
   private battleLogOpen = false;
   private pauseMenuOpen = false;
+  private keepState?: 'pending' | 'menu';
+  private menuOpenedAt = -Infinity;
   private concedeConfirmPending = false;
 
   // Permanent Left-Column Zoom target
@@ -300,7 +302,11 @@ export class DuelScreen {
   private readonly battleLog: LogEntry[] = [];
   private readonly spellPreview = new SpellPreview(
     cardName => this.mobileZoomModal.show({ cardName }),
-    () => this.scheduleNextAutomaticStep(),
+    () => {
+      this.updateBoardScrollCues();
+      this.renderSvgLines();
+      this.scheduleNextAutomaticStep();
+    },
   );
   private readonly abortSignal = { aborted: false };
   private destroyed = false;
@@ -517,6 +523,7 @@ export class DuelScreen {
       if (pending.has(card.objectId)) this.stackTargetNames.set(card.objectId, card.cardName);
     }
     const events = result?.events ?? [];
+    if (this.view?.turnNumber !== nextView.turnNumber) this.root.querySelector('.sh-duel-toast')?.remove();
     if (events.some(e => e.type === 'phase_changed')) {
       this.phaseProgress = 'pending';
     } else if (!this.view?.stack.length && events.some(e => e.type === 'priority_passed' && e.seat === 'player')) {
@@ -810,6 +817,7 @@ export class DuelScreen {
     this.clearScheduledTimers();
     this.busy = true;
 
+    if (choice.kind === 'mulligan' && choice.keep) this.keepState = 'pending';
     const frameBefore = frameBattlefield(this.root);
     const prevPermIds = new Set(this.view?.battlefield.map((p) => p.objectId) ?? []);
     const prevHandSourceId =
@@ -866,6 +874,10 @@ export class DuelScreen {
         }
       }
 
+      if (this.keepState === 'menu') {
+        this.pauseMenuOpen = true;
+        this.menuOpenedAt = performance.now();
+      }
       this.render();
       const frameAfter = frameBattlefield(this.root);
       this.triggerEventJuice(result.events, frameBefore, frameAfter);
@@ -903,6 +915,7 @@ export class DuelScreen {
     } catch {
       this.offerRetry();
     } finally {
+      this.keepState = undefined;
       this.busy = false;
       if (!this.destroyed && !this.duelSettled && choice.kind !== 'cancel_interaction' && choice.kind !== 'undo_mana') {
         this.scheduleNextAutomaticStep();
@@ -1264,6 +1277,13 @@ export class DuelScreen {
     this.playSfx(map[color] ?? 'cardPlay');
   }
 
+  private stackLabel(item: ObservableStackItem, view: ObservableDuelView): string {
+    const position = view.stack.indexOf(item) + 1;
+    const caster = item.controller === 'player' ? 'Your' : 'Foe’s';
+    const x = item.xValue == null ? '' : ` (X=${item.xValue})`;
+    return `#${position} ${caster} ${item.cardName}${x}${item.isCopy ? ' (copy)' : ''}`;
+  }
+
   private describeSpellTargets(item: Pick<ObservableStackItem, 'targets' | 'divisions'>, view: ObservableDuelView): string {
     return item.targets.map(id => {
       const amount = item.divisions?.find(a => a.targetId === id)?.amount;
@@ -1282,7 +1302,10 @@ export class DuelScreen {
     const targets = this.describeSpellTargets(item, view);
     const text = `${foe ? 'Foe' : 'You'} cast ${description}${targets ? ' targeting ' + targets : ''}`;
     this.battleLog.push({ seq, cardName, text, tone: 'spell' });
-    if (foe) this.spellPreview.enqueue({ cardName, description, targets, speed: this.speedMode });
+    this.root.querySelector('.sh-duel-toast')?.remove();
+    if (foe) {
+      this.spellPreview.enqueue({ cardName, description, targets, targetIds: item.targets, speed: this.speedMode });
+    }
   }
 
   private recordEvents(events: readonly DuelEvent[], nextView: ObservableDuelView): void {
@@ -1303,7 +1326,7 @@ export class DuelScreen {
       const formatted = formatDuelEventLog(ev, names);
       if (formatted) {
         this.battleLog.push({ seq: ev.seq, ...formatted });
-        if (ev.type === 'stack_resolved') this.showToast(formatted.text, 'info');
+        if (ev.type === 'stack_resolved' && !this.spellPreview.active) this.showToast(formatted.text, 'info');
         if (ev.type === 'combat_attackers_declared' || ev.type === 'combat_blockers_declared') {
           pause = 850;
         }
@@ -1855,7 +1878,11 @@ export class DuelScreen {
     const grid = this.modalHost.querySelector('.sh-choice-grid');
     if (grid && choiceScroll) grid.scrollTop = choiceScroll;
     this.bindRenderedInteractions();
-    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-lanes')!);
+    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-arena')!);
+    if (this.spellPreview.active) {
+      this.svgOverlay.innerHTML = '';
+      this.updateBoardScrollCues();
+    }
     this.syncModalInertAndFocus();
 
     requestAnimationFrame(() => {
@@ -1972,6 +1999,7 @@ export class DuelScreen {
       return `<div class="sh-stack-cascade is-empty" data-stack-rail="true"></div>`;
     }
     const lifo = [...stack].reverse();
+    const picked = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
     return `
       <div class="sh-stack-cascade is-active stone-frame" data-stack-rail="true" aria-label="Spell Stack">
         <div class="sh-side-heading sh-stack-head-row">
@@ -1988,14 +2016,14 @@ export class DuelScreen {
               const xStr = item.xValue != null ? ` (X=${item.xValue})` : '';
               return `
                 <button type="button"
-                  class="sh-stack-entry${idx === 0 ? ' is-top' : ''}"
+                  class="sh-stack-entry${idx === 0 ? ' is-top' : ''}${picked.includes(item.objectId) ? ' is-selected' : ''}"
                   data-object-id="${escapeHtml(item.objectId)}"
                   data-inspect-card="${escapeHtml(item.cardName)}">
                   <div class="sh-stack-thumb">
                     ${renderCardFacePlaceholderHtml({ cardName: item.cardName }, 'tile', 'sh-tcard-face')}
                   </div>
                   <div class="sh-stack-meta">
-                    <div class="sh-stack-name">${escapeHtml(item.cardName)}${xStr}${item.isCopy ? ' [Copy]' : ''}</div>
+                    <div class="sh-stack-name">${idx === 0 ? 'Top · ' : ''}#${stack.length - idx} ${escapeHtml(item.cardName)}${xStr}${item.isCopy ? ' [Copy]' : ''}</div>
                     <div class="sh-stack-sub">${item.controller === 'player' ? 'You' : 'Foe'}${escapeHtml(targetSummary)}</div>
                   </div>
                 </button>
@@ -2160,7 +2188,11 @@ export class DuelScreen {
     ]);
     // Only render compact target buttons for off-board zones (Stack spells, Graveyard, Exile)
     // On-board creatures, permanents & portraits are tapped directly on the 1997 playmat!
-    const offBoardTargets = req.legalTargetIds.filter((tid) => !onBoardIds.has(tid));
+    const stackTargets = [...view.stack].reverse().filter(item => req.legalTargetIds.includes(item.objectId));
+    const offBoardTargets = [
+      ...stackTargets.map(item => item.objectId),
+      ...req.legalTargetIds.filter(id => !onBoardIds.has(id) && !stackTargets.some(item => item.objectId === id)),
+    ];
     const names = selected.map((id) => this.describeShortTargetName(id, view)).join(', ');
     const step = dec.requirements.length > 1 ? ` (${this.targetRequirementIndex + 1}/${dec.requirements.length})` : '';
     const payment = req.paymentByCount?.[selected.length];
@@ -2183,12 +2215,17 @@ export class DuelScreen {
         </div>
         ${
           offBoardTargets.length > 0
-            ? `<div class="sh-target-bar-chips">
+            ? `<div class="sh-target-bar-chips${stackTargets.length ? ' sh-stack-picker' : ''}">
                 ${offBoardTargets
                   .map((tid) => {
+                    const item = stackTargets.find(spell => spell.objectId === tid);
                     const label = this.describeTargetLabel(tid, view);
                     const isSel = selected.includes(tid);
-                    return `<button type="button" class="sh-bevel-btn sh-target-tray-btn${isSel ? ' is-selected' : ''}" data-pick-target="${escapeHtml(tid)}">${escapeHtml(label)}</button>`;
+                    const details = item?.targets.length ? this.describeSpellTargets(item, view) : '';
+                    return `<button type="button" class="sh-bevel-btn sh-target-tray-btn${isSel ? ' is-selected' : ''}" data-pick-target="${escapeHtml(tid)}" aria-pressed="${isSel}">
+                      ${item && item === view.stack.at(-1) ? 'Top · ' : ''}${escapeHtml(label)}
+                      ${details ? `<small>Targets ${escapeHtml(details)}</small>` : ''}
+                    </button>`;
                   })
                   .join('')}
               </div>`
@@ -3654,7 +3691,10 @@ export class DuelScreen {
       el.addEventListener('click', (ev) => {
         if (!el.isConnected) return;
         const act = el.dataset.action;
-        if (act === 'close-menu-backdrop' && ev.target !== el) return;
+        if (act === 'close-menu-backdrop') {
+          if (ev.target !== el) return;
+          if (performance.now() - this.menuOpenedAt < 700 && this.menuAt(ev)) return;
+        }
         ev.stopPropagation();
         if (act === 'toggle-menu' && !this.pauseMenuOpen) {
           this.captureModalReturnFocus(el);
@@ -3943,6 +3983,7 @@ export class DuelScreen {
       case 'toggle-menu':
         if (this.needsRetry) { this.renderErrorState('The duel was interrupted.'); return; }
         this.pauseMenuOpen = !this.pauseMenuOpen;
+        if (this.pauseMenuOpen) this.menuOpenedAt = performance.now();
         this.concedeConfirmPending = false;
         this.render();
         if (!this.pauseMenuOpen) this.scheduleNextAutomaticStep();
@@ -4059,7 +4100,7 @@ export class DuelScreen {
 
   private renderSvgLines(): void {
     if (!this.view || this.destroyed) return;
-    if (this.view.outcome || this.pauseMenuOpen || this.pileModalState) {
+    if (this.view.outcome || this.pauseMenuOpen || this.pileModalState || this.spellPreview.active) {
       this.svgOverlay.innerHTML = '';
       return;
     }
@@ -4196,10 +4237,12 @@ export class DuelScreen {
       }
     }
 
+    const onStack = new Set(this.view.stack.map(item => item.objectId));
     for (const item of this.view.stack) {
       const from = resolveRect(item.objectId) ?? frame.stackOrigin;
       if (!from) continue;
       for (const tid of item.targets) {
+        if (onStack.has(tid)) continue;
         const to = resolveTargetPoint(tid);
         if (to) {
           const start = edgePoint(from, to.x, to.y, 'left');
@@ -4213,6 +4256,7 @@ export class DuelScreen {
       if (from) {
         for (const group of this.selectedTargetsByReq) {
           for (const tid of group) {
+            if (onStack.has(tid)) continue;
             const to = resolveTargetPoint(tid);
             if (to) {
               const start = edgePoint(from, to.x, to.y);
@@ -4532,7 +4576,32 @@ export class DuelScreen {
     }
   };
 
+  private menuAt(ev: MouseEvent): HTMLElement | null {
+    const menu = this.findVisibleInBoard('[data-action="toggle-menu"]');
+    const box = menu?.getBoundingClientRect();
+    return box && ev.clientX >= box.left && ev.clientX <= box.right &&
+      ev.clientY >= box.top && ev.clientY <= box.bottom ? menu : null;
+  }
+
   private bindGlobalEvents(): void {
+    // The board (including Menu) can be replaced between down and up after Keep.
+    this.root.addEventListener('pointerdown', ev => {
+      if (!ev.isPrimary || ev.button !== 0 || this.pauseMenuOpen) return;
+      if (!this.keepState && !(ev.target instanceof Element && ev.target.closest('[data-action="toggle-menu"]'))) return;
+      if (this.menuAt(ev)) this.root.setPointerCapture(ev.pointerId);
+    }, true);
+    this.root.addEventListener('pointerup', ev => {
+      if (!this.root.hasPointerCapture(ev.pointerId) || this.pauseMenuOpen) return;
+      const menu = this.menuAt(ev);
+      const modal = this.getTopOpenModal();
+      if (!menu || (modal && !this.keepState)) return;
+      this.captureModalReturnFocus(menu);
+      if (modal) {
+        this.keepState = 'menu';
+        return;
+      }
+      this.handleNamedAction('toggle-menu');
+    });
     window.addEventListener('keydown', this.onKeyDown);
     document.fonts.addEventListener('loadingdone', this.refitPhaseTrack);
 
@@ -4557,7 +4626,7 @@ export class DuelScreen {
     const perm = view.battlefield.find((p) => p.objectId === tid);
     if (perm) return perm.cardName;
     const stackItem = view.stack.find((s) => s.objectId === tid);
-    if (stackItem) return stackItem.cardName;
+    if (stackItem) return this.stackLabel(stackItem, view);
     return this.describeTargetLabel(tid, view);
   }
 
@@ -4576,7 +4645,7 @@ export class DuelScreen {
       return `${side} ${perm.cardName}${pt}`;
     }
     const stackItem = view.stack.find((s) => s.objectId === tid);
-    if (stackItem) return `${stackItem.controller === 'player' ? 'Your' : "Foe’s"} ${stackItem.cardName} (stack)`;
+    if (stackItem) return this.stackLabel(stackItem, view);
     for (const seat of [view.self, view.opponent]) {
       for (const zone of ['graveyard', 'exile'] as const) {
         const card = seat[zone].find((c) => c.objectId === tid);

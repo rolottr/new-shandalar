@@ -81,6 +81,7 @@ export interface CardArtLookupHint {
   readonly power?: string | number | null;
   readonly toughness?: string | number | null;
   readonly hidden?: boolean;
+  readonly oracleText?: string;
 }
 
 export interface PlannedCardArt {
@@ -261,6 +262,19 @@ export function getClassicCardBackFallbackSvg(): string {
   return cachedCardBackSvg;
 }
 
+function placeholderLines(text: string, width: number, limit: number): string[] {
+  let remaining = text.trim().replace(/\s+/g, ' ');
+  const lines: string[] = [];
+  while (remaining.length > width && lines.length < limit - 1) {
+    const breakAt = remaining.lastIndexOf(' ', width);
+    const end = breakAt > 0 ? breakAt : width;
+    lines.push(remaining.slice(0, end));
+    remaining = remaining.slice(end).trimStart();
+  }
+  if (remaining) lines.push(remaining.length > width ? remaining.slice(0, width - 1) + '…' : remaining);
+  return lines;
+}
+
 /**
  * Generates an authentic `5:7` classic 1997 bordered MTG card SVG placeholder.
  * Renders instantaneously on frame 0 (`naturalWidth = 244 > 0`) while Scryfall
@@ -270,19 +284,22 @@ export function getInstantSvgPlaceholder(
   hint: CardArtLookupHint,
   entry?: CardManifestEntry,
 ): string {
+  if (hint.hidden) return getClassicCardBackSvg();
+  const rules = hint.oracleText ?? entry?.oracleText ?? '';
   const tone = classifyCardTone(hint, entry);
-  const name = hint.cardName || entry?.name || 'Card';
+  const name = hint.cardName.trim() || entry?.name || 'Card';
   const manaCost = (hint.manaCost ?? entry?.manaCost ?? '').replace(/[{}]/g, '');
   const typeLine = hint.typeLine || entry?.typeLine || '';
   const power = hint.power ?? entry?.power ?? null;
   const toughness = hint.toughness ?? entry?.toughness ?? null;
-  const cacheKey = `${tone}|${name}|${manaCost}|${typeLine}|${power ?? ''}/${toughness ?? ''}`;
+  const cacheKey = `${tone}|${name}|${manaCost}|${typeLine}|${power ?? ''}/${toughness ?? ''}|${rules}`;
 
   const existing = svgPlaceholderCache.get(cacheKey);
   if (existing) return existing;
 
   const p = CLASSIC_FRAME_COLORS[tone] ?? CLASSIC_FRAME_COLORS.artifact;
-  const titleText = escapeXml(name.length > 22 ? `${name.slice(0, 20)}..` : name);
+  const titleText = escapeXml(placeholderLines(name, manaCost ? 18 : 24, 1)[0]);
+  const nameLines = placeholderLines(name, 12, 4);
   const manaText = escapeXml(manaCost.slice(0, 7));
   const typeText = escapeXml(typeLine.length > 30 ? `${typeLine.slice(0, 28)}..` : typeLine);
   const ptText =
@@ -299,11 +316,16 @@ export function getInstantSvgPlaceholder(
       ? `<text x="218" y="35" text-anchor="end" font-family="sans-serif" font-weight="700" font-size="11" fill="${p.ink}">${manaText}</text>`
       : '',
     `<rect x="22" y="47" width="200" height="142" fill="${p.inner}" stroke="#1c1610" stroke-width="2"/>`,
-    `<circle cx="122" cy="118" r="42" fill="${p.accent}" opacity="0.22"/>`,
-    `<circle cx="122" cy="118" r="28" fill="none" stroke="${p.box}" stroke-width="2" opacity="0.55"/>`,
+    `<rect x="28" y="53" width="188" height="130" fill="#17130f" fill-opacity="0.68" stroke="${p.accent}"/>`,
+    ...nameLines.map((line, i) =>
+      `<text x="122" y="${126 + 26 * (i - (nameLines.length - 1) / 2)}" text-anchor="middle" font-family="Georgia,serif" font-size="23" font-weight="bold" fill="#fff1d2">${escapeXml(line)}</text>`,
+    ),
     `<rect x="20" y="194" width="204" height="20" fill="${p.box}" stroke="${p.inner}" stroke-width="1.5"/>`,
     `<text x="26" y="208" font-family="Georgia,serif" font-size="10.5" fill="${p.ink}">${typeText}</text>`,
     `<rect x="20" y="219" width="204" height="96" fill="${p.box}" stroke="${p.inner}" stroke-width="1.5"/>`,
+    ...placeholderLines(rules, 26, ptText ? 4 : 5).map((line, i) =>
+      `<text x="26" y="${237 + 16 * i}" font-family="Georgia,serif" font-size="13" fill="${p.ink}">${escapeXml(line)}</text>`,
+    ),
     ptText
       ? `<rect x="172" y="294" width="48" height="22" fill="${p.box}" stroke="#1c1610" stroke-width="1.8"/><text x="196" y="309" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="${p.ink}">${ptText}</text>`
       : '',
@@ -651,6 +673,15 @@ export class CardArtLoader {
     };
   }
 
+  acquireCachedArt(plan: PlannedCardArt): AcquiredCardArt | null {
+    if (this.epoch !== plan.epoch || getCardViewMode() !== plan.mode) return null;
+    const cached = this.decodedCache.get(plan.key);
+    if (!cached || cached.revoked || cached.variant !== plan.variant) return null;
+    cached.refCount += 1;
+    cached.lastUsed = ++this.lruClock;
+    return this.wrapHandle(cached, plan.epoch);
+  }
+
   /**
    * Acquires a ref-counted decoded object URL for the active `CardViewMode`.
    * Guarantees zero cross-variant substitution and zero `/normal/` requests in `'vector'` mode.
@@ -669,12 +700,8 @@ export class CardArtLoader {
     const plan = this.planFaceArt(hint, mode, startEpoch);
     if (!plan) return null;
 
-    const cached = this.decodedCache.get(plan.key);
-    if (cached && !cached.revoked && cached.variant === plan.variant) {
-      cached.refCount += 1;
-      cached.lastUsed = ++this.lruClock;
-      return this.wrapHandle(cached, startEpoch);
-    }
+    const cached = this.acquireCachedArt(plan);
+    if (cached) return cached;
 
     // `reserveRef: true` atomically increments `entry.refCount` inside `pumpQueue`
     // BEFORE `evictLruIfNeeded()` runs, preventing premature `blob:` URL revocation.
@@ -758,12 +785,10 @@ export class CardArtLoader {
 
     const entry = this.getEntry(hint.cardName);
     const plan = this.planFaceArt(hint, mode, epoch);
-    const cached = plan ? this.decodedCache.get(plan.key) : undefined;
-    if (cached && !cached.revoked && plan && cached.variant === plan.variant) {
-      cached.refCount += 1;
-      cached.lastUsed = ++this.lruClock;
-      boundState.release = this.wrapHandle(cached, epoch).release;
-      if (img.src !== cached.objectUrl) img.src = cached.objectUrl;
+    const cached = plan && this.acquireCachedArt(plan);
+    if (cached) {
+      boundState.release = cached.release;
+      if (img.src !== cached.url) img.src = cached.url;
       img.dataset.artState = 'loaded';
       return;
     }

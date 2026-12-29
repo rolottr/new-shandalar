@@ -580,11 +580,13 @@ h4,
   min-width: 0;
 }
 .sh-music-volume {
+  flex-wrap: wrap;
   margin-top: 8px;
   color: #ffe1a0;
   font-size: .88rem;
   font-variant-numeric: tabular-nums;
 }
+.sh-music-volume small { flex-basis: 100%; text-align: center; }
 .sh-music-volume label,
 .sh-music-volume input { flex: 1; }
 .sh-music-volume input { min-width: 0; height: 36px; accent-color: #e6bf77; }
