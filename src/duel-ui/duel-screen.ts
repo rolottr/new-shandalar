@@ -109,6 +109,8 @@ import {
   type CardDragIntent,
 } from './duel-gestures';
 
+const ATTACK_TAP_GAP_MS = 250;
+
 // ---------------------------------------------------------------------------
 // Public Types (100% compatible with src/main.ts)
 // ---------------------------------------------------------------------------
@@ -1597,6 +1599,7 @@ export class DuelScreen {
     }
 
     const isTargeting = !this.needsRetry && dec?.kind === 'choose_targets' && dec.seat === 'player';
+    const stackTop = escapeHtml(view.stack[view.stack.length - 1]?.description ?? '');
     const isDeclaringAttackers = dec?.kind === 'declare_attackers' && dec.seat === 'player';
     const isDeclaringBlockers = dec?.kind === 'declare_blockers' && dec.seat === 'player';
     const activeTargetReq = isTargeting ? dec.requirements[this.targetRequirementIndex] ?? null : null;
@@ -1752,7 +1755,9 @@ export class DuelScreen {
             </div>
             ${this.renderPhoneAnteInlineHtml(view)}
             ${!view.stack.length && dec?.kind === 'priority' ? '<span class="sh-phase-tip">Tap icons to set stops</span>' : ''}
-            ${view.stack.length ? `<button type="button" class="sh-inline-card-link sh-stack-summary" data-action="toggle-stack-drawer">${escapeHtml(view.stack[view.stack.length - 1].description)}</button>` : ''}
+            ${view.stack.length ? `<button type="button" class="sh-bevel-btn sh-stack-summary"
+              data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}"
+              aria-label="Spell stack, top card ${stackTop}">${stackTop}</button>` : ''}
             ${ruleSummary ? `<div class="sh-felt-rule-note">${ruleSummary}</div>` : ''}
             ${this.renderPromptStripHtml(dec)}
             ${duelTools(this.battleLogOpen)}
@@ -1797,7 +1802,7 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame${phoneExtraControlsClass}">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${view.stack.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-stack-drawer">Stack (${view.stack.length})</button>` : ''}
+              ${view.stack.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}">Stack (${view.stack.length})</button>` : ''}
               ${isDeclaringBlockers && (this.selectedBlockerPairs.size || this.activeBlockerForAssign) ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear</button>' : ''}
               ${this.canUndoManaNow() ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="undo-mana">Undo</button>' : ''}
               ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
@@ -2692,13 +2697,7 @@ export class DuelScreen {
 
       if (dec.kind === 'declare_attackers') {
         if (dec.legalAttackerIds.includes(perm.objectId)) {
-          if (this.selectedAttackerIds.has(perm.objectId)) {
-            this.selectedAttackerIds.delete(perm.objectId);
-          } else {
-            this.selectedAttackerIds.add(perm.objectId);
-          }
-          this.playSfx('cardPlay');
-          this.render();
+          this.toggleAttacker(perm.objectId);
           return;
         }
       }
@@ -2810,6 +2809,19 @@ export class DuelScreen {
     }
     this.selectedTargetsByReq[this.targetRequirementIndex] = current;
 
+    this.render();
+  }
+
+  private toggleAttacker(id: ObjectId): void {
+    if (!this.selectedAttackerIds.delete(id)) this.selectedAttackerIds.add(id);
+    this.playSfx('cardPlay');
+    if (!this.selectedAttackerIds.size) this.clearAttackers();
+    else this.render();
+  }
+
+  private clearAttackers(): void {
+    this.clearedAttackers = true;
+    this.selectedAttackerIds.clear();
     this.render();
   }
 
@@ -3734,18 +3746,26 @@ export class DuelScreen {
 
     // Keep repeated taps from acting on a new decision in the same slot.
     // Re-rendering or rotating must not restart the waiting period.
-    const armAt = (button: HTMLButtonElement, readyAt: number) => {
-      const delay = readyAt - performance.now();
-      if (delay <= 0) return;
-      button.disabled = true;
-      window.setTimeout(() => {
-        if (button.isConnected) button.disabled = false;
+    const armAt = (button: HTMLButtonElement, readyAt: () => number) => {
+      const delay = readyAt() - performance.now();
+      button.disabled = delay > 0;
+      if (delay > 0) window.setTimeout(() => {
+        if (button.isConnected) armAt(button, readyAt);
       }, Math.ceil(delay));
     };
     this.queryRendered<HTMLButtonElement>('.sh-attack-actions [data-action="primary"]')
-      .forEach(btn => armAt(btn, this.attackReadyAt));
+      .forEach(btn => {
+        // A disabled button gets pointerdown but no click. Wait for a quiet
+        // interval after the last tap in the burst, including rejected taps.
+        btn.addEventListener('pointerdown', ev => {
+          if (ev.button === 0 && btn.disabled && this.selectedAttackerIds.size) {
+            this.attackReadyAt = performance.now() + ATTACK_TAP_GAP_MS;
+          }
+        });
+        armAt(btn, () => this.attackReadyAt);
+      });
     const payment = this.modalHost.querySelector<HTMLButtonElement>('.sh-payment [data-yesno="yes"]');
-    if (payment) armAt(payment, this.paymentReadyAt);
+    if (payment) armAt(payment, () => this.paymentReadyAt);
 
     // Never let the second tap of a double-tap spend the card.
     const spend = this.modalHost.querySelector<HTMLButtonElement>('[data-action="confirm-empty-target"]');
@@ -3759,7 +3779,7 @@ export class DuelScreen {
         if (!el.isConnected) return;
         const act = el.dataset.action;
         if (ev.detail && (act === 'attack-all' || act === 'clear-attackers')) {
-          this.attackReadyAt = performance.now() + 250;
+          this.attackReadyAt = performance.now() + ATTACK_TAP_GAP_MS;
         }
         if (act === 'close-menu-backdrop') {
           if (ev.target !== el) return;
@@ -3987,18 +4007,16 @@ export class DuelScreen {
         this.render();
         break;
       case 'clear-attackers':
-        this.clearedAttackers = true;
-        this.selectedAttackerIds.clear();
-        this.render();
+        this.clearAttackers();
         break;
       case 'attack-all':
-        if (this.decision?.kind === 'declare_attackers') {
+        if (this.decision?.kind === 'declare_attackers' && this.decision.legalAttackerIds.length) {
           if (this.selectedAttackerIds.size === this.decision.legalAttackerIds.length) {
-            this.selectedAttackerIds.clear();
+            this.clearAttackers();
           } else {
             this.selectedAttackerIds = new Set(this.decision.legalAttackerIds);
+            this.render();
           }
-          this.render();
         }
         break;
       case 'deselect-blocker':
@@ -4489,13 +4507,7 @@ export class DuelScreen {
 
     if (intent.kind === 'attack' && dec.kind === 'declare_attackers') {
       if (dec.legalAttackerIds.includes(intent.objectId)) {
-        if (this.selectedAttackerIds.has(intent.objectId)) {
-          this.selectedAttackerIds.delete(intent.objectId);
-        } else {
-          this.selectedAttackerIds.add(intent.objectId);
-        }
-        this.playSfx('cardPlay');
-        this.render();
+        this.toggleAttacker(intent.objectId);
       }
       return;
     }
@@ -4628,6 +4640,10 @@ export class DuelScreen {
         this.confirmingLifePayment = false;
         this.paymentReadyAt = performance.now() + 450;
         this.render();
+        return;
+      }
+      if (!topModal && this.decision?.kind === 'declare_attackers' && this.selectedAttackerIds.size) {
+        this.clearAttackers();
         return;
       }
       if (this.activeBlockerForAssign || this.selectedBlockerPairs.size) {

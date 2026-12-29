@@ -29,7 +29,7 @@ function icon(name: keyof typeof symbols): string {
 export function duelTools(logOpen: boolean): string {
   return `<div class="sh-duel-tools">
     <button type="button" class="sh-bevel-btn" data-action="toggle-log" aria-label="Duel Log" title="Duel Log" aria-pressed="${logOpen}">${icon('log')}</button>
-    <button type="button" class="sh-bevel-btn" data-action="toggle-menu" aria-label="Duel Menu" title="Menu, speed and priority (Esc)">${icon('menu')}</button>
+    <button type="button" class="sh-bevel-btn" data-action="toggle-menu" aria-label="Duel Menu" title="Menu, speed and priority (Esc clears combat selections first)">${icon('menu')}</button>
   </div>`;
 }
 

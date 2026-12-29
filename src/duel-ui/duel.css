@@ -2583,12 +2583,17 @@
 .sh-stack-summary { display: none; }
 .sh-seat-board .sh-vface-pt { display: none; }
 @media (max-width: 600px) {
-  .sh-inline-card-link.sh-stack-summary {
+  .sh-duel-root [data-action="toggle-stack-drawer"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .sh-bevel-btn.sh-stack-summary {
     display: block;
+    margin-left: auto;
+    max-width: min(42%, 220px);
     overflow: hidden;
-    white-space: nowrap;
     text-overflow: ellipsis;
-    max-width: 100%;
+    font-size: 13px;
   }
   .sh-phone-ante-readout { flex-basis: auto; }
 }
@@ -2701,6 +2706,12 @@
   pointer-events: none;
 }
 .sh-target-bar-head .sh-bevel-btn { min-height: 36px; padding: 4px 8px; font-size: 0.8rem; }
+@media (pointer: fine) and (min-width: 1200px) and (min-height: 820px) {
+  .sh-turn-step, .sh-stop-status { font-size: 14px; }
+  .sh-phase-ribbon { height: 34px; }
+  .sh-phase-step, .sh-stop-seat { font-size: 12.5px; }
+  .sh-phase-step { padding-inline: 3px 14px; gap: 2px; }
+}
 @media (min-width: 1200px) and (min-height: 820px) {
   .sh-duel-root { --perm-limit: 146px; --land-limit: 128px; }
   .sh-seat-board.is-crowded .sh-lane, .sh-seat-board.is-crowded .sh-lane:has(> :nth-child(9)) {
