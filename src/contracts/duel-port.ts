@@ -396,6 +396,8 @@ export interface StepResult {
   };
   /** Ordered incremental events emitted strictly by this `act()` step. */
   readonly events: readonly DuelEvent[];
+  /** Read-only player views of completed steps without priority, before nextDecision. */
+  readonly automaticSteps?: readonly ObservableDuelView[];
   /** Next pending decision, or `null` if the duel has ended. */
   readonly nextDecision: DuelDecision | null;
   readonly outcome: DuelOutcome | null;

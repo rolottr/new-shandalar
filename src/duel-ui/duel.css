@@ -625,91 +625,121 @@
   font-weight: 700;
 }
 
-/* 3. Classic 1997 Horizontal Engraved Phase Ribbon (Top of Tabletop) */
+/* 3. Engraved turn track */
 .sh-phase-ribbon {
   position: relative;
   z-index: 20;
   display: flex;
-  align-items: center;
-  justify-content: safe center;
-  gap: 2px;
   height: 27px;
-  padding: 0 10px;
-  background: linear-gradient(180deg, rgba(28, 24, 18, 0.94) 0%, rgba(17, 15, 11, 0.96) 100%);
-  border-bottom: 2px solid #14100b;
-  box-shadow:
-    inset 0 1px 0 rgba(164, 142, 102, 0.24),
-    0 1px 0 rgba(164, 142, 102, 0.18);
-  flex-shrink: 0;
+  flex: none;
+  min-width: 0;
+  background: linear-gradient(#382819, #1d1714 60%, #291e14);
+  border-block: 1px solid #826544;
+  box-shadow: 0 1px 2px #100902;
+  font: bold 12px/1 var(--sh-font-body);
+}
+.sh-phase-track {
+  position: relative;
+  display: flex;
+  flex: 1;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
-.sh-phase-ribbon::-webkit-scrollbar { display: none; }
-.sh-phase-dot {
-  color: #6f6046;
-  font-family: var(--sh-font-body);
-  font-size: 0.72rem;
-  user-select: none;
-  flex-shrink: 0;
+.sh-phase-track::-webkit-scrollbar { display: none; }
+.sh-phase-scroll {
+  background: linear-gradient(#51321c, #271b11);
+  color: #ffda84;
+  border: 0;
+  box-shadow: inset 0 0 0 1px #845833;
+  font: bold 22px/1 Georgia, serif;
+  flex: none;
+  width: 30px;
+  cursor: pointer;
 }
-.sh-phase-step {
+.sh-phase-step, .sh-stop-seat {
   position: relative;
-  display: inline-flex;
+  display: flex;
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 25px;
   padding: 0 7px;
-  border: 0;
+  border: none;
+  border-right: 1px solid #100c0b;
+  box-shadow: inset 1px 0 #b087503b;
   background: transparent;
-  color: #d8c9a8;
-  font-family: var(--sh-font-title);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.88);
-  cursor: pointer;
+  font: inherit;
+  color: #ffe6b7;
+  text-shadow: 0 1px 1px #000;
   white-space: nowrap;
-  flex-shrink: 0;
-  transition: color 120ms ease, background-color 120ms ease;
+  cursor: pointer;
+  touch-action: manipulation;
 }
+.sh-stop-seat {
+  flex: none;
+  background: linear-gradient(#744428, #462410);
+  box-shadow: inset 0 0 0 1px #a57944, inset 0 2px #e3b574;
+  color: #ffda8f;
+}
+.sh-stop-seat strong { color: #b4ffd8; }
+.sh-stop-seat[data-stop-seat="opponent"] strong { color: #ffb6a2; }
 .sh-phase-icon {
-  --sh-pi-w: 14px;
-  display: inline-block;
-  width: var(--sh-pi-w);
-  height: calc(var(--sh-pi-w) * 80 / 70);
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
-  background-size: calc(var(--sh-pi-w) * 164 / 70) calc(var(--sh-pi-w) * 1520 / 70);
-  background-position: calc(var(--sh-phase-x) * var(--sh-pi-w) / -70) calc(var(--sh-phase-y) * var(--sh-pi-w) / -70);
-  background-repeat: no-repeat;
-  border: 1px solid rgba(0, 0, 0, 0.55);
-  image-rendering: pixelated;
+  filter: drop-shadow(0 1px #000);
 }
-.sh-phase-step.is-current .sh-phase-icon {
-  border-color: #f0d48a;
-}
-.sh-phase-step:hover {
-  color: #efe2c4;
+@media (hover: hover) {
+  .sh-phase-step:hover, .sh-stop-seat:hover { background-color: #97603861; color: white; }
 }
 .sh-phase-step.is-current {
-  color: #fff3cc;
-  background: linear-gradient(180deg, rgba(168, 124, 44, 0.36) 0%, rgba(102, 72, 18, 0.18) 100%);
-  box-shadow: inset 0 -2px 0 #e6c470;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  color: #fffce3;
+  background: linear-gradient(#b87527, #67411a 55%, #543419);
+  box-shadow: inset 0 1px #ffdc73, inset 0 -3px #ffd957, inset 0 0 6px #dca144;
 }
-.sh-phase-step.has-stop {
-  color: #f0d080;
+.sh-phase-step:focus-visible, .sh-stop-seat:focus-visible {
+  outline: 2px solid #9defff;
+  outline-offset: -2px;
 }
-.sh-phase-short,
-.sh-phase-xs { display: none; }
-.sh-phone-ante-readout { display: none; }
 .sh-stop-mark {
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  background: #f2cf66;
-  transform: rotate(45deg);
-  flex-shrink: 0;
+  position: absolute;
+  top: 0;
+  right: 1px;
+  width: 12px;
+  height: 16px;
+  background: linear-gradient(90deg, #ff9174, #c12827 15%, #a70f21 85%, #f4734f);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%);
+}
+.sh-stop-mark::before {
+  content: '';
+  position: absolute;
+  inset: 3px 3px 6px;
+  border-inline: 2px solid #fff8cc;
+}
+.sh-stop-status {
+  padding-inline-start: 4px;
+  color: #ffc9ad;
+  font: bold 12px/1 var(--sh-font-body);
+}
+.sh-phone-ante-readout { display: none; }
+@media (pointer: fine) {
+  .sh-phase-step { padding-inline: 2px 13px; font-size: 11.5px; gap: 2px; }
+  .sh-phase-icon { width: 21px; height: 21px; }
+}
+@media (pointer: coarse) {
+  .sh-phase-ribbon { height: 46px; }
+  .sh-phase-scroll { width: 44px; }
+  .sh-phase-step, .sh-stop-seat {
+    flex-direction: column;
+    padding: 0 3px;
+    gap: 1px;
+    min-width: 50px;
+    font-size: 11px;
+  }
+  .sh-phase-icon { width: 26px; height: 26px; }
+  .sh-phase-step.has-stop .sh-phase-icon { translate: -2px; }
+  .sh-stop-seat { min-width: 58px; gap: 4px; font-size: 12px; }
 }
 
 /* 4. Classic Action Controls */
@@ -2109,10 +2139,6 @@
   .sh-portrait-btn { width: 38px; height: 38px; }
   .sh-profile-name { font-size: 0.76rem; }
   .sh-life-globe { min-width: 34px; height: 25px; font-size: 0.94rem; }
-  .sh-phase-full { display: none; }
-  .sh-phase-icon { --sh-pi-w: 12px; }
-  .sh-phase-short { display: inline; }
-  .sh-phase-step { padding: 0 4px; gap: 3px; font-size: 0.68rem; }
   .sh-stack-cascade { width: 184px; }
   .sh-ante-card { width: 56px; height: 78px; }
   .sh-hand-zone { padding: 6px 8px; gap: 5px; }
@@ -2194,32 +2220,7 @@
   .sh-phone-ante-readout.is-nemesis {
     color: #f08e78;
   }
-  .sh-phase-ribbon {
-    display: flex;
-    min-height: 28px;
-    height: auto;
-    padding: 0 3px;
-    gap: 2px;
-  }
   .sh-duel-root.is-targeting-mode .sh-phase-ribbon { display: none; }
-  .sh-phase-full,
-  .sh-phase-short,
-  .sh-phase-dot { display: none; }
-  .sh-phase-icon { --sh-pi-w: 12px; }
-  .sh-phase-xs {
-    display: inline;
-    font-family: var(--sh-font-body);
-    font-weight: 700;
-  }
-  .sh-phase-step {
-    min-width: 34px;
-    min-height: 26px;
-    height: 26px;
-    padding: 0 3px;
-    gap: 2px;
-    font-size: 0.64rem;
-    letter-spacing: 0.01em;
-  }
   .sh-duel-root.is-targeting-mode .sh-prompt-bar.is-targeting { display: none; }
 
   .sh-felt-arena {
@@ -2572,10 +2573,8 @@
     min-height: 44px;
     min-width: 44px;
   }
-  .sh-phase-ribbon { height: 46px; }
   .sh-duel-root [data-action="cancel-cast"], .sh-duel-root [data-action="confirm-x"],
   .sh-duel-root [data-close-zoom], .sh-duel-root .sh-portrait-btn { min-height: 44px; min-width: 44px; }
-  .sh-duel-root .sh-phase-step { flex-shrink: 0; }
   .sh-card-slot { min-width: 44px; }
   .sh-duel-root .sh-bevel-btn--done { min-height: 44px; }
   .sh-seat-board.has-overflow, .sh-lane.has-overflow { margin-inline: 44px; }

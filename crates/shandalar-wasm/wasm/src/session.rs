@@ -145,7 +145,7 @@ impl DuelSession {
             })
     }
 
-    fn build_game_from_config(pack: &CardPack, cfg: &DuelConfigDto) -> Result<(Game, Vec<mtg_engine::Event>), String> {
+    fn build_game_from_config(pack: &CardPack, cfg: &DuelConfigDto, observe: bool) -> Result<(Game, Vec<mtg_engine::Event>), String> {
         let mut db = pack.build_db();
         let seed_u64 = cfg.seed.to_u64();
         let mut g = Game::new(2, seed_u64);
@@ -259,13 +259,14 @@ impl DuelSession {
         g.set_card_library(Arc::new(CardLibrary::new(db)));
 
         let first = cfg.starting_seat.to_player_id();
+        g.automatic_steps = observe.then(Vec::new);
         let events = g.start(first, 7);
         Ok((g, events))
     }
 
     pub fn new_game(&mut self, pack: &CardPack, cfg: DuelConfigDto) -> StepResultDto {
-        match Self::build_game_from_config(pack, &cfg) {
-            Ok((g, raw_events)) => {
+        match Self::build_game_from_config(pack, &cfg, true) {
+            Ok((mut g, raw_events)) => {
                 self.history.clear();
                 self.legacy_action_count = 0;
                 self.pending_interaction = None;
@@ -289,6 +290,7 @@ impl DuelSession {
                     arzakon,
                 ));
 
+                let automatic_steps = step_views(g.automatic_steps.take(), &cfg.rules, self.event_seq);
                 let next_decision = build_decision(&g, None, false);
                 let outcome = build_outcome(&g, arzakon, self.opponent_life_lost);
                 self.game = Some(g);
@@ -298,6 +300,7 @@ impl DuelSession {
                     ok: true,
                     error: None,
                     events,
+                    automatic_steps,
                     next_decision,
                     outcome,
                 }
@@ -309,6 +312,7 @@ impl DuelSession {
                     message: sanitize_english_error(&msg),
                 }),
                 events: vec![],
+                automatic_steps: vec![],
                 next_decision: None,
                 outcome: None,
             },
@@ -421,7 +425,7 @@ impl DuelSession {
             2 if payload.legacy_action_count <= payload.history.len() => payload.legacy_action_count,
             _ => return Err("Invalid or unsupported duel snapshot version".into()),
         };
-        let (mut g, raw_start) = Self::build_game_from_config(pack, &payload.config)?;
+        let (mut g, raw_start) = Self::build_game_from_config(pack, &payload.config, false)?;
         let arzakon = payload.config.rules.arzakon_banishment_mode.unwrap_or(false);
         let mut seq = 1u64;
         let mut opp_lost = 0i32;
@@ -987,6 +991,7 @@ impl DuelSession {
 
     fn submit_engine(&mut self, player: PlayerId, action: Action) -> StepResultDto {
         let arzakon = self.arzakon_mode();
+        let rules = self.rules();
         let Some(g) = self.game.as_mut() else {
             return self.err_result("GAME_OVER", "No active duel session");
         };
@@ -1001,7 +1006,10 @@ impl DuelSession {
         } else {
             None
         };
-        match g.submit(player, action.clone()) {
+        g.automatic_steps = Some(Vec::new());
+        let result = g.submit(player, action.clone());
+        let frames = g.automatic_steps.take();
+        match result {
             Ok(raw_events) => {
                 // Check raw events before masking. Even an unreported reveal,
                 // shuffle, trigger or additional cost closes the undo window.
@@ -1030,12 +1038,14 @@ impl DuelSession {
                     &mut self.opponent_life_lost,
                     arzakon,
                 );
+                let automatic_steps = step_views(frames, &rules, self.event_seq);
                 let next_decision = build_decision(g, None, !self.mana_undo.is_empty());
                 let outcome = build_outcome(g, arzakon, self.opponent_life_lost);
                 StepResultDto {
                     ok: true,
                     error: None,
                     events,
+                    automatic_steps,
                     next_decision,
                     outcome,
                 }
@@ -1046,6 +1056,7 @@ impl DuelSession {
                     ok: false,
                     error: Some(StepErrorDto { code, message }),
                     events: vec![],
+                    automatic_steps: vec![],
                     next_decision: self.decision(),
                     outcome: self
                         .game
@@ -1062,6 +1073,7 @@ impl DuelSession {
             ok: true,
             error: None,
             events: vec![],
+            automatic_steps: vec![],
             next_decision: self.decision(),
             outcome: self
                 .game
@@ -1078,10 +1090,17 @@ impl DuelSession {
                 message: sanitize_english_error(msg),
             }),
             events: vec![],
+            automatic_steps: vec![],
             next_decision: self.decision(),
             outcome: None,
         }
     }
+}
+
+fn step_views(frames: Option<Vec<Game>>, rules: &DuelRulesConfigDto, seq: u64) -> Vec<ObservableDuelViewDto> {
+    frames.unwrap_or_default().iter()
+        .map(|frame| build_view(frame, SeatId::Player, rules, None, seq))
+        .collect()
 }
 
 fn contains_cjk(s: &str) -> bool {
