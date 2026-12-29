@@ -1329,6 +1329,7 @@ export class CampaignRouter {
     const lost = outcome.winner === 'opponent';
     const cardsWon: string[] = [];
     const cardsLost: string[] = [];
+    const lifeBefore = state.life;
     const reclaimedCards: string[] = [];
     let goldDelta = 0;
 
@@ -1566,6 +1567,7 @@ export class CampaignRouter {
 
     return {
       goldDelta,
+      campaignLife: lost ? { before: lifeBefore, after: campaignStore.requireState().life } : undefined,
       cardsWon,
       cardsLost,
       amuletWon: won ? ctx.amuletDrop ?? undefined : undefined,

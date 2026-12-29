@@ -147,6 +147,7 @@ export interface DuelAdvantagePlaque {
 }
 
 export interface DuelLootSummary {
+  readonly campaignLife?: { readonly before: number; readonly after: number };
   readonly goldDelta?: number;
   readonly cardsWon?: readonly string[];
   readonly cardsLost?: readonly string[];
@@ -3354,6 +3355,10 @@ export class DuelScreen {
       const years = (outcome.opponentLifeLost ?? Math.max(0, this.opponentStartingLife - outcome.finalLife.opponent)) * 10;
       prizes.push(`Shandalar protected for ${loot.arzakonTotalYears ?? years} years (+${years} from this duel)`);
     }
+    if (loot?.campaignLife) {
+      const { before, after } = loot.campaignLife;
+      prizes.push(`Campaign life ${before} → ${after}${after === 0 ? ' · You were slain' : ''}`);
+    }
     if (loot?.goldDelta) prizes.push(`${loot.goldDelta > 0 ? '+' : ''}${loot.goldDelta} Gold`);
     if (loot?.amuletWon) prizes.push(`${createManaSymbolSvg(loot.amuletWon, 'sm')} ${colorFullName(loot.amuletWon)} Amulet`);
     const cardPrize = (name: string, label: string) => `
@@ -3370,7 +3375,8 @@ export class DuelScreen {
     for (const name of loot?.cardsLost ?? []) cards.push(cardPrize(name, 'Ante lost'));
     if (draw && this.options.ante?.playerCardName && !banished) prizes.push('Both players keep their ante.');
     const action = this.settlementFailed ? 'retry-settlement' : 'complete-duel';
-    const next = this.settlementFailed ? 'Retry Save' : !loot ? 'Recording result…' : this.options.continueLabel ?? 'Continue';
+    const next = this.settlementFailed ? 'Retry Save' : !loot ? 'Recording result…'
+      : loot.campaignLife?.after === 0 ? 'View Game Over' : this.options.continueLabel ?? 'Continue';
     return `
       <div class="sh-modal-backdrop sh-outcome-backdrop">
         <div class="sh-modal sh-outcome-frame is-${result}" role="dialog" aria-modal="true" aria-labelledby="sh-result">
