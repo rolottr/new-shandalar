@@ -149,6 +149,13 @@ export type DuelSourceKind =
   | 'arzakon'
   | 'quick';
 
+export interface DuelLogEntry {
+  readonly cardName?: string;
+  readonly seq: number;
+  readonly text: string;
+  readonly tone: 'neutral' | 'damage' | 'spell' | 'combat' | 'turn' | 'mana';
+}
+
 export interface ActiveDuelContext {
   readonly duelId: string;
   readonly source: DuelSourceKind;
@@ -170,6 +177,7 @@ export interface ActiveDuelContext {
   readonly roomId?: string;
   readonly isArzakon?: boolean;
   snapshot: SerializedDuelSnapshot | null;
+  publicLog?: readonly DuelLogEntry[];
 }
 
 export interface CampaignStats {

@@ -28,7 +28,6 @@ import {
   type ManaColor,
   type NewCampaignOptions,
   type RumorEntry,
-  type SerializedDuelSnapshot,
   type StartingPermanentSpec,
   type TownState,
   type WorldMagicDef,
@@ -1247,6 +1246,7 @@ export class CampaignRouter {
           onReturn: () => void this.returnToTitle(),
           config: ctx.config,
           initialSnapshot: ctx.snapshot ?? undefined,
+          initialLog: ctx.publicLog,
           arena: arenaBiome,
           playerMeta: {
             name: state?.wizardName ?? STARTER_DECKS[playerColor].title,
@@ -1275,10 +1275,11 @@ export class CampaignRouter {
             playSfx: (sfx) => this.host.audio.playSfx(sfx),
             playVoice: (voiceId) => this.host.audio.playVoice(voiceId),
           },
-          onSaveSnapshot: ctx.source === 'quick' ? undefined : async (snapshot: SerializedDuelSnapshot) => {
+          onSaveSnapshot: ctx.source === 'quick' ? undefined : async (snapshot, log) => {
             if (duelSettled || abortController.signal.aborted) return;
             if (ctx.source !== 'quick' && campaignStore.getState()) {
               ctx.snapshot = snapshot;
+              ctx.publicLog = log;
               await campaignStore.commitMidDuel(ctx);
               if (duelSettled) {
                 const st = campaignStore.getState();
@@ -1291,13 +1292,14 @@ export class CampaignRouter {
               }
             }
           },
-          onPauseSave: ctx.source === 'quick' ? undefined : async (snapshot: SerializedDuelSnapshot) => {
+          onPauseSave: ctx.source === 'quick' ? undefined : async (snapshot, log) => {
             if (duelSettled) {
               await this.returnToTitle();
               return;
             }
             if (ctx.source !== 'quick' && campaignStore.getState()) {
               ctx.snapshot = snapshot;
+              ctx.publicLog = log;
               await campaignStore.commitMidDuel(ctx);
             }
             await this.returnToTitle();

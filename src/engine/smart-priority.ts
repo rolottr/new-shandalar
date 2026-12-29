@@ -103,33 +103,19 @@ export function evaluateSmartPriority(
     return { shouldAutoPass: false, reason: 'manual_stop' };
   }
 
-  // 6. Own Main phases: always hold priority so player can play lands, cast creatures/sorceries, activate abilities
-  if (
-    view.activeSeat === humanSeat &&
-    (decision.phase === 'precombat_main' || decision.phase === 'postcombat_main')
-  ) {
-    return { shouldAutoPass: false, reason: 'own_main' };
-  }
+  const reason = playWindow(decision.step, view.activeSeat === humanSeat);
+  return reason
+    ? { shouldAutoPass: false, reason }
+    : { shouldAutoPass: true, reason: 'auto_pass_quiet_step' };
+}
 
-  // 7. Critical Instant-Speed Combat & EOT Windows (NEVER stolen when player has an instant/ability!)
-  if (decision.step === 'declare_attackers') {
-    // Before Blocks window (e.g. tap/kill attacker, Maze of Ith, Icy Manipulator)
-    return { shouldAutoPass: false, reason: 'before_blocks' };
-  }
-  if (decision.step === 'declare_blockers') {
-    // After Blocks window (e.g. Giant Growth, Berserk, Fog, Lightning Bolt, Firebreathing, Regeneration)
-    return { shouldAutoPass: false, reason: 'after_blocks' };
-  }
-  if (decision.step === 'first_strike_damage') {
-    // First Strike damage window (between first-strike and regular combat damage)
-    return { shouldAutoPass: false, reason: 'first_strike' };
-  }
-  if (decision.step === 'end' && view.activeSeat !== humanSeat) {
-    // Opponent End of Turn window (classic MTG instant-speed burn/draw/untap window)
-    return { shouldAutoPass: false, reason: 'opponent_eot' };
-  }
-
-  // 8. Quiet maintenance steps with empty stack (upkeep, draw, beginning_of_combat, end_of_combat, own end step, cleanup)
-  // Auto-pass cleanly unless user set a manual stop or Full Control!
-  return { shouldAutoPass: true, reason: 'auto_pass_quiet_step' };
+/** Shared with the turn ribbon so its conditional markers follow the actual policy. */
+export function playWindow(step: StepId, ownTurn: boolean): PriorityWindowTag | null {
+  if (ownTurn && step === 'main') return 'own_main';
+  if (!ownTurn && step === 'beginning_of_combat') return 'manual_stop';
+  if (step === 'declare_attackers') return 'before_blocks';
+  if (step === 'declare_blockers') return 'after_blocks';
+  if (step === 'first_strike_damage') return 'first_strike';
+  if (!ownTurn && step === 'end') return 'opponent_eot';
+  return null;
 }

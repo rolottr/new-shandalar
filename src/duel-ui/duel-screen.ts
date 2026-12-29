@@ -18,6 +18,7 @@
  *   two-step target picker tray, and tap-to-zoom Card Modal.
  */
 
+import type { DuelLogEntry as LogEntry } from '../contracts/campaign';
 import {
   shandalar1997DuelUrl,
   shandalar1997LifePatternForColor,
@@ -88,7 +89,8 @@ import { SpellPreview } from './spell-preview';
 import { pileTargetCards, renderCardChoices } from './card-choices';
 import './feedback.css';
 import {
-  hasPriorityStop, phaseId, phaseRibbon, readStops, restoreDefaultStops, saveStops, stopKey, toggleStop,
+  changeStopMode, hasPriorityStop, phaseId, phaseRibbon, phaseSettings, playOverride,
+  readStops, restoreDefaultStops, saveStops, stopKey, toggleStop,
 } from './phase-ribbon';
 import { createSmartPriorityConfig, evaluateSmartPriority } from '../engine/smart-priority';
 import { DuelVfxLayer, frameBattlefield, type LocalRect } from './duel-vfx';
@@ -159,6 +161,7 @@ export interface DuelScreenOptions {
   readonly port: AnyDuelPort | Promise<AnyDuelPort>;
   readonly config?: DuelConfig;
   readonly initialSnapshot?: SerializedDuelSnapshot;
+  readonly initialLog?: readonly LogEntry[];
   readonly arena?: DuelArenaBiome;
   readonly arenaBackdropUrl?: string;
   readonly playerMeta?: DuelParticipantMeta;
@@ -169,8 +172,8 @@ export interface DuelScreenOptions {
   readonly advantagePlaque?: DuelAdvantagePlaque;
   readonly audio?: DuelAudioHooks;
   readonly initialSpeed?: DuelSpeedMode;
-  readonly onSaveSnapshot?: (snapshot: SerializedDuelSnapshot) => void | Promise<void>;
-  readonly onPauseSave?: (snapshot: SerializedDuelSnapshot) => void | Promise<void>;
+  readonly onSaveSnapshot?: (snapshot: SerializedDuelSnapshot, log: readonly LogEntry[]) => void | Promise<void>;
+  readonly onPauseSave?: (snapshot: SerializedDuelSnapshot, log: readonly LogEntry[]) => void | Promise<void>;
   readonly resolveLootSummary?: (outcome: DuelOutcome) => DuelLootSummary | Promise<DuelLootSummary>;
   readonly onReady?: () => Promise<void>;
   readonly onReturn?: () => void;
@@ -202,13 +205,6 @@ interface ZoomTarget {
   readonly statusLine?: string;
 }
 
-interface LogEntry {
-  readonly cardName?: string;
-  readonly seq: number;
-  readonly text: string;
-  readonly tone: 'neutral' | 'damage' | 'spell' | 'combat' | 'turn' | 'mana';
-}
-
 // ---------------------------------------------------------------------------
 // DuelScreen Controller (Classic 1997 MicroProse Shandalar)
 // ---------------------------------------------------------------------------
@@ -225,6 +221,7 @@ export class DuelScreen {
   private readonly gestures: DuelGestureController;
 
   private hadActiveModal = false;
+  private pointerButton: HTMLButtonElement | null = null;
   private modalReturnFocusEl: HTMLElement | null = null;
   private modalReturnFocusSelector: string | null = null;
   private modalReturnFocusCaptured = false;
@@ -479,9 +476,22 @@ export class DuelScreen {
       if (this.destroyed) return;
 
       if (this.view) {
-        if (this.options.initialSnapshot != null && this.decision?.kind === 'priority') {
-          for (const item of this.view.stack) {
-            if (item.kind === 'spell') this.recordSpell(this.view.lastEventSeq, item, this.view);
+        if (this.options.initialSnapshot != null) {
+          // A save may predate the public log or contain untrusted imported data.
+          const log = this.options.initialLog;
+          if (Array.isArray(log)) {
+            for (const line of log.slice(-45)) {
+              if (Number.isSafeInteger(line?.seq) && line.seq <= this.view.lastEventSeq &&
+                  typeof line.text === 'string' && (line.cardName == null || typeof line.cardName === 'string') &&
+                  ['neutral', 'damage', 'spell', 'combat', 'turn', 'mana'].includes(line.tone)) {
+                this.battleLog.push(line);
+              }
+            }
+          }
+          if (this.decision?.kind === 'priority') {
+            for (const item of this.view.stack) {
+              if (item.kind === 'spell') this.recordSpell(this.view.lastEventSeq, item, this.view, true);
+            }
           }
         }
         this.prevLife = {
@@ -900,10 +910,11 @@ export class DuelScreen {
       }
 
       if (this.options.onSaveSnapshot && !this.view?.outcome && !this.duelSettled) {
+        const log = this.battleLog.slice(-45);
         void Promise.resolve(this.port.serialize())
           .then((snap) => {
             if (!this.destroyed && !this.needsRetry && !this.duelSettled && !this.view?.outcome) {
-              return this.options.onSaveSnapshot?.(snap);
+              return this.options.onSaveSnapshot?.(snap, log);
             }
           })
           .catch(() => {});
@@ -1045,12 +1056,13 @@ export class DuelScreen {
         action.kind === 'pass' || action.isManaAbility);
     }
     if (stack.length === 1 && stack[0].controller === 'player') return true;
-    if (!stack.length && dec.step === 'declare_attackers' &&
-        !this.view.battlefield.some((p) => p.attackingSeat)) return true;
-
     const config = createSmartPriorityConfig();
-    // Keep an opportunity to tap an opposing attacker before declarations.
-    config.manualStops.beginning_of_combat = this.view.activeSeat === 'opponent';
+    if (!stack.length) {
+      const mode = playOverride(stopKey(this.view), this.phaseStops);
+      if (mode === 'auto') return true;
+      if (mode === 'play') config.manualStops[dec.step] = true;
+      else if (dec.step === 'declare_attackers' && !this.view.battlefield.some(p => p.attackingSeat)) return true;
+    }
     return evaluateSmartPriority(dec, this.view, 'player', config).shouldAutoPass;
   }
 
@@ -1296,12 +1308,15 @@ export class DuelScreen {
     seq: number,
     item: Pick<ObservableStackItem, 'controller' | 'cardName' | 'description' | 'targets' | 'divisions'>,
     view: ObservableDuelView,
+    resuming = false,
   ): void {
     const { cardName, description } = item;
     const foe = item.controller === 'opponent';
     const targets = this.describeSpellTargets(item, view);
     const text = `${foe ? 'Foe' : 'You'} cast ${description}${targets ? ' targeting ' + targets : ''}`;
-    this.battleLog.push({ seq, cardName, text, tone: 'spell' });
+    if (!resuming || !this.battleLog.some(line => line.cardName === cardName && line.text === text)) {
+      this.battleLog.push({ seq, cardName, text, tone: 'spell' });
+    }
     this.root.querySelector('.sh-duel-toast')?.remove();
     if (foe) {
       this.spellPreview.enqueue({ cardName, description, targets, targetIds: item.targets, speed: this.speedMode });
@@ -1539,7 +1554,9 @@ export class DuelScreen {
 
     const choiceScroll = this.modalHost.querySelector('.sh-choice-grid')?.scrollTop;
     const oldTrack = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
-    const oldScroll = oldTrack?.scrollLeft ?? 0;
+    const pinnedEnd = oldTrack && oldTrack.scrollWidth > oldTrack.clientWidth &&
+      oldTrack.scrollLeft + oldTrack.clientWidth >= oldTrack.scrollWidth - 1;
+    const oldScroll = pinnedEnd ? oldTrack.scrollWidth : oldTrack?.scrollLeft ?? 0;
     const oldPhase = oldTrack?.clientWidth ? oldTrack.dataset.livePhase : null;
     const wasEditing = oldTrack?.parentElement?.classList.contains('is-editing');
     const offsets = new Map<string, number>();
@@ -1750,6 +1767,7 @@ export class DuelScreen {
               </div>
             </div>
             <div class="sh-phone-top-btns">
+              <span class="sh-phone-stop-tip">Tap phase icons<br>to set stops</span>
               <button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-menu">Menu</button>
             </div>
           </header>
@@ -1761,12 +1779,13 @@ export class DuelScreen {
               <span class="sh-turn-sep">|</span>
               <span class="sh-turn-who ${view.activeSeat === 'player' ? 'is-player' : 'is-opp'}">${view.activeSeat === 'player' ? 'Your Turn' : `${escapeHtml(oppName)}'s Turn`}</span>
               <span class="sh-turn-sep">|</span>
-              <span class="sh-turn-step" role="status">${escapeHtml(formatStepName(view.phase, view.step))}${reason ? ` <b class="sh-stop-status">${reason}</b>` : ''}</span>
+              <span class="sh-turn-step" role="status" tabindex="-1">${escapeHtml(formatStepName(view.phase, view.step))}${reason ? ` <b class="sh-stop-status">${reason}</b>` : ''}</span>
               <span class="sh-opp-thinking" ${dec?.seat === 'opponent' ? '' : 'hidden'}>Thinking...</span>
               ${view.rules.manaBurn ? '<span class="sh-turn-sep">|</span><span class="sh-turn-rule-text">Mana Burn</span>' : ''}
               ${this.fullControl ? '<button type="button" class="sh-hold-badge" data-action="toggle-fc" title="Hold Priority active — click or press Ctrl to return to Auto">Hold</button>' : ''}
             </div>
             ${this.renderPhoneAnteInlineHtml(view)}
+            ${!view.stack.length && dec?.kind === 'priority' ? '<span class="sh-phase-tip">Tap icons to set stops</span>' : ''}
             ${view.stack.length ? `<button type="button" class="sh-inline-card-link sh-stack-summary" data-action="toggle-stack-drawer">${escapeHtml(view.stack[view.stack.length - 1].description)}</button>` : ''}
             ${ruleSummary ? `<div class="sh-felt-rule-note">${ruleSummary}</div>` : ''}
             ${this.renderPromptStripHtml(dec)}
@@ -2042,17 +2061,32 @@ export class DuelScreen {
     const arrows = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
     for (const arrow of arrows) arrow.hidden = true;
     if (track.scrollWidth <= track.clientWidth) return;
-    for (const arrow of arrows) arrow.hidden = false;
+    for (const arrow of arrows) {
+      arrow.hidden = false;
+      arrow.disabled = false;
+    }
     const current = track.querySelector<HTMLElement>('.is-current, [tabindex="0"]');
-    if (current) track.scrollLeft = offset ?? current.offsetLeft - (track.clientWidth - current.offsetWidth) / 2;
+    if (current) {
+      const centered = current.offsetLeft - (track.clientWidth - current.offsetWidth) / 2;
+      const edge = arrows[0].offsetWidth;
+      track.scrollLeft = offset ?? (centered < edge ? 0
+        : centered + track.clientWidth + edge > track.scrollWidth ? track.scrollWidth : centered);
+    }
     this.syncPhaseArrows(track);
   }
 
   private syncPhaseArrows(track: HTMLElement): void {
-    track.parentElement?.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]').forEach(arrow => {
-      arrow.disabled = arrow.dataset.phaseScroll === '-1'
-        ? track.scrollLeft <= 1 : track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
-    });
+    const [left, right] = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
+    if (!left || !right || left.hidden || !track.isConnected) return;
+    const atStart = track.scrollLeft <= 1;
+    const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
+    const offset = track.scrollLeft - left.offsetWidth;
+    // Keep the content under the same finger when reclaiming an arrow slot.
+    if (left.disabled !== atStart || right.disabled !== atEnd) {
+      left.disabled = atStart;
+      right.disabled = atEnd;
+      track.scrollLeft = atEnd ? track.scrollWidth : atStart ? 0 : offset + left.offsetWidth;
+    }
   }
 
   private readonly refitPhaseTrack = (): void => {
@@ -3271,12 +3305,13 @@ export class DuelScreen {
         <div class="sh-modal sh-modal--narrow stone-frame">
           <h2 class="sh-modal-title">Duel Menu</h2>
           <p class="sh-modal-sub sh-pause-hint">Drag hand cards horizontally to sort (brief hold on touch), or up to play. Hold any card to zoom.</p>
-          <p class="sh-modal-sub">Select a phase to toggle its red stop. Switch turns with ⇄. Main plays, responses and required choices still wait. Use Hold Priority for every window.</p>
+          <p class="sh-modal-sub">Tap a phase icon to toggle a stop. Switch turns with ⇄. A diamond waits for a play. A gold question mark waits for attackers.</p>
           <div class="sh-pause-cardview-slot" data-pause-cardview-slot="true"></div>
           <div class="sh-pause-actions">
             <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="resume-duel">Resume Duel</button>
             <button type="button" class="sh-bevel-btn${this.fullControl ? ' is-active' : ''}" data-action="toggle-fc">Hold Priority (Expert): ${this.fullControl ? 'ON' : 'OFF'}</button>
-            <button type="button" class="sh-bevel-btn" data-action="restore-stops">Restore stops · My Main 1 &amp; foe attacks</button>
+            ${phaseSettings(this.phaseStops)}
+            <button type="button" class="sh-bevel-btn" data-action="restore-stops">Restore default pauses · Keep extra stops</button>
             <button type="button" class="sh-bevel-btn" data-action="cycle-speed">Game Speed: ${speedLabel}</button>
             <button type="button" class="sh-bevel-btn${this.battleLogOpen ? ' is-active' : ''}" data-action="toggle-log-from-menu">Duel Log</button>
             ${this.options.onPauseSave ? '<button type="button" class="sh-bevel-btn" data-action="pause-save">Save &amp; Suspend Duel</button>' : ''}
@@ -3390,7 +3425,7 @@ export class DuelScreen {
 
   private getModalFocusables(modalEl: HTMLElement): HTMLElement[] {
     const selector =
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     return Array.from(modalEl.querySelectorAll<HTMLElement>(selector)).filter(
       (el) => !el.hidden && !el.closest('[hidden]') && el.offsetParent !== null && el.tabIndex >= 0,
     );
@@ -3513,12 +3548,14 @@ export class DuelScreen {
               savedRect ? (savedRect.left + savedRect.right) * 0.5 : undefined,
             )
           : null) ??
-        this.findVisibleInBoard('[data-action="toggle-menu"]') ??
-        this.findNearestVisibleHandCard();
+        this.findVisibleInBoard('[data-action="primary"]:not(:disabled)') ??
+        this.findVisibleInBoard('.sh-turn-step');
       this.modalReturnFocusEl = null;
       this.modalReturnFocusSelector = null;
       this.modalReturnFocusCaptured = false;
       if (target) {
+        // Returning from a dialog does not select Menu for the next Space.
+        if (target instanceof HTMLButtonElement && target.dataset.action === 'toggle-menu') this.pointerButton = target;
         target.focus({ preventScroll: true });
       }
     }
@@ -3532,6 +3569,15 @@ export class DuelScreen {
     this.disposeModalPlaceholderFaces = bindCardFacePlaceholders(this.modalHost, undefined, { lazyObserve: true });
 
     // Mount live Card View radio toggle inside Duel Pause Menu (Classic Full Card <-> Vector Frame)
+    const settings = this.modalHost.querySelector<HTMLDetailsElement>('.sh-stop-settings');
+    settings?.addEventListener('toggle', () => {
+      if (settings.open) settings.scrollIntoView({ block: 'start' });
+    });
+    this.modalHost.querySelectorAll<HTMLSelectElement>('[data-stop-mode]').forEach(select => {
+      select.addEventListener('change', () => {
+        changeStopMode(select.dataset.stopMode!, select.value, this.phaseStops);
+      });
+    });
     const pauseToggleSlot = this.modalHost.querySelector<HTMLElement>('[data-pause-cardview-slot]');
     if (pauseToggleSlot) {
       this.pauseCardViewToggle = createCardViewToggleControl({
@@ -3936,10 +3982,8 @@ export class DuelScreen {
         this.render();
         break;
       case 'toggle-log-from-menu':
-        this.pauseMenuOpen = false;
         this.battleLogOpen = true;
-        this.render();
-        this.scheduleNextAutomaticStep();
+        this.handleNamedAction('resume-duel');
         break;
       case 'toggle-stack-drawer':
         this.stackDrawerExpanded = !this.stackDrawerExpanded;
@@ -3992,6 +4036,7 @@ export class DuelScreen {
       case 'close-menu-backdrop':
         this.pauseMenuOpen = false;
         this.concedeConfirmPending = false;
+        if (this.observing && this.view && !this.phaseStops.has(stopKey(this.view))) this.advanceObservation();
         this.render();
         this.scheduleNextAutomaticStep();
         break;
@@ -4082,9 +4127,9 @@ export class DuelScreen {
       const snap = await Promise.resolve(this.port.serialize());
       if (this.destroyed || this.duelSettled || this.view?.outcome) return;
       if (this.options.onPauseSave) {
-        await Promise.resolve(this.options.onPauseSave(snap));
+        await Promise.resolve(this.options.onPauseSave(snap, this.battleLog.slice(-45)));
       } else {
-        await this.options.onSaveSnapshot?.(snap);
+        await this.options.onSaveSnapshot?.(snap, this.battleLog.slice(-45));
         this.showToast('Duel state saved.', 'info');
         this.pauseMenuOpen = false;
         this.render();
@@ -4463,7 +4508,10 @@ export class DuelScreen {
 
   private readonly onKeyDown = (ev: KeyboardEvent): void => {
     if (this.destroyed || !this.view) return;
-    if ((ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) &&
+    if (ev.key === 'Tab' || ev.key.startsWith('Arrow')) this.pointerButton = null;
+    if (ev.target instanceof HTMLSelectElement && ev.key !== 'Tab' && ev.key !== 'Escape') return;
+    if ((ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement ||
+        (ev.target instanceof HTMLElement && ev.target.isContentEditable)) &&
         ev.key !== 'Escape' && ev.key !== 'Tab') return;
 
     const topModal = this.getTopOpenModal();
@@ -4481,7 +4529,7 @@ export class DuelScreen {
       const next = ev.shiftKey
         ? focusables[idx <= 0 ? focusables.length - 1 : idx - 1]
         : focusables[idx < 0 || idx >= focusables.length - 1 ? 0 : idx + 1];
-      next.focus({ preventScroll: true });
+      next.focus();
       return;
     }
 
@@ -4551,8 +4599,9 @@ export class DuelScreen {
     if (ev.defaultPrevented) return;
     if (ev.code === 'Space' || (ev.key === 'Enter' && ev.target instanceof HTMLButtonElement &&
         ev.target.dataset.action === 'primary')) {
-      if (ev.target instanceof HTMLButtonElement && ev.target.matches(':focus-visible') &&
-          !ev.target.matches('[data-action="primary"]')) return;
+      // Chromium can switch a clicked card to :focus-visible on this very keydown.
+      if (ev.target instanceof HTMLButtonElement && ev.target !== this.pointerButton &&
+          ev.target.dataset.action !== 'primary') return;
       ev.preventDefault();
       this.handlePrimaryAction();
       return;
@@ -4586,6 +4635,7 @@ export class DuelScreen {
   private bindGlobalEvents(): void {
     // The board (including Menu) can be replaced between down and up after Keep.
     this.root.addEventListener('pointerdown', ev => {
+      this.pointerButton = ev.target instanceof Element ? ev.target.closest('button') : null;
       if (!ev.isPrimary || ev.button !== 0 || this.pauseMenuOpen) return;
       if (!this.keepState && !(ev.target instanceof Element && ev.target.closest('[data-action="toggle-menu"]'))) return;
       if (this.menuAt(ev)) this.root.setPointerCapture(ev.pointerId);

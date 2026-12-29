@@ -657,8 +657,71 @@
   width: 30px;
   cursor: pointer;
 }
-.sh-phase-scroll:disabled { visibility: hidden; }
-.sh-touch-tip { display: none; }
+.sh-phase-tip, .sh-phone-stop-tip { display: none; }
+@media (pointer: coarse) and (min-width: 370px) and (max-width: 520px) {
+  .sh-phone-stop-tip {
+    display: block;
+    margin-right: 6px;
+    color: #ffda84;
+    font: bold 11px/1.35 var(--sh-font-body);
+    text-align: center;
+  }
+}
+@media (pointer: coarse) and (min-width: 700px) {
+  .sh-phase-tip { display: inline; color: #ffda84; font-size: 11px; }
+}
+.sh-phase-scroll:disabled { display: none; }
+.sh-phase-step[data-mode="play"]::after, .sh-attack-mark {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  pointer-events: none;
+}
+.sh-phase-step[data-mode="play"]::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: #75ffe4;
+  border: 1px solid #143a3d;
+  transform: rotate(45deg);
+}
+.sh-attack-mark {
+  top: 1px;
+  right: 1px;
+  width: 13px;
+  color: #321806;
+  background: #ffce58;
+  font: bold 14px/15px Georgia, serif;
+  text-shadow: none;
+  border-radius: 0 0 6px 6px;
+}
+.sh-stop-settings summary { cursor: pointer; display: list-item; text-align: center; }
+.sh-stop-settings p { margin: 8px 0; font: 13px/1.35 var(--sh-font-body); }
+.sh-stop-grid {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(55px, .8fr) repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  font: bold 12px/1.2 var(--sh-font-body);
+}
+.sh-stop-grid > :nth-child(-n+3) {
+  position: sticky;
+  top: 0;
+  background: #291a12;
+  padding: 5px 2px;
+  color: #ffdd90;
+}
+.sh-stop-grid select {
+  scroll-margin-top: 28px;
+  min-width: 0;
+  min-height: 34px;
+  font: 13px/1.2 var(--sh-font-body);
+  color: #ffe5ad;
+  background: #23170f;
+  border: 1px solid #ad794c;
+  border-radius: 2px;
+}
+.sh-stop-grid select:focus-visible { outline: 2px solid #85edee; }
 .sh-phase-ribbon.is-editing { background: linear-gradient(#263b46, #12232e); border-color: #6093a3; }
 .sh-phase-ribbon.is-editing .sh-stop-seat { background: #193849; box-shadow: inset 0 0 0 1px #8bd3de; }
 .sh-phase-step, .sh-stop-seat {
@@ -741,11 +804,16 @@
     min-width: 50px;
     font-size: 11px;
   }
-  .sh-key-hint { display: none; }
-  .sh-touch-tip { display: inline; }
+  .sh-stop-grid select { min-height: 44px; }
   .sh-phase-icon { width: 24px; height: 24px; }
   .sh-phase-step.has-stop .sh-phase-icon { translate: -2px; }
-  .sh-stop-seat { min-width: 58px; gap: 4px; font-size: 12px; }
+  .sh-stop-seat { width: 54px; gap: 4px; font-size: 11px; }
+  .sh-phase-step { min-width: 44px; padding-inline: 2px; }
+  .sh-phase-step[data-phase-stop$=":ATK"] { flex-basis: 58px; }
+  .sh-phase-step[data-mode="attacks"] { font-size: 10px; }
+}
+@media (any-pointer: coarse), (hover: none) {
+  .sh-duel-root .sh-key-hint { display: none; }
 }
 
 /* 4. Classic Action Controls */
