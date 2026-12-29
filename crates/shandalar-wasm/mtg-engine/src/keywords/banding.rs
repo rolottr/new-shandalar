@@ -76,6 +76,37 @@ impl Game {
         self.ask_next_band()
     }
 
+    /// Maximal sets of partners. Any subset works, except that a special
+    /// "bands with other" ability must be provided by a member of the band.
+    pub fn band_groups(&self, leader: ObjectId, options: &[ObjectId]) -> Vec<(Vec<ObjectId>, Option<ObjectId>)> {
+        let (banders, others): (Vec<_>, Vec<_>) = options.iter().copied()
+            .partition(|&id| self.has_keyword(id, &Keyword::Banding));
+        let mut groups = Vec::new();
+        if self.has_keyword(leader, &Keyword::Banding) && !others.is_empty() {
+            for other in others {
+                let mut partners = banders.clone();
+                partners.push(other);
+                groups.push((partners, None));
+            }
+        } else if !banders.is_empty() {
+            groups.push((banders, None));
+        }
+
+        for source in std::iter::once(leader).chain(options.iter().copied()) {
+            for keyword in &self.chars(source).keywords {
+                let Keyword::BandsWithOther(filter) = keyword else { continue };
+                let matches = |id| self.card_matches(filter, id, source, self.obj(source).controller);
+                if matches(leader) && matches(source) {
+                    let partners: Vec<_> = options.iter().copied().filter(|&id| matches(id)).collect();
+                    if !partners.is_empty() {
+                        groups.push((partners, (source != leader).then_some(source)));
+                    }
+                }
+            }
+        }
+        groups
+    }
+
     fn ask_next_band(&mut self) -> bool {
         while !self.kw.band_queue.is_empty() {
             let a = self.kw.band_queue.remove(0);
@@ -89,7 +120,7 @@ impl Game {
                 continue;
             }
             self.kw.band_current = Some(a);
-            let max = options.len();
+            let max = self.band_groups(a, &options).iter().map(|(ids, _)| ids.len()).max().unwrap_or(0);
             self.awaiting = Some(Decision::PickCards { player: self.active, source: Some(a), purpose: Purpose::Band, options, min: 0, max });
             return true;
         }

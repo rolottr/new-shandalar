@@ -796,7 +796,9 @@
 }
 @media (pointer: coarse) {
   .sh-phase-ribbon { height: 46px; }
-  .sh-phase-scroll { width: 44px; }
+  .sh-phase-scroll { width: var(--step-width, 44px); }
+  .sh-phase-track { scroll-snap-type: x mandatory; }
+  .sh-phase-step { scroll-snap-align: start; }
   .sh-phase-step, .sh-stop-seat {
     flex-direction: column;
     padding: 0 3px;
@@ -811,6 +813,15 @@
   .sh-phase-step { min-width: 44px; padding-inline: 2px; }
   .sh-phase-step[data-phase-stop$=":ATK"] { flex-basis: 58px; }
   .sh-phase-step[data-mode="attacks"] { font-size: 10px; }
+  .sh-phase-ribbon.is-paged .sh-phase-step {
+    flex-basis: var(--step-width, auto);
+    padding-inline: 0;
+  }
+  .sh-phase-ribbon.is-paged .sh-phase-step:is([data-phase-stop$=":FST"], [data-phase-stop$=":CE"], [data-mode="attacks"]) span {
+    font-size: 10px;
+    transform: scaleX(.85);
+  }
+  .sh-phase-ribbon.is-paged .sh-phase-step[data-phase-stop$=":CE"] span { transform: scaleX(.76); }
 }
 @media (any-pointer: coarse), (hover: none) {
   .sh-duel-root .sh-key-hint { display: none; }

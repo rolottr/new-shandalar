@@ -78,7 +78,7 @@ export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot 
   for (const el of nodes) {
     const id = el.dataset.objectId;
     if (!id) continue;
-    const rect = el.getBoundingClientRect();
+    const rect = (el.querySelector('.sh-stack-thumb') ?? el).getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       const rail = el.closest<HTMLElement>('.sh-lane, .sh-hand-zone, .sh-stack-cascade');
       const clip = (rail?.clientWidth ? rail : el.closest('.sh-seat-board'))?.getBoundingClientRect();
@@ -98,7 +98,7 @@ export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot 
   };
 
   const stackEl = rootEl.querySelector<HTMLElement>('[data-stack-rail]');
-  const stackRect = stackEl ? stackEl.getBoundingClientRect() : null;
+  const stackRect = (stackEl?.querySelector('.sh-stack-thumb') ?? stackEl)?.getBoundingClientRect();
 
   return {
     rootRect,

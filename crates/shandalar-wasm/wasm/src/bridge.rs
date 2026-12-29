@@ -1023,6 +1023,7 @@ pub fn build_decision(
                 options.sort_unstable();
             }
             let prompt = match purpose {
+                Purpose::Band => format!("Band with {}?", source.map(|id| g.chars(id).name.clone()).unwrap_or_default()),
                 Purpose::CleanupDiscard => format!("Discard {min} card(s) to maximum hand size"),
                 Purpose::Discard => format!("Choose {min} card(s) to discard"),
                 Purpose::Sacrifice => format!("Choose {min} permanent(s) to sacrifice"),
@@ -1041,6 +1042,14 @@ pub fn build_decision(
                 zone,
                 min_cards: min,
                 max_cards: max,
+                band_groups: match (purpose, source) {
+                    (Purpose::Band, Some(leader)) => Some(g.band_groups(leader, &options).into_iter()
+                        .map(|(partners, required)| BandGroupDto {
+                            partners: partners.into_iter().map(obj_id_str).collect(),
+                            required: required.map(obj_id_str),
+                        }).collect()),
+                    _ => None,
+                },
                 legal_card_ids: options.iter().copied().map(obj_id_str).collect(),
             })
         }
@@ -1115,6 +1124,7 @@ pub fn build_decision(
                 zone: ZoneId::Library,
                 min_cards: 0,
                 max_cards: cards.len(),
+                band_groups: None,
                 legal_card_ids: cards.iter().copied().map(obj_id_str).collect(),
             })
         }

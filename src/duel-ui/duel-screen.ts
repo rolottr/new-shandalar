@@ -243,6 +243,7 @@ export class DuelScreen {
   private speedMode: DuelSpeedMode;
   private fullControl = false;
   private readonly phaseStops = readStops();
+  private keepCurrentPriority = false;
   private editingStopsFor: SeatId | null = null;
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private observing: {
@@ -535,8 +536,10 @@ export class DuelScreen {
     const events = result?.events ?? [];
     if (this.view?.turnNumber !== nextView.turnNumber) this.root.querySelector('.sh-duel-toast')?.remove();
     if (events.some(e => e.type === 'phase_changed')) {
+      this.keepCurrentPriority = false;
       this.phaseProgress = 'pending';
     } else if (!this.view?.stack.length && events.some(e => e.type === 'priority_passed' && e.seat === 'player')) {
+      this.keepCurrentPriority = false;
       this.phaseProgress = 'passed';
     } else if (this.phaseProgress === 'pending' && events.some(e =>
       (e.type === 'priority_passed' && e.seat === 'player') ||
@@ -1058,6 +1061,7 @@ export class DuelScreen {
     if (stack.length === 1 && stack[0].controller === 'player') return true;
     const config = createSmartPriorityConfig();
     if (!stack.length) {
+      if (this.keepCurrentPriority) return false;
       const mode = playOverride(stopKey(this.view), this.phaseStops);
       if (mode === 'auto') return true;
       if (mode === 'play') config.manualStops[dec.step] = true;
@@ -1525,6 +1529,7 @@ export class DuelScreen {
     this.clearScheduledTimers();
     this.needsRetry = true;
     this.mobileZoomModal.hide();
+    this.svgOverlay.replaceChildren();
     this.view = null;
     this.decision = null;
     this.modalHost.replaceChildren();
@@ -2056,8 +2061,18 @@ export class DuelScreen {
     if (!track?.clientWidth) return;
     this.root.style.setProperty('--sh-toast-top', `${track.getBoundingClientRect().bottom + 4}px`);
     const arrows = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
+    const ribbon = track.parentElement!;
+    ribbon.classList.remove('is-paged');
+    ribbon.style.removeProperty('--step-width');
     for (const arrow of arrows) arrow.hidden = true;
     if (track.scrollWidth <= track.clientWidth) return;
+    if (matchMedia('(pointer: coarse)').matches) {
+      // Arrows trade places with whole tiles, including at the ends of the strip.
+      const slots = Math.max(1, Math.floor(track.clientWidth / 48));
+      ribbon.classList.add('is-paged');
+      ribbon.style.setProperty('--step-width', (track.clientWidth / slots) + 'px');
+      if (track.scrollWidth <= track.clientWidth) return;
+    }
     for (const arrow of arrows) {
       arrow.hidden = false;
       arrow.disabled = false;
@@ -2066,8 +2081,8 @@ export class DuelScreen {
     if (current) {
       const centered = current.offsetLeft - (track.clientWidth - current.offsetWidth) / 2;
       const edge = arrows[0].offsetWidth;
-      track.scrollLeft = offset ?? (centered < edge ? 0
-        : centered + track.clientWidth + edge > track.scrollWidth ? track.scrollWidth : centered);
+      track.scrollLeft = offset ?? (centered <= edge ? 0
+        : centered + track.clientWidth + edge >= track.scrollWidth ? track.scrollWidth : centered);
     }
     this.syncPhaseArrows(track);
   }
@@ -2102,7 +2117,9 @@ export class DuelScreen {
       if (!stopped && !this.fullControl && this.shouldSmartAutoPass(dec)) return 'Auto preview';
     }
     if (stopped) return 'Stopped';
-    if (this.fullControl || this.shouldSmartAutoPass(dec)) return '';
+    if (this.fullControl) return 'Held';
+    if (this.keepCurrentPriority && !view.stack.length) return 'Done to pass';
+    if (this.shouldSmartAutoPass(dec)) return '';
     return view.stack.length ? 'Priority' : 'Play available';
   }
 
@@ -3163,18 +3180,21 @@ export class DuelScreen {
       }
 
       case 'choose_cards': {
-        const canConfirm =
-          this.selectedCardIds.size >= dec.minCards &&
-          this.selectedCardIds.size <= dec.maxCards;
+        const picked = [...this.selectedCardIds];
+        const groups = dec.bandGroups?.filter(group => picked.every(id => group.partners.includes(id)));
+        const available = groups && dec.maxCards > 1 ? new Set(groups.flatMap(g => g.partners)) : undefined;
+        const canConfirm = picked.length >= dec.minCards && picked.length <= dec.maxCards &&
+          (!groups || !picked.length || groups.some(g => !g.required || picked.includes(g.required)));
+        const bandHint = groups ? 'Pick banding attackers and up to one other attacker. ' : '';
 
         return `
           <div class="sh-modal-backdrop">
             <div class="sh-modal sh-modal--mulligan stone-frame">
               <h2 class="sh-modal-title">${escapeHtml(dec.prompt)}</h2>
-              <p class="sh-modal-sub">Selected ${this.selectedCardIds.size} of ${dec.minCards === dec.maxCards ? dec.maxCards : `${dec.minCards}-${dec.maxCards}`}</p>
-              ${renderCardChoices(view, dec.legalCardIds, this.selectedCardIds, 'card')}
+              <p class="sh-modal-sub">${bandHint}Selected ${this.selectedCardIds.size} of ${dec.minCards === dec.maxCards ? dec.maxCards : `${dec.minCards}-${dec.maxCards}`}</p>
+              ${renderCardChoices(view, dec.legalCardIds, this.selectedCardIds, 'card', available)}
               <div class="sh-modal-actions">
-                <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-cards" ${canConfirm ? '' : 'disabled'}>Confirm</button>
+                <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-cards" ${canConfirm ? '' : 'disabled'}>${groups ? picked.length ? 'Form band' : 'No band' : 'Confirm'}</button>
               </div>
             </div>
           </div>
@@ -3573,7 +3593,13 @@ export class DuelScreen {
     });
     this.modalHost.querySelectorAll<HTMLSelectElement>('[data-stop-mode]').forEach(select => {
       select.addEventListener('change', () => {
-        changeStopMode(select.dataset.stopMode!, select.value, this.phaseStops);
+        // Editing future pauses must not submit an already offered decision.
+        const dec = this.decision;
+        const key = select.dataset.stopMode!;
+        const offered = this.view && key === stopKey(this.view) && !this.view.stack.length &&
+          dec?.kind === 'priority' && dec.seat === 'player' && (this.fullControl || !this.shouldSmartAutoPass(dec));
+        changeStopMode(key, select.value, this.phaseStops);
+        if (offered && dec?.kind === 'priority' && this.shouldSmartAutoPass(dec)) this.keepCurrentPriority = true;
       });
     });
     const pauseToggleSlot = this.modalHost.querySelector<HTMLElement>('[data-pause-cardview-slot]');
@@ -4143,7 +4169,7 @@ export class DuelScreen {
 
   private renderSvgLines(): void {
     if (!this.view || this.destroyed) return;
-    if (this.view.outcome || this.pauseMenuOpen || this.pileModalState || this.spellPreview.active) {
+    if (this.needsRetry || this.view.outcome || this.pauseMenuOpen || this.pileModalState || this.spellPreview.active) {
       this.svgOverlay.innerHTML = '';
       return;
     }

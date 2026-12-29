@@ -13,6 +13,7 @@ export function renderCardChoices(
   ids: readonly ObjectId[],
   selected: ReadonlySet<ObjectId>,
   mode: 'target' | 'card' | 'inspect',
+  available?: ReadonlySet<ObjectId>,
 ): string {
   const known = new Map<ObjectId, { card: ObservableCard; location: string }>();
   function add(cards: readonly ObservableCard[], location: string): void {
@@ -38,7 +39,7 @@ export function renderCardChoices(
       `data-pick-${mode}="${escapeHtml(id)}" aria-pressed="${picked}"`;
     const face = card ? { cardName: card.cardName } : { cardName: '', hidden: true };
     return `<div class="sh-choice-tile stone-inset">
-      <button type="button" class="sh-choice-pick" ${action}>
+      <button type="button" class="sh-choice-pick" ${action} ${available && !picked && !available.has(id) ? 'disabled' : ''}>
         <span class="sh-choice-source">${picked ? '✓ ' : ''}${escapeHtml(info?.location || 'Card')} · ${index + 1}</span>
         ${renderCardFacePlaceholderHtml(face, 'hand')}
         <strong>${name}</strong>

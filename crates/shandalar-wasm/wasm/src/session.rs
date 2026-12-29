@@ -642,7 +642,9 @@ impl DuelSession {
                 self.submit_engine(who, Action::PickTargets { targets })
             }
             (Decision::PickCards { .. }, PlayerChoiceDto::ChooseCards { card_ids }) => {
-                let cards: Vec<ObjectId> = card_ids.iter().filter_map(|s| parse_obj_id(s)).collect();
+                let Some(cards) = card_ids.iter().map(|s| parse_obj_id(s)).collect::<Option<Vec<_>>>() else {
+                    return self.err_result("INVALID_CHOICE", "Invalid card identifier");
+                };
                 self.submit_engine(who, Action::PickCards { cards })
             }
             (Decision::Arrange { cards, piles, .. }, PlayerChoiceDto::ChooseCards { card_ids }) => {

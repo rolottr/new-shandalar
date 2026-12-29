@@ -346,7 +346,7 @@ export function phaseSettings(stops: Set<string>): string {
   return `<details class="sh-stop-settings">
     <summary class="sh-bevel-btn">Phase stops &amp; auto-pass</summary>
     <p>Red flags always stop. A diamond waits for a play. A gold question mark waits for attackers. Unmarked steps pass automatically.</p>
-    <p>Auto-pass skips available plays, including lands. Responses and required choices still wait. Hold Priority overrides auto-pass.</p>
+    <p>Auto-pass skips future plays, including lands. Use Done to pass the current stop. Responses and required choices still wait. Hold Priority overrides auto-pass.</p>
     <div class="sh-stop-grid"><span>Step</span><strong>Yours</strong><strong>Foe</strong>
     ${track.map(([id, step, label]) => `<span>${label}</span>${['player', 'opponent'].map(seat => {
       const key = seat + ':' + id;

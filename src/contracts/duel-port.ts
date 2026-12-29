@@ -290,6 +290,10 @@ export type DuelDecision =
       readonly minCards: number;
       readonly maxCards: number;
       readonly legalCardIds: readonly ObjectId[];
+      readonly bandGroups?: readonly {
+        readonly partners: readonly ObjectId[];
+        readonly required: ObjectId | null;
+      }[];
     }
   | {
       readonly kind: 'choose_color';

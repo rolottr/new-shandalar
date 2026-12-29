@@ -5,6 +5,14 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub type ObjectIdStr = String;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BandGroupDto {
+    pub partners: Vec<ObjectIdStr>,
+    pub required: Option<ObjectIdStr>,
+}
+
 pub type ActionIdStr = String;
 pub type CheckpointIdStr = String;
 
@@ -439,6 +447,8 @@ pub enum DuelDecisionDto {
         min_cards: usize,
         max_cards: usize,
         legal_card_ids: Vec<ObjectIdStr>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        band_groups: Option<Vec<BandGroupDto>>,
     },
     #[serde(rename_all = "camelCase")]
     ChooseColor {

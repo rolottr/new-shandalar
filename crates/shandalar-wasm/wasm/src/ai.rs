@@ -159,7 +159,18 @@ pub fn choose(
         DuelDecisionDto::ChooseXValue { seat, source_name, min_x, max_x, .. } => {
             choose_x_heuristic(g, *seat, source_name, *min_x, *max_x)
         }
-        DuelDecisionDto::ChooseCards { seat, prompt, zone, min_cards, max_cards, legal_card_ids } => {
+        DuelDecisionDto::ChooseCards { band_groups: Some(groups), .. } => {
+            // Prefer a large band with valuable partners. Keep ties in attack order.
+            let score = |group: &BandGroupDto| {
+                let value: u32 = group.partners.iter().filter_map(|s| parse_obj_id(s))
+                    .map(|id| g.obj(id).def.mana_cost.mana_value() as u32).sum();
+                (group.partners.len(), value)
+            };
+            let best = groups.iter().rev().max_by_key(|group| score(group))
+                .ok_or("Missing band partners")?;
+            PlayerChoiceDto::ChooseCards { card_ids: best.partners.clone() }
+        }
+        DuelDecisionDto::ChooseCards { seat, prompt, zone, min_cards, max_cards, legal_card_ids, .. } => {
             choose_cards_heuristic(g, *seat, prompt, *zone, *min_cards, *max_cards, legal_card_ids)
         }
         DuelDecisionDto::ChooseColor { seat, legal_colors, .. } => {
