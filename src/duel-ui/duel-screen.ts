@@ -1884,6 +1884,8 @@ export class DuelScreen {
     this.layoutPhaseTrack(!returningLive && oldPhase === phaseId(view) ? oldScroll : null);
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan);
+    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-arena')!);
+    if (this.spellPreview.active) this.svgOverlay.innerHTML = '';
     this.updateBoardScrollCues();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
       const offset = offsets.get(rail.dataset.zone!);
@@ -1897,11 +1899,6 @@ export class DuelScreen {
     const grid = this.modalHost.querySelector('.sh-choice-grid');
     if (grid && choiceScroll) grid.scrollTop = choiceScroll;
     this.bindRenderedInteractions();
-    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-arena')!);
-    if (this.spellPreview.active) {
-      this.svgOverlay.innerHTML = '';
-      this.updateBoardScrollCues();
-    }
     this.syncModalInertAndFocus();
 
     requestAnimationFrame(() => {
@@ -3504,6 +3501,7 @@ export class DuelScreen {
     if (this.destroyed) return;
     const topModal = this.getTopOpenModal();
     const hasModal = Boolean(topModal);
+    this.spellPreview.setPaused(hasModal);
 
     if (hasModal && !this.hadActiveModal) {
       this.captureModalReturnFocus();
@@ -4659,6 +4657,7 @@ export class DuelScreen {
       if (!this.destroyed) {
         this.layoutPhaseTrack(null);
         this.updateBoardScrollCues();
+        this.spellPreview.revealTargets();
         this.renderSvgLines();
         this.updateHandScrollCue();
       }
