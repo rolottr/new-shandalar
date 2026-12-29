@@ -653,6 +653,9 @@ fn choose_priority(
             Action::Cast { card, choices } => {
                 // Gate pure mana rituals (Dark Ritual / Channel): NEVER cast speculatively or outside own Main phases!
                 let card_name = g.chars(*card).name.as_str();
+                if buffs_enemy_host(g, me, card_name, choices) {
+                    continue;
+                }
                 if redundant_bolt(card_name, choices, &leaving) {
                     continue;
                 }
@@ -685,8 +688,9 @@ fn choose_priority(
                             Target::Object(o) => Some(*o),
                             _ => None,
                         })
+                        .or(g.obj(*source).attached_to)
                         .unwrap_or(*source);
-                    if g.obj(target_id).regen_shields > 0 || !creature_faces_lethal_threat(g, target_id) {
+                    if g.obj(target_id).controller != me || g.obj(target_id).regen_shields > 0 || !creature_faces_lethal_threat(g, target_id) {
                         continue;
                     }
                     let aid = format!("act:{}:{}", source.0, index);
@@ -856,6 +860,16 @@ fn roll_forward_stack(sim: &mut Game, me: PlayerId, max_steps: usize) {
         }
     }
     let _ = me;
+}
+
+// Priority chooses a spell, then the bridge asks for targets separately.
+// Both searches must agree on which creatures the AI intends to help.
+fn buffs_enemy_host(g: &Game, me: PlayerId, name: &str, choices: &mtg_engine::Choices) -> bool {
+    matches!(name, "Regeneration" | "Firebreathing" | "Blessing" | "Holy Strength"
+        | "Unholy Strength" | "Giant Strength" | "Flight" | "Aspect of Wolf" | "Wild Growth")
+        && choices.targets.iter().flatten().any(|t| {
+            matches!(t, Target::Object(id) if g.obj(*id).controller != me)
+        })
 }
 
 /// Classic 1997 Macro Targeting & Timing Heuristics for Iconic Spells!
@@ -1241,6 +1255,9 @@ fn creature_faces_lethal_threat(g: &Game, id: ObjectId) -> bool {
         // Check sweepers / mass damage / mass destroy on stack (e.g. Earthquake, Pestilence, Nevinyrral's Disk, Hurricane, Inferno)
         let src_name = g.chars(item.source).name.as_str();
         let src_text = g.obj(item.source).def.source.as_deref().unwrap_or("");
+        if src_name == "Wrath of God" {
+            continue;
+        }
         if matches!(
             src_name,
             "Nevinyrral's Disk" | "Pestilence" | "Earthquake" | "Hurricane" | "Inferno" | "Pyroclasm"
@@ -1872,6 +1889,8 @@ fn choose_for_interaction(
             let mut best_action = &candidates[0];
             let mut best_val = i32::MIN;
             let mut ranked: Vec<_> = candidates.iter().collect();
+            ranked.retain(|a| !matches!(a, Action::Cast { choices, .. }
+                if buffs_enemy_host(g, me, &src_name, choices)));
             if src_name == "Lightning Bolt" {
                 let leaving = pending_removals(g, me);
                 ranked.retain(|a| !matches!(a, Action::Cast { choices, .. }

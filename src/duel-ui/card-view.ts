@@ -17,6 +17,7 @@ import { shandalar1997DuelUrl } from '../contracts/assets';
 import type {
   ManaColor,
   ManaSymbol,
+  ObjectId,
   ObservableCard,
   ObservablePermanent,
 } from '../contracts/duel-port';
@@ -49,7 +50,6 @@ export interface PermanentRenderState {
   readonly autoTapPreview: boolean;
   readonly autoTapPip?: ManaSymbol | null;
   readonly autoTapWarning?: boolean;
-  readonly attachedNames?: readonly string[];
   readonly showSummoningSickness?: boolean;
   readonly isLand?: boolean;
 }
@@ -283,6 +283,69 @@ export function createHandCardElement(
 // Real `5:7` Classic Battlefield Permanent Card (True 90° Sideways Tapping!)
 // ---------------------------------------------------------------------------
 
+interface Attachment {
+  card: ObservablePermanent;
+  parent: ObservablePermanent;
+}
+
+export function groupAttachments(battlefield: readonly ObservablePermanent[]) {
+  const byId = new Map(battlefield.map(p => [p.objectId, p]));
+  const attachments = new Map<ObjectId, Attachment[]>();
+  const tucked = new Set<ObjectId>();
+  for (const card of battlefield) {
+    const parent = card.attachedToId && byId.get(card.attachedToId);
+    if (!parent) continue;
+
+    // An Aura can enchant another Aura. Keep the chain with its root but
+    // preserve each link for inspection. Cycles have no root to tuck under.
+    let root = parent;
+    const seen = new Set([card.objectId]);
+    while (root.attachedToId && !seen.has(root.objectId)) {
+      const next = byId.get(root.attachedToId);
+      if (!next) break;
+      seen.add(root.objectId);
+      root = next;
+    }
+    if (seen.has(root.objectId)) continue;
+    const list = attachments.get(root.objectId) ?? [];
+    list.push({ card, parent });
+    attachments.set(root.objectId, list);
+    tucked.add(card.objectId);
+  }
+  return { attachments, tucked };
+}
+
+export function tuckAttachments(
+  slot: HTMLElement,
+  host: ObservablePermanent,
+  cards: readonly Attachment[] | undefined,
+  bind: (button: HTMLButtonElement, card: ObservablePermanent) => void,
+): HTMLElement {
+  if (!cards) return slot;
+  const group = document.createElement('div');
+  group.className = 'sh-enchanted';
+  const row = document.createElement('div');
+  row.className = 'sh-aura-row';
+  for (const { card, parent } of cards) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sh-tcard sh-perm sh-aura-tuck';
+    button.dataset.objectId = card.objectId;
+    button.dataset.cardName = card.cardName;
+    button.dataset.hostId = parent.objectId;
+    button.dataset.color = card.colors[0] ?? '';
+    const side = card.controller === 'player' ? 'Your' : 'Foe’s';
+    const prefix = card.controller === host.controller ? '' : side + ' ';
+    button.textContent = prefix + card.cardName + (parent === host ? '' : ' on ' + parent.cardName);
+    button.title = side + ' ' + card.cardName + ' on ' + parent.cardName;
+    button.setAttribute('aria-label', button.title);
+    bind(button, card);
+    row.append(button);
+  }
+  group.append(row, slot);
+  return group;
+}
+
 export function createPermanentElement(
   perm: ObservablePermanent,
   state: PermanentRenderState,
@@ -294,13 +357,12 @@ export function createPermanentElement(
   const isCreature = perm.power !== null && perm.toughness !== null;
 
   // Wrapper slot reserves exact horizontal width when rotated 90° so tapped cards NEVER collide!
-  // Corner overlays (P/T override, counters, aura header) live inside the unrotated slot so they stay upright.
+  // Corner overlays (P/T override, counters) live inside the unrotated slot so they stay upright.
   const slot = document.createElement('label');
   slot.className = [
     'sh-card-slot',
     state.isLand ? 'sh-card-slot--land' : '',
     perm.tapped ? 'is-tapped' : '',
-    state.attachedNames && state.attachedNames.length > 0 ? 'has-attachments' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -378,12 +440,6 @@ export function createPermanentElement(
     );
   }
 
-  // Classic paper-Magic tucked Aura peek strip seated cleanly ABOVE the card edge in the unrotated slot
-  const auraStripHtml =
-    state.attachedNames && state.attachedNames.length > 0
-      ? `<span class="sh-aura-tuck" title="Enchanted by: ${escapeHtml(state.attachedNames.join(', '))}">${escapeHtml(state.attachedNames[0])}${state.attachedNames.length > 1 ? ` +${state.attachedNames.length - 1}` : ''}</span>`
-      : '';
-
   const model: CardFaceModel = {
     cardName: perm.cardName,
     scryfallId: entry?.scryfallId,
@@ -401,10 +457,10 @@ export function createPermanentElement(
 
   if (!state.isLand) slot.dataset.name = perm.cardName;
   slot.appendChild(el);
-  if (auraStripHtml || counterParts.length || ptOverrideHtml) {
+  if (counterParts.length || ptOverrideHtml) {
     slot.insertAdjacentHTML(
       'beforeend',
-      `${auraStripHtml}${counterParts.length ? `<div class="sh-counter-corner">${counterParts.join('')}</div>` : ''}${ptOverrideHtml}`,
+      `${counterParts.length ? `<div class="sh-counter-corner">${counterParts.join('')}</div>` : ''}${ptOverrideHtml}`,
     );
   }
   return slot;

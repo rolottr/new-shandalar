@@ -1226,13 +1226,17 @@ export class CampaignRouter {
             : undefined;
 
         let duelSettled = false;
-        let settlementPromise: Promise<DuelLootSummary> | null = null;
-        const settleOnce = (outcome: DuelOutcome): Promise<DuelLootSummary> => {
+        let application: Promise<DuelLootSummary> | null = null;
+        const settleOnce = async (outcome: DuelOutcome): Promise<DuelLootSummary> => {
           duelSettled = true;
-          if (!settlementPromise) {
-            settlementPromise = this.applyDuelOutcome(ctx, arch, outcome);
-          }
-          return settlementPromise;
+          // Retry a failed write without applying rewards or losses a second time.
+          application ??= this.applyDuelOutcome(ctx, arch, outcome).catch(error => {
+            if (state?.activeDuel === ctx) application = null;
+            throw error;
+          });
+          const settledLoot = await application;
+          if (ctx.source !== 'quick') await campaignStore.commitSave();
+          return settledLoot;
         };
 
         const duelScreen = new DuelScreen({
@@ -1283,15 +1287,6 @@ export class CampaignRouter {
               ctx.snapshot = snapshot;
               ctx.publicLog = log;
               await campaignStore.commitMidDuel(ctx);
-              if (duelSettled) {
-                const st = campaignStore.getState();
-                if (st && st.activeDuel) {
-                  campaignStore.mutate((s) => {
-                    s.activeDuel = null;
-                  });
-                  await campaignStore.commitSave();
-                }
-              }
             }
           },
           onPauseSave: ctx.source === 'quick' ? undefined : async (snapshot, log) => {
@@ -1306,14 +1301,10 @@ export class CampaignRouter {
             }
             await this.returnToTitle();
           },
-          resolveLootSummary: async (outcome: DuelOutcome): Promise<DuelLootSummary> => {
-            return settleOnce(outcome);
-          },
+          resolveLootSummary: settleOnce,
+          continueLabel: ctx.source === 'quick' ? 'Return to Title' : 'Continue Campaign',
           onComplete: (outcome: DuelOutcome) => {
-            void (async () => {
-              await settleOnce(outcome);
-              await this.afterDuelCompleted(ctx, outcome);
-            })();
+            if (!abortController.signal.aborted) void this.afterDuelCompleted(ctx, outcome);
           },
         });
 
@@ -1331,24 +1322,19 @@ export class CampaignRouter {
     arch: EnemyArchetype,
     outcome: DuelOutcome,
   ): Promise<DuelLootSummary> {
-    if (ctx.source === 'quick') {
-      return {
-        subtitle:
-          outcome.winner === 'player'
-            ? `You defeated ${ctx.enemyName} in ${outcome.turnsPlayed} turns!`
-            : `${ctx.enemyName} claimed victory.`,
-      };
-    }
+    if (ctx.source === 'quick') return {};
 
     const state = campaignStore.requireState();
     const won = outcome.winner === 'player';
+    const lost = outcome.winner === 'opponent';
     const cardsWon: string[] = [];
     const cardsLost: string[] = [];
-    let nemesisReclaimed: string | undefined;
+    const reclaimedCards: string[] = [];
     let goldDelta = 0;
 
     if (ctx.isArzakon) {
       const { computeCanonicalBanishmentSummary } = await import('../screens/endgame-screen.ts');
+      if (campaignStore.getState() !== state) throw new Error('Campaign changed during settlement');
       const arzakonStart = ctx.config.seats.opponent.startingLife;
       const lifeLost = Math.max(
         outcome.opponentLifeLost ?? arzakonStart - Math.max(0, outcome.finalLife.opponent),
@@ -1357,19 +1343,25 @@ export class CampaignRouter {
       campaignStore.mutate((s) => {
         s.stats.duelsPlayed += 1;
         if (won) s.stats.duelsWon += 1;
-        else s.stats.duelsLost += 1;
+        else if (lost) s.stats.duelsLost += 1;
         s.stats.arzakonLifeLost = Math.max(s.stats.arzakonLifeLost, lifeLost);
         s.activeDuel = null;
       });
       const summary = computeCanonicalBanishmentSummary(campaignStore.requireState());
       campaignStore.triggerVictory(summary);
-      await campaignStore.commitSave();
       return {
         arzakonBaseYears: summary.baseYears,
         arzakonTotalYears: summary.totalBanishmentYears,
         subtitle: `Arzakon banished for ${summary.totalBanishmentYears} years!`,
       };
     }
+
+    // Finish loading dependencies before changing the campaign. A queued
+    // mid-duel save should never observe only part of the final result.
+    const overworldGeo = lost && ctx.overworldEntityId && state.world
+      ? await Promise.all([import('../overworld/worldgen.ts'), import('../overworld/pathfinding.ts')])
+      : null;
+    if (campaignStore.getState() !== state) throw new Error('Campaign changed during settlement');
 
     campaignStore.mutate((s) => {
       s.stats.duelsPlayed += 1;
@@ -1383,7 +1375,7 @@ export class CampaignRouter {
         if (ctx.amuletDrop) {
           s.amulets[ctx.amuletDrop] += 1;
         }
-      } else {
+      } else if (lost) {
         s.stats.duelsLost += 1;
       }
     });
@@ -1417,7 +1409,7 @@ export class CampaignRouter {
         for (const rec of reclaimedRecords) {
           campaignStore.addCard(rec.cardName, 1, true);
           cardsWon.push(rec.cardName);
-          nemesisReclaimed = rec.cardName;
+          reclaimedCards.push(rec.cardName);
         }
         campaignStore.mutate((s) => {
           s.nemesisCards = s.nemesisCards.filter((n) => !reclaimedIds.has(n.id));
@@ -1495,9 +1487,8 @@ export class CampaignRouter {
           this.host.audio.playVoice('victory');
         }
       }
-    } else {
-      if (ctx.playerAnteCard && state.stakes !== 'freeplay') {
-        campaignStore.removeCard(ctx.playerAnteCard, 1);
+    } else if (lost) {
+      if (ctx.playerAnteCard && state.stakes !== 'freeplay' && campaignStore.removeCard(ctx.playerAnteCard, 1)) {
         cardsLost.push(ctx.playerAnteCard);
         if (state.stakes === 'nemesis') {
           const nemId = `nem-${Date.now().toString(36)}`;
@@ -1518,20 +1509,16 @@ export class CampaignRouter {
         }
       }
 
-      const overworldGeo =
-        ctx.overworldEntityId && state.world
-          ? await Promise.all([
-              import('../overworld/worldgen.ts'),
-              import('../overworld/pathfinding.ts'),
-            ])
-          : null;
-
       campaignStore.mutate((s) => {
         if (s.currentDungeon) {
           s.pausedOnExit = true;
           s.currentDungeon = null;
         }
         s.life = Math.max(0, Math.floor(s.life * 0.5));
+        if (s.life === 0) {
+          s.screen = 'gameover';
+          s.gameOverReason = 'slain';
+        }
         if (ctx.overworldEntityId && s.world && overworldGeo) {
           const [{ TILE_SIZE }, { moveWithCircleSlide }] = overworldGeo;
           const ent = s.world.roamers.find((r) => r.entityId === ctx.overworldEntityId);
@@ -1577,13 +1564,13 @@ export class CampaignRouter {
       });
     }
 
-    await campaignStore.commitSave();
     return {
       goldDelta,
       cardsWon,
       cardsLost,
       amuletWon: won ? ctx.amuletDrop ?? undefined : undefined,
-      nemesisReclaimed,
+      nemesisReclaimed: reclaimedCards.at(-1),
+      reclaimedCards,
     };
   }
 
@@ -1608,9 +1595,7 @@ export class CampaignRouter {
       return;
     }
 
-    if (outcome.winner !== 'player' && state.life <= 0) {
-      campaignStore.triggerGameOver('slain');
-      await campaignStore.commitSave();
+    if (outcome.winner === 'opponent' && state.life <= 0) {
       await this.showGameOver('slain');
       return;
     }

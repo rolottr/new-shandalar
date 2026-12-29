@@ -21,6 +21,7 @@
 import type { DuelLogEntry as LogEntry } from '../contracts/campaign';
 import {
   shandalar1997DuelUrl,
+  shandalar1997ScreenUrl,
   shandalar1997LifePatternForColor,
   shandalar1997MarbleFaceForColor,
   shandalar1997PlaymatForColor,
@@ -78,6 +79,8 @@ import {
   formatLivePermanentStatus,
   getBasicLandManaSymbol,
   getCardBackImageSrc,
+  groupAttachments,
+  tuckAttachments,
   isStackableBasicLand,
   parseManaSymbols,
   renderManaCostHtml,
@@ -147,6 +150,7 @@ export interface DuelLootSummary {
   readonly cardsLost?: readonly string[];
   readonly amuletWon?: ManaColor;
   readonly nemesisReclaimed?: string;
+  readonly reclaimedCards?: readonly string[];
   readonly arzakonBaseYears?: number;
   readonly arzakonTotalYears?: number;
   readonly subtitle?: string;
@@ -180,6 +184,7 @@ export interface DuelScreenOptions {
   readonly onReady?: () => Promise<void>;
   readonly onReturn?: () => void;
   readonly onRetry?: () => void;
+  readonly continueLabel?: string;
   readonly onComplete?: (outcome: DuelOutcome) => void;
 }
 
@@ -312,10 +317,9 @@ export class DuelScreen {
   private aiTimer: number | null = null;
   private autoPassTimer: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
-  private outcomeSummaryShown = false;
+  private settlementFailed = false;
   private duelSettled = false;
   private settledOutcome: DuelOutcome | null = null;
-  private settlementPromise: Promise<void> | null = null;
   private completionFired = false;
   private resolvedLoot: DuelLootSummary | null = null;
 
@@ -506,9 +510,11 @@ export class DuelScreen {
         this.ensureDefaultZoomCard();
       }
 
-      this.render();
       if (this.view?.outcome) void this.handleOutcomeReached(this.view.outcome);
-      else this.scheduleNextAutomaticStep();
+      else {
+        this.render();
+        this.scheduleNextAutomaticStep();
+      }
     } catch (err) {
       if (this.destroyed) return;
       const msg = err instanceof Error ? err.message : String(err);
@@ -522,7 +528,7 @@ export class DuelScreen {
       Promise.resolve(this.port.view('player')),
       result ? result.nextDecision : this.port.decision(),
     ]);
-    if (this.destroyed) return;
+    if (this.destroyed || this.duelSettled) return;
 
     if (!nextView || (!nextDecision && !nextView.outcome)) throw new Error('Duel state unavailable');
     const pending = new Set(nextView.stack.flatMap((item) => item.targets));
@@ -923,7 +929,7 @@ export class DuelScreen {
           .catch(() => {});
       }
 
-      if (this.view?.outcome && !this.outcomeSummaryShown) {
+      if (this.view?.outcome && !this.duelSettled) {
         void this.handleOutcomeReached(this.view.outcome);
       }
     } catch {
@@ -947,45 +953,34 @@ export class DuelScreen {
     }
   }
 
-  private settleOutcome(outcome: DuelOutcome): Promise<void> {
-    if (this.settlementPromise) return this.settlementPromise;
+  private async handleOutcomeReached(outcome: DuelOutcome): Promise<void> {
+    if (this.destroyed || (this.duelSettled && !this.settlementFailed)) return;
     this.duelSettled = true;
     this.settledOutcome = outcome;
-    this.outcomeSummaryShown = true;
+    this.root.querySelector('.sh-duel-toast')?.remove();
     this.abortSignal.aborted = true;
     this.clearScheduledTimers();
     this.mobileZoomModal.hide();
-
-    this.settlementPromise = (async () => {
-      this.playSfx(outcome.winner === 'player' ? 'victoryFanfare' : 'defeatSting');
-      if (outcome.winner === 'player') {
-        this.options.audio?.playVoice?.('victory');
-      }
-
-      if (this.options.resolveLootSummary) {
-        try {
-          this.resolvedLoot = await Promise.resolve(this.options.resolveLootSummary(outcome));
-        } catch {
-          this.resolvedLoot = null;
-        }
-      }
-    })();
-
-    return this.settlementPromise;
-  }
-
-  private async handleOutcomeReached(outcome: DuelOutcome): Promise<void> {
-    await this.settleOutcome(outcome);
-    if (!this.destroyed) {
-      this.render();
+    this.spellPreview.clear();
+    this.pauseMenuOpen = false;
+    this.pileModalState = null;
+    this.settlementFailed = false;
+    this.render();
+    try {
+      this.resolvedLoot = await this.options.resolveLootSummary?.(outcome) ?? {};
+    } catch {
+      this.settlementFailed = true;
     }
-  }
-
-  private async finishDuelWithOutcome(outcome: DuelOutcome): Promise<void> {
-    await this.settleOutcome(outcome);
-    if (this.completionFired) return;
-    this.completionFired = true;
-    this.options.onComplete?.(this.settledOutcome ?? outcome);
+    if (this.destroyed) return;
+    if (!this.settlementFailed) {
+      if (outcome.winner === 'player') {
+        this.playSfx('victoryFanfare');
+        this.options.audio?.playVoice?.('victory');
+      } else if (outcome.winner === 'opponent') {
+        this.playSfx('defeatSting');
+      }
+    }
+    this.render();
   }
 
   // -------------------------------------------------------------------------
@@ -1812,11 +1807,12 @@ export class DuelScreen {
       </div>
     `;
 
-    this.modalHost.innerHTML = `
+    this.modalHost.innerHTML = view.outcome
+      ? this.renderOutcomeModalHtml(view.outcome, view, playerName, oppName, playerPortraitHtml, oppPortraitHtml)
+      : `
       ${this.renderDecisionModalHtml(dec, view)}
       ${this.pileModalState ? zoneInspector(view, this.pileModalState) : ''}
       ${this.pauseMenuOpen ? this.renderPauseMenuHtml() : ''}
-      ${view.outcome ? this.renderOutcomeModalHtml(view.outcome, view) : ''}
     `;
 
     // Bind Left-Column permanent full card zoom image cleanly
@@ -2304,28 +2300,28 @@ export class DuelScreen {
     }
 
     const attackers = view.battlefield.filter((p) => p.attackingSeat).map((p) => p.objectId);
-    const allAttachedNamesByHost = new Map<ObjectId, string[]>();
-    for (const p of view.battlefield) {
-      if (p.attachedToId) {
-        const allList = allAttachedNamesByHost.get(p.attachedToId) ?? [];
-        allList.push(p.cardName);
-        allAttachedNamesByHost.set(p.attachedToId, allList);
-      }
-    }
+    const { attachments, tucked } = groupAttachments(view.battlefield);
+    const withAttachments = (host: ObservablePermanent, slot: HTMLElement) =>
+      tuckAttachments(slot, host, attachments.get(host.objectId), (btn, card) => {
+        btn.classList.toggle('is-activatable', activatableIds.has(card.objectId));
+        btn.classList.toggle('is-legal-target', legalTargets.has(card.objectId));
+        btn.classList.toggle('is-selected-target', selectedTargets.has(card.objectId));
+        this.attachPermanentEvents(btn, card);
+      });
 
     const renderSeatBoard = (
       seat: SeatId,
       landsContainer: HTMLElement,
       permsContainer: HTMLElement,
     ): void => {
-      const seatPerms = view.battlefield.filter((p) => p.controller === seat);
+      const seatPerms = view.battlefield.filter((p) => p.controller === seat && !tucked.has(p.objectId));
       const basicStackMap = new Map<string, ObservablePermanent[]>();
       const nonBasicLands: ObservablePermanent[] = [];
       const nonLands: ObservablePermanent[] = [];
 
       for (const p of seatPerms) {
         const isLand = p.typeLine.toLowerCase().includes('land');
-        if (isStackableBasicLand(p) && !legalTargets.has(p.objectId)) {
+        if (isStackableBasicLand(p) && !attachments.has(p.objectId) && !legalTargets.has(p.objectId)) {
           const stackKey = `${seat}:${p.cardName}:${p.tapped ? 'T' : 'U'}`;
           const arr = basicStackMap.get(stackKey) ?? [];
           arr.push(p);
@@ -2391,7 +2387,6 @@ export class DuelScreen {
             autoTapPreview: Boolean(autoTapPlan?.sourceIds.has(p.objectId)),
             autoTapPip: autoTapPlan?.pipBySourceId.get(p.objectId) ?? null,
             autoTapWarning: Boolean(autoTapPlan?.warningIds.has(p.objectId)),
-            attachedNames: crowded ? undefined : allAttachedNamesByHost.get(p.objectId),
             showSummoningSickness: false,
             isLand: true,
           },
@@ -2399,7 +2394,7 @@ export class DuelScreen {
         );
         const btn = slot.querySelector<HTMLElement>('.sh-tcard') ?? slot;
         this.attachPermanentEvents(btn, p);
-        landsContainer.appendChild(slot);
+        landsContainer.appendChild(withAttachments(p, slot));
       }
 
       nonLands.sort((a, b) => {
@@ -2430,7 +2425,6 @@ export class DuelScreen {
             autoTapPreview: Boolean(autoTapPlan?.sourceIds.has(p.objectId)),
             autoTapPip: autoTapPlan?.pipBySourceId.get(p.objectId) ?? null,
             autoTapWarning: Boolean(autoTapPlan?.warningIds.has(p.objectId)),
-            attachedNames: crowded ? undefined : allAttachedNamesByHost.get(p.objectId),
             showSummoningSickness: p.controller === view.activeSeat,
           },
           this.renderedFaceHandles,
@@ -2443,7 +2437,7 @@ export class DuelScreen {
         const groups = opponents.map((id) => attackers.indexOf(id) + 1).filter(Boolean);
         if (groups.length) slot.dataset.combat = groups.map((n) => '#' + n).join(' ');
         const lane = crowded && p.power === null ? landsContainer : permsContainer;
-        lane.appendChild(slot);
+        lane.appendChild(withAttachments(p, slot));
       }
     };
 
@@ -2882,7 +2876,7 @@ export class DuelScreen {
         const key = stackEl.dataset.landStackKey ?? '';
         const matchingPerms = this.view.battlefield.filter(
           (p) =>
-            p.controller === 'player' &&
+            p.controller === 'player' && isStackableBasicLand(p) &&
             `player:${p.cardName}:${p.tapped ? 'T' : 'U'}` === key &&
             plan.sourceIds.has(p.objectId),
         );
@@ -3004,25 +2998,28 @@ export class DuelScreen {
             <div class="sh-modal sh-modal--mulligan stone-frame">
               <h2 class="sh-modal-title">Opening Hand${dec.mulliganCount > 0 ? ` — Mulligan ${dec.mulliganCount}` : ''}</h2>
               <p class="sh-modal-sub">${subtitle}</p>
-              <div class="sh-mulligan-cards">
+              <div class="sh-mulligan-cards" style="--count:${dec.hand.length}">
                 ${dec.hand
                   .map((c) => {
                     const isSel = needBottom > 0 && this.selectedMulliganBottomIds.has(c.objectId);
                     if (needBottom > 0) {
                       return `
-                        <button type="button" class="sh-tcard sh-mull-card${isSel ? ' is-bottom-picked' : ''}" data-mulligan-bottom="${escapeHtml(c.objectId)}" data-card-name="${escapeHtml(c.cardName)}">
+                        <button type="button" class="sh-tcard sh-mull-card${isSel ? ' is-bottom-picked' : ''}" aria-pressed="${isSel}" aria-label="Bottom ${escapeHtml(c.cardName)}" data-mulligan-bottom="${escapeHtml(c.objectId)}" data-card-name="${escapeHtml(c.cardName)}">
                           ${renderCardFacePlaceholderHtml({ cardName: c.cardName }, 'hand', 'sh-tcard-face')}
                           ${isSel ? '<span class="sh-bottom-ribbon">BOTTOM</span>' : ''}
                         </button>
                       `;
                     }
                     return `
-                      <button type="button" class="sh-tcard sh-mull-card" data-inspect-card="${escapeHtml(c.cardName)}">
+                      <button type="button" class="sh-tcard sh-mull-card" aria-label="Inspect ${escapeHtml(c.cardName)}" data-inspect-card="${escapeHtml(c.cardName)}">
                         ${renderCardFacePlaceholderHtml({ cardName: c.cardName }, 'hand', 'sh-tcard-face')}
                       </button>
                     `;
                   })
                   .join('')}
+                ${needBottom > 0 ? dec.hand.map(c => `
+                  <button type="button" class="sh-mull-inspect" aria-label="Inspect ${escapeHtml(c.cardName)}" data-inspect-card="${escapeHtml(c.cardName)}">View</button>
+                `).join('') : ''}
               </div>
               <div class="sh-modal-actions">
                 <button type="button" class="sh-bevel-btn" data-mulligan="mull" ${canMullAgain ? '' : 'disabled'}>Mulligan</button>
@@ -3274,75 +3271,66 @@ export class DuelScreen {
     `;
   }
 
-  private renderOutcomeModalHtml(outcome: DuelOutcome, view: ObservableDuelView): string {
-    const won = outcome.winner === 'player';
-    const isDraw = outcome.winner === 'draw';
+  private renderOutcomeModalHtml(
+    outcome: DuelOutcome, view: ObservableDuelView,
+    playerName: string, opponentName: string, playerPortrait: string, opponentPortrait: string,
+  ): string {
     const loot = this.resolvedLoot;
-    const arzakonYears = view.rules.arzakonBanishmentMode
-      ? (outcome.opponentLifeLost ?? Math.max(0, this.opponentStartingLife - outcome.finalLife.opponent)) * 10
-      : null;
-
-    const title = view.rules.arzakonBanishmentMode
-      ? 'Arzakon Banished'
-      : won
-        ? 'Victory'
-        : isDraw
-          ? 'Duel Drawn'
-          : 'Defeat';
-
+    const banished = view.rules.arzakonBanishmentMode;
+    const won = outcome.winner === 'player';
+    const draw = outcome.winner === 'draw';
+    const title = banished ? 'Arzakon Banished' : won ? 'Victory' : draw ? 'Duel Drawn' : 'Defeat';
+    const result = banished || won ? 'victory' : draw ? 'draw' : 'defeat';
+    const scene = { victory: 'wingame', draw: 'winbak01', defeat: 'losedul2' }[result];
+    const cause = describeOutcome(outcome.reason, opponentName);
+    const portrait = (seat: SeatId, name: string, html: string) => `
+      <div class="sh-final-mage${seat === outcome.winner ? ' is-winner' : ''}">
+        <div class="sh-final-portrait">${html}</div>
+        <strong>${escapeHtml(name)}</strong>
+        <span>${outcome.finalLife[seat]} life</span>
+      </div>`;
+    const prizes: string[] = [];
+    if (banished && loot) {
+      const years = (outcome.opponentLifeLost ?? Math.max(0, this.opponentStartingLife - outcome.finalLife.opponent)) * 10;
+      prizes.push(`Shandalar protected for ${loot.arzakonTotalYears ?? years} years (+${years} from this duel)`);
+    }
+    if (loot?.goldDelta) prizes.push(`${loot.goldDelta > 0 ? '+' : ''}${loot.goldDelta} Gold`);
+    if (loot?.amuletWon) prizes.push(`${createManaSymbolSvg(loot.amuletWon, 'sm')} ${colorFullName(loot.amuletWon)} Amulet`);
+    const cardPrize = (name: string, label: string) => `
+      <button type="button" class="sh-prize-card" data-inspect-card="${escapeHtml(name)}">
+        <span class="sh-prize-face">${renderCardFacePlaceholderHtml({ cardName: name }, 'tile')}</span>
+        <span><small>${label}</small>${escapeHtml(name)}</span>
+      </button>`;
+    const cards: string[] = [];
+    for (const name of loot?.cardsWon ?? []) {
+      const label = loot?.reclaimedCards?.includes(name) || loot?.nemesisReclaimed === name ? 'Reclaimed'
+        : this.options.ante?.opponentCardName === name ? 'Ante won' : 'Card won';
+      cards.push(cardPrize(name, label));
+    }
+    for (const name of loot?.cardsLost ?? []) cards.push(cardPrize(name, 'Ante lost'));
+    if (draw && this.options.ante?.playerCardName && !banished) prizes.push('Both players keep their ante.');
+    const action = this.settlementFailed ? 'retry-settlement' : 'complete-duel';
+    const next = this.settlementFailed ? 'Retry Save' : !loot ? 'Recording result…' : this.options.continueLabel ?? 'Continue';
     return `
       <div class="sh-modal-backdrop sh-outcome-backdrop">
-        <div class="sh-modal sh-outcome-frame stone-frame ${won || view.rules.arzakonBanishmentMode ? 'is-victory' : 'is-defeat'}">
-          <div class="sh-outcome-scroll parchment-panel">
-            <div class="sh-chronicle-ornament" aria-hidden="true"></div>
-            <h2 class="sh-outcome-title">${title}</h2>
-            <p class="sh-outcome-sub">${escapeHtml(loot?.subtitle || outcome.reason)}</p>
-            <div class="sh-chronicle-rule" aria-hidden="true"></div>
-
-            <dl class="sh-chronicle-ledger">
-              <div class="sh-ledger-row"><dt>Your Life</dt><dd>${outcome.finalLife.player}</dd></div>
-              <div class="sh-ledger-row"><dt>Opponent Life</dt><dd>${outcome.finalLife.opponent}</dd></div>
-              <div class="sh-ledger-row"><dt>Turns Fought</dt><dd>${outcome.turnsPlayed}</dd></div>
-            </dl>
-
-            ${
-              arzakonYears !== null
-                ? `<div class="sh-chronicle-rule" aria-hidden="true"></div>
-                  <div class="sh-outcome-arzakon">
-                    <span class="sh-arzakon-heading">Shandalar Protected For</span>
-                    <strong>${loot?.arzakonTotalYears ?? arzakonYears} Years</strong>
-                    <small>(+${arzakonYears} years from Arzakon's life lost)</small>
-                  </div>`
-                : ''
-            }
-
-            ${
-              loot &&
-              (loot.goldDelta ||
-                loot.amuletWon ||
-                loot.nemesisReclaimed ||
-                (loot.cardsWon && loot.cardsWon.length > 0) ||
-                (loot.cardsLost && loot.cardsLost.length > 0))
-                ? `<div class="sh-chronicle-rule" aria-hidden="true"></div>
-                  <div class="sh-outcome-loot">
-                    ${loot.goldDelta ? `<div class="sh-loot-line">${loot.goldDelta > 0 ? '+' : ''}${loot.goldDelta} Gold</div>` : ''}
-                    ${loot.amuletWon ? `<div class="sh-loot-line">${createManaSymbolSvg(loot.amuletWon, 'xs')} ${colorFullName(loot.amuletWon)} Amulet</div>` : ''}
-                    ${loot.nemesisReclaimed ? `<div class="sh-loot-line">Reclaimed: ${escapeHtml(loot.nemesisReclaimed)}</div>` : ''}
-                    ${(loot.cardsWon ?? []).map((c) => `<div class="sh-loot-line">Won Card: ${escapeHtml(c)}</div>`).join('')}
-                    ${(loot.cardsLost ?? []).map((c) => `<div class="sh-loot-line is-lost">Lost Ante: ${escapeHtml(c)}</div>`).join('')}
-                  </div>`
-                : ''
-            }
-
-            <div class="sh-chronicle-rule" aria-hidden="true"></div>
-            <div class="sh-modal-actions sh-outcome-actions">
-              <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="complete-duel">Continue</button>
+        <div class="sh-modal sh-outcome-frame is-${result}" role="dialog" aria-modal="true" aria-labelledby="sh-result">
+          <div class="sh-finale" style="--scene:url('${shandalar1997ScreenUrl(scene)}')">
+            ${portrait('player', playerName, playerPortrait)}
+            <div class="sh-verdict">
+              <h2 id="sh-result">${title}</h2>
             </div>
-            <div class="sh-chronicle-ornament" aria-hidden="true"></div>
+            ${portrait('opponent', opponentName, opponentPortrait)}
           </div>
+          <div class="sh-outcome-details">
+            <p><span class="sh-turn-count">Turn ${outcome.turnsPlayed}</span> ${escapeHtml(cause)}</p>
+            ${prizes.length ? `<div class="sh-prizes">${prizes.map(p => `<span>${p}</span>`).join('')}</div>` : ''}
+            ${cards.length ? `<div class="sh-prize-cards">${cards.join('')}</div>` : ''}
+            ${this.settlementFailed ? '<p role="alert">Could not save this result. Retry before leaving.</p>' : ''}
+          </div>
+          <button type="button" class="sh-bevel-btn sh-bevel-btn--primary sh-outcome-next" data-action="${action}"
+            ${!loot && !this.settlementFailed ? 'disabled' : ''}>${escapeHtml(next)}</button>
         </div>
-      </div>
-    `;
+      </div>`;
   }
 
   // -------------------------------------------------------------------------
@@ -3463,7 +3451,7 @@ export class DuelScreen {
         );
         const preferred = choice ??
           topModal.querySelector<HTMLElement>(
-            '[data-action="confirm-x"], [data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]',
+            '[data-action="confirm-x"], [data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]:enabled, [data-action="retry-settlement"]',
           ) ?? this.getModalFocusables(topModal)[0];
         if (preferred) {
           preferred.focus({ preventScroll: true });
@@ -4028,9 +4016,7 @@ export class DuelScreen {
       case 'confirm-concede': {
         this.pauseMenuOpen = false;
         this.concedeConfirmPending = false;
-        this.duelSettled = true;
-        this.abortSignal.aborted = true;
-        this.clearScheduledTimers();
+        if (!this.view || this.duelSettled || this.view.outcome) return;
         const outcome: DuelOutcome = {
           winner: 'opponent',
           reason: 'Player conceded the duel.',
@@ -4040,7 +4026,9 @@ export class DuelScreen {
           },
           turnsPlayed: this.view?.turnNumber ?? 1,
         };
-        void this.finishDuelWithOutcome(outcome);
+        this.view = { ...this.view, outcome };
+        this.decision = null;
+        void this.handleOutcomeReached(outcome);
         break;
       }
       case 'confirm-modes':
@@ -4083,13 +4071,14 @@ export class DuelScreen {
           });
         }
         break;
-      case 'complete-duel': {
-        const outcome = this.settledOutcome ?? this.view?.outcome;
-        if (outcome) {
-          void this.finishDuelWithOutcome(outcome);
-        }
+      case 'retry-settlement':
+        if (this.settlementFailed && this.settledOutcome) void this.handleOutcomeReached(this.settledOutcome);
         break;
-      }
+      case 'complete-duel':
+        if (!this.settledOutcome || !this.resolvedLoot || this.completionFired || this.destroyed) return;
+        this.completionFired = true;
+        this.options.onComplete?.(this.settledOutcome);
+        break;
       default:
         break;
     }
@@ -4175,9 +4164,12 @@ export class DuelScreen {
       return r ? { x: r.cx, y: r.cy } : null;
     };
 
-    const attachedHostIds = new Set<ObjectId>();
-    for (const p of this.view.battlefield) {
-      if (p.attachedToId) attachedHostIds.add(p.attachedToId);
+    const topClearance = new Map<ObjectId, number>();
+    for (const card of this.view.battlefield) {
+      if (!card.attachedToId) continue;
+      const host = resolveRect(card.attachedToId);
+      const edge = resolveRect(card.objectId);
+      if (host && edge) topClearance.set(card.attachedToId, host.y - edge.y + 3);
     }
 
     const edgePoint = (
@@ -4225,18 +4217,18 @@ export class DuelScreen {
       const from = resolveRect(p.objectId);
       if (from && (p.attackingSeat || tentative) && !blocked.has(p.objectId) && !p.blockedByIds?.length) {
         const down = p.attackingSeat === 'player';
-        const startY = down ? from.y + from.height + 19 : from.y - (attachedHostIds.has(p.objectId) ? 18 : 3);
+        const startY = down ? from.y + from.height + 19 : from.y - (topClearance.get(p.objectId) ?? 3);
         const endY = down ? Math.max(midline, startY + 9) : Math.min(midline, startY - 9);
         pushCurve(from.cx, startY, from.cx, endY, tentative ? 'is-attack is-tentative' : 'is-attack', 'sh-arrow-atk', 0);
       }
       if (p.blockingIds) {
-        const topPad = attachedHostIds.has(p.objectId) ? 18 : 2;
+        const topPad = topClearance.get(p.objectId) ?? 2;
         for (const atkId of p.blockingIds) {
           const to = resolveRect(atkId);
           if (from && to) {
             const above = from.cy < to.cy;
             const start = edgePoint(from, to.cx, to.cy, above ? 'bottom' : 'top', topPad);
-            const end = edgePoint(to, from.cx, from.cy, above ? 'top' : 'bottom');
+            const end = edgePoint(to, from.cx, from.cy, above ? 'top' : 'bottom', topClearance.get(atkId));
             pushCurve(start.x, start.y, end.x, end.y, 'is-block', 'sh-arrow-blk', -0.14);
           }
         }
@@ -4248,7 +4240,7 @@ export class DuelScreen {
         const from = resolveRect(blkId);
         const to = resolveRect(atkId);
         if (from && to) {
-          const topPad = attachedHostIds.has(blkId) ? 18 : 2;
+          const topPad = topClearance.get(blkId) ?? 2;
           const start = edgePoint(from, to.cx, to.cy, 'top', topPad);
           const end = edgePoint(to, from.cx, from.cy, 'bottom');
           pushCurve(start.x, start.y, end.x, end.y, 'is-block is-tentative', 'sh-arrow-blk', -0.14);
@@ -4691,6 +4683,7 @@ export class DuelScreen {
   }
 
   private showToast(text: string, tone: 'info' | 'warn'): void {
+    if (this.duelSettled || this.view?.outcome) return;
     this.root.querySelector('.sh-duel-toast')?.remove();
     const toast = document.createElement('div');
     toast.setAttribute('role', 'status');
@@ -4722,6 +4715,20 @@ export class DuelScreen {
 // ---------------------------------------------------------------------------
 // Pure Helpers
 // ---------------------------------------------------------------------------
+
+function describeOutcome(reason: string, opponent: string): string {
+  switch (reason) {
+    case 'Player reduced to 0 life': return 'Your life fell to zero.';
+    case 'Opponent reduced to 0 life': return `${opponent} fell to zero life.`;
+    case 'Player received ten poison counters': return 'You received ten poison counters.';
+    case 'Opponent received ten poison counters': return `${opponent} received ten poison counters.`;
+    case 'Player conceded the duel.': return 'You conceded the duel.';
+    case 'Simultaneous game loss': return 'Both players lost at the same time.';
+    case 'Player decked out': return 'You drew from an empty library.';
+    case 'Opponent decked out': return `${opponent} drew from an empty library.`;
+    default: return reason;
+  }
+}
 
 function canSubmitTargets(req: TargetRequirement, count: number): boolean {
   return count >= req.minTargets && count <= req.maxTargets && (!req.paymentByCount || !!req.paymentByCount[count]);

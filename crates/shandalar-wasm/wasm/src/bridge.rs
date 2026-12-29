@@ -487,6 +487,10 @@ pub fn build_outcome(
         "Opponent reduced to 0 life".to_string()
     } else if p0.life <= 0 {
         "Player reduced to 0 life".to_string()
+    } else if g.poison(p1.id) >= 10 {
+        "Opponent received ten poison counters".to_string()
+    } else if g.poison(p0.id) >= 10 {
+        "Player received ten poison counters".to_string()
     } else {
         "Game ended".to_string()
     };

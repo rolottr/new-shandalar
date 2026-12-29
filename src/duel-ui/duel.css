@@ -1261,7 +1261,6 @@
   scrollbar-color: rgba(186, 158, 102, 0.75) rgba(10, 22, 14, 0.45);
 }
 .sh-lane--lands { padding-bottom: 12px; }
-.sh-lane:has(.has-attachments) { padding-top: 18px; }
 
 /* On short tables, put the lands beside the creatures. One continuous
    scrollport per seat lets a crowded row use the full width. */
@@ -1280,7 +1279,6 @@
     scrollbar-width: thin;
     scrollbar-color: #ba9e66 #121a14;
   }
-  .sh-seat-board:has(.has-attachments) { padding-top: 18px; }
   .sh-seat-board .sh-lane { display: contents; }
   .sh-card-slot--land { order: 1; }
   .sh-card-slot--land:first-child { margin-left: 8px; }
@@ -1526,34 +1524,63 @@
 }
 .sh-counter-tag.is-regen { border-color: #6bd68c; color: #c4ffd6; }
 
-/* Paper-Magic Tucked Aura Header — sits cleanly ABOVE card top edge inside unrotated slot! */
-.sh-aura-tuck {
+/* Reserve real space for the exposed edge, including when a host turns sideways. */
+.sh-enchanted {
+  --tuck-space: 30px;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.sh-lane--lands > .sh-enchanted { order: -1; }
+@container battlefield (max-height: 415px) {
+  .sh-lane--lands > .sh-enchanted { order: 1; }
+}
+.sh-enchanted > .sh-card-slot {
+  --tcard-h: min(var(--perm-limit), 100cqh - var(--tuck-space));
+  --land-h: min(var(--land-limit), 100cqh - var(--tuck-space));
+  margin-inline: 0;
+}
+.sh-enchanted > .sh-card-slot.is-tapped[data-combat]::before {
+  top: calc((var(--tcard-h) - var(--tcard-w)) / 2);
+}
+.sh-enchanted > .sh-card-slot.is-tapped {
+  margin-block: calc((var(--tcard-w) - var(--tcard-h)) / 2);
+}
+.sh-enchanted > .sh-card-slot--land.is-tapped {
+  margin-block: calc((var(--land-w) - var(--land-h)) / 2);
+}
+.sh-aura-row {
+  display: flex;
+  gap: 7px;
+  position: relative;
+}
+.sh-aura-row::before {
+  content: '';
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  top: -15px;
-  max-width: calc(100% + 10px);
-  padding: 1px 6px;
-  background: linear-gradient(180deg, #3b301d 0%, #241c11 100%);
-  border: 1px solid #cfa958;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.78);
-  color: #f8e4b6;
-  font-family: var(--sh-font-title);
-  font-size: 0.6rem;
-  font-weight: 700;
-  line-height: 1.2;
+  inset: 3px 4px -10px;
+  background: #302316;
+  border: 1px solid #a68b5c;
+  box-shadow: 0 2px 6px #000b;
+}
+.sh-aura-tuck {
+  --rim: #b6a997;
+  width: auto;
+  min-width: 76px;
+  height: calc(var(--tuck-space) - 5px);
+  padding: 0 6px;
+  background: linear-gradient(#473821, #21190f);
+  border: 1px solid #c9ab74;
+  border-top: 4px solid var(--rim);
+  color: #fff3da;
+  font: bold 11px/1 var(--sh-font-body);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  z-index: 6;
-  pointer-events: none;
 }
-.sh-card-slot.is-tapped > .sh-aura-tuck {
-  top: calc((var(--tcard-h) - var(--tcard-w)) / 2 - 15px);
-}
-.sh-card-slot--land.is-tapped > .sh-aura-tuck {
-  top: calc((var(--land-h) - var(--land-w)) / 2 - 15px);
-}
+.sh-aura-tuck[data-color="R"] { --rim: #db6c4a; }
+.sh-aura-tuck[data-color="G"] { --rim: #61b88c; }
+.sh-aura-tuck[data-color="U"] { --rim: #78b9e1; }
+.sh-aura-tuck[data-color="W"] { --rim: #fff5d5; }
+.sh-aura-tuck[data-color="B"] { --rim: #9f8cbb; }
 
 /* Right Tabletop Side Rail: Ante Card & LIFO Stack Cascade */
 .sh-felt-side {
@@ -1938,14 +1965,28 @@
 
 /* Real 5:7 Classic Cards Grid for London Mulligan / Pile Inspector / Choose Cards */
 .sh-mulligan-cards {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, min(118px, 30dvh)));
   justify-content: center;
-  gap: 10px;
+  gap: clamp(4px, 1vw, 10px);
 }
 .sh-mull-card {
-  width: 110px;
-  height: 154px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 7;
+  min-width: 0;
+}
+.sh-mull-inspect {
+  border: 1px solid #cbaa72;
+  background: #221408;
+  color: #fff2ca;
+  min-height: 34px;
+  font: 14px var(--sh-font-body);
+}
+@media (max-width: 520px) {
+  .sh-modal-backdrop:has(.sh-mulligan-cards) { padding: 4px; }
+  .sh-modal.sh-modal--mulligan:has(.sh-mulligan-cards) { padding-inline: 7px; }
+  .sh-mulligan-cards .sh-bottom-ribbon { font-size: 8px; letter-spacing: 0; }
 }
 .sh-mull-card.is-bottom-picked {
   box-shadow: 0 0 0 3px #d94e38, 0 0 14px rgba(217, 78, 56, 0.7);
@@ -2019,136 +2060,141 @@
   text-align: center;
 }
 
-/* Classic 1997 MicroProse End-Duel Trellis Frame (`winbk_endduel.png`) + Aged Parchment Scroll */
+.sh-outcome-backdrop {
+  background: radial-gradient(ellipse at center, #26180480, #070605e8);
+}
 .sh-outcome-frame {
-  width: min(468px, 100%);
-  padding: 12px;
-  background-color: #162230;
-  background-image:
-    linear-gradient(180deg, rgba(16, 26, 38, 0.25) 0%, rgba(10, 16, 24, 0.45) 100%),
-    var(--sh-endduel-url, url('/assets/shandalar1997/duel/winbk_endduel.webp'));
-  background-size: cover, cover;
-  background-position: center, center;
-  background-repeat: no-repeat, no-repeat;
-  border-top: 2px solid #c9a65a;
-  border-left: 2px solid #c9a65a;
-  border-right: 2px solid #12100d;
-  border-bottom: 2px solid #12100d;
-}
-.sh-outcome-scroll {
-  padding: 18px 24px;
+  --accent: #ffda84;
+  --glow: #8d5216;
+  width: min(660px, 100%);
+  padding: 7px;
+  background: linear-gradient(#15100666, #130e06e6), var(--sh-endduel-url) center / cover, #221608;
+  border: 3px ridge #e2bc73;
+  box-shadow: 0 0 0 4px #130e07, 0 0 0 5px #9f7942, 0 16px 70px #000;
   text-align: center;
-  color: var(--sh-parchment-ink);
-  font-family: var(--sh-font-body);
-  background-color: #e2d3b1;
-  background-image:
-    radial-gradient(ellipse 94% 88% at 50% 44%, rgba(250, 241, 217, 0.94) 0%, rgba(226, 206, 165, 0.9) 64%, rgba(196, 169, 120, 0.96) 100%),
-    linear-gradient(135deg, rgba(140, 106, 56, 0.14) 0%, rgba(255, 249, 232, 0.2) 50%, rgba(124, 92, 44, 0.16) 100%);
-  background-size: 100% 100%, 100% 100%;
-  background-position: center, center;
-  background-repeat: no-repeat, no-repeat;
-  border: 2px solid #6b532e;
-  box-shadow:
-    inset 0 0 0 3px rgba(235, 220, 188, 0.72),
-    inset 0 0 0 4px rgba(114, 86, 46, 0.65),
-    inset 0 0 24px rgba(84, 56, 22, 0.22);
+  font: 18px/1.2 var(--sh-font-body);
+  overflow-wrap: anywhere;
 }
-.sh-chronicle-ornament {
-  width: 62%;
-  height: 3px;
-  margin: 0 auto 10px;
-  border-top: 1px solid #7d6034;
-  border-bottom: 1px solid #7d6034;
+.sh-outcome-frame.is-defeat { --accent: #ffb096; --glow: #851e0c; }
+.sh-outcome-frame.is-draw { --accent: #cadcfb; --glow: #3a526f; }
+.sh-finale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 50% minmax(0, 1fr);
+  align-items: end;
+  min-height: clamp(210px, 34dvh, 268px);
+  padding: 14px 6px;
+  border: 1px solid #aa8747;
+  background:
+    linear-gradient(0deg,#100b07 0%, #130d08ad 24%, transparent 58%),
+    linear-gradient(90deg, #090504c9, transparent 38%, transparent 62%, #090504c9),
+    var(--scene) center 78% / cover;
+  box-shadow: inset 0 0 16px #0f0903;
+  text-shadow: 0 2px 3px #000, 0 1px 5px #000;
 }
-.sh-chronicle-ornament:last-child {
-  margin: 12px auto 0;
+.is-defeat .sh-finale {
+  background-color: #020402;
+  background-repeat: no-repeat;
+  background-position: center, center, calc(50% - 38px) 66%;
+  background-size: cover, cover, auto 134%;
 }
-.sh-chronicle-rule {
-  width: 100%;
-  height: 4px;
-  margin: 10px 0;
-  border-top: 1.5px solid rgba(102, 74, 36, 0.65);
-  border-bottom: 1px solid rgba(102, 74, 36, 0.35);
-}
-.sh-outcome-title {
-  margin: 0 0 4px;
-  font-family: var(--sh-font-title);
-  font-size: 1.75rem;
-  letter-spacing: 0.08em;
-  color: #2b1a0c;
-  text-shadow: 0 1px 0 rgba(255, 245, 220, 0.6);
-}
-.sh-outcome-frame.is-defeat .sh-outcome-title { color: #6e1a12; }
-.sh-outcome-sub {
-  margin: 0;
-  font-family: var(--sh-font-body);
-  font-style: italic;
-  font-size: 0.96rem;
-  color: #46311a;
-}
-.sh-chronicle-ledger {
-  margin: 4px 0;
-  padding: 0 6px;
-}
-.sh-ledger-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 6px 4px;
-  border-bottom: 1px solid rgba(104, 78, 42, 0.32);
-}
-.sh-ledger-row:last-child { border-bottom: none; }
-.sh-ledger-row dt {
-  margin: 0;
-  font-family: var(--sh-font-title);
-  font-size: 0.84rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #4a351e;
-}
-.sh-ledger-row dd {
-  margin: 0;
-  font-family: var(--sh-font-num);
-  font-variant-numeric: tabular-nums lining-nums;
-  font-size: 1.12rem;
-  font-weight: 700;
-  color: #1f1308;
-}
-.sh-outcome-arzakon {
-  padding: 6px 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sh-arzakon-heading {
-  font-family: var(--sh-font-title);
-  font-size: 0.78rem;
-  letter-spacing: 0.05em;
-  color: #4a351e;
-}
-.sh-outcome-arzakon strong {
-  font-family: var(--sh-font-title);
-  font-size: 1.45rem;
-  color: #2b1808;
-}
-.sh-outcome-arzakon small {
-  font-style: italic;
-  color: #543e26;
-}
-.sh-outcome-loot {
-  display: flex;
-  flex-direction: column;
+.sh-final-mage {
+  display: grid;
+  justify-items: center;
   gap: 4px;
-  padding: 4px 2px;
+  font-size: clamp(14px, 2.5vw, 18px);
 }
-.sh-loot-line {
-  font-family: var(--sh-font-title);
-  font-weight: 700;
-  font-size: 0.86rem;
-  color: #1d3c1a;
+.sh-final-portrait {
+  width: min(65%, 80px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 3px ridge #ac9469;
+  box-shadow: 0 0 0 3px #140b06, 0 3px 12px black;
+  margin-bottom: 5px;
 }
-.sh-loot-line.is-lost { color: #7a1c14; }
-.sh-outcome-actions { justify-content: center; margin-top: 10px; }
+.is-winner .sh-final-portrait {
+  border-color: #ffda77;
+  box-shadow: 0 0 0 3px #53360e, 0 0 19px #ffc44b;
+}
+.sh-final-mage span { color: #ffde9a; font-variant-numeric: tabular-nums; }
+.sh-turn-count {
+  color: #e7c688;
+  padding-right: 10px;
+  margin-right: 6px;
+  border-right: 1px solid #ad8b51;
+  white-space: nowrap;
+}
+.sh-verdict h2 {
+  margin: 6px 0 0;
+  color: var(--accent);
+  font: clamp(32px, 7vw, 65px)/1 var(--sh-font-title);
+  text-shadow: 0 3px #190c02, 0 0 14px var(--glow), 0 0 5px black;
+  text-wrap: balance;
+  overflow-wrap: normal;
+}
+.sh-outcome-details { padding: 14px 8px; }
+.sh-outcome-details p { margin: 0; color: #fff3da; }
+.sh-outcome-details [role="alert"] { color: #ffc397; margin-top: 8px; }
+.sh-prizes, .sh-prize-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 12px;
+}
+.sh-prizes {
+  color: #ffdb85;
+  border-top: 1px solid #ad8b51;
+  padding-top: 10px;
+}
+.sh-prizes span { display: inline-flex; gap: 6px; align-items: center; }
+.sh-prize-card {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  padding: 5px 12px 5px 5px;
+  border: 1px solid #946f3a;
+  background: #0b0806cc;
+  font: inherit;
+  color: #fff3da;
+  cursor: pointer;
+}
+.sh-prize-card small { display: block; color: var(--accent); margin-bottom: 3px; }
+.sh-prize-card:hover { border-color: var(--accent); }
+.sh-prize-face { position: relative; display: block; width: 48px; height: 67px; flex: none; }
+.sh-duel-root .sh-outcome-next {
+  width: min(100%, 340px);
+  min-height: 52px;
+  margin-bottom: 5px;
+  font: 21px var(--sh-font-title);
+  border: 2px ridge #ffe1a3;
+  background: linear-gradient(#83511e, #49250d);
+  color: #fff2ca;
+}
+.sh-modal-actions [data-mulligan] { min-height: 44px; min-width: 100px; }
+@media (max-width: 520px) {
+  .sh-outcome-backdrop { padding: 10px; }
+  .sh-finale { min-height: 215px; padding-inline: 2px; grid-template-columns: 27% 46% 27%; }
+  .sh-final-mage { font-size: 14px; }
+  .sh-final-mage strong { min-height: 2.4em; display: grid; align-items: center; }
+  .sh-verdict h2 { font-size: 32px; }
+  .sh-outcome-frame { font-size: 17px; }
+}
+@media (max-height: 460px) {
+  .sh-outcome-backdrop { padding: 9px; }
+  .sh-outcome-frame { max-height: calc(100dvh - 18px); font-size: 16px; }
+  .sh-finale { min-height: 133px; padding-block: 7px; }
+  .sh-final-mage { font-size: 15px; }
+  .sh-final-portrait { width: 54px; }
+  .sh-verdict h2 { font-size: 42px; }
+  .is-defeat .sh-finale { background-position: center, center, calc(50% - 24px) 66%; }
+  .sh-outcome-details { padding-block: 7px; }
+  .sh-prizes, .sh-prize-cards { margin-top: 6px; }
+  .sh-prizes { padding-top: 6px; }
+  .sh-prize-face { width: 35px; height: 49px; }
+  .sh-duel-root .sh-outcome-next { margin-bottom: 0; min-height: 44px; }
+}
 
 /* Mobile / Right-Click Card Zoom Modal */
 .sh-zoom-modal {
@@ -2266,8 +2312,6 @@
   .sh-stack-cascade { width: 184px; }
   .sh-ante-card { width: 56px; height: 78px; }
   .sh-hand-zone { padding: 6px 8px; gap: 5px; }
-  .sh-mulligan-cards { gap: 8px; }
-  .sh-mull-card { width: 90px; height: 126px; }
 }
 
 /* ==========================================================================
@@ -2479,8 +2523,6 @@
     max-width: 100%;
     margin: 0 auto;
   }
-  .sh-mulligan-cards { gap: 6px; }
-  .sh-mull-card { width: 74px; height: 104px; }
 }
 
 @media (hover: none) {
@@ -2620,14 +2662,14 @@
   .sh-seat-board.is-crowded[data-zone="player-board"]:has(.sh-lane--perms > :nth-child(7)) {
     grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
   }
-  .sh-seat-board.is-crowded .sh-lane--perms:has(> :nth-child(7)) {
+  .sh-seat-board.is-crowded .sh-lane--perms:has(> :nth-child(7)):not(:has(.sh-enchanted)) {
     display: grid;
     grid-auto-flow: column;
     grid-template-rows: repeat(2, minmax(0, 1fr));
     row-gap: 22px;
     justify-items: center;
   }
-  .sh-seat-board.is-crowded .sh-lane--perms:has(> :nth-child(7)) .sh-card-slot {
+  .sh-seat-board.is-crowded .sh-lane--perms:has(> :nth-child(7)):not(:has(.sh-enchanted)) .sh-card-slot {
     --tcard-h: min(68px, 50cqh - 11px);
   }
 }
@@ -2704,4 +2746,19 @@
     content: attr(data-card-name);
     font-size: 0.74rem;
   }
+}
+
+@container battlefield (max-height: 415px) {
+  .sh-seat-board.is-crowded:has(.sh-enchanted) {
+    display: flex;
+    container-type: size;
+    align-items: center;
+    justify-content: safe center;
+    padding: 5px 8px 18px;
+    gap: 10px;
+    overflow: auto hidden;
+    scrollbar-width: thin;
+    overscroll-behavior-x: contain;
+  }
+  .sh-seat-board.is-crowded:has(.sh-enchanted) .sh-lane { display: contents; }
 }
