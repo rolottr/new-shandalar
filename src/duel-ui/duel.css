@@ -657,6 +657,10 @@
   width: 30px;
   cursor: pointer;
 }
+.sh-phase-scroll:disabled { visibility: hidden; }
+.sh-touch-tip { display: none; }
+.sh-phase-ribbon.is-editing { background: linear-gradient(#263b46, #12232e); border-color: #6093a3; }
+.sh-phase-ribbon.is-editing .sh-stop-seat { background: #193849; box-shadow: inset 0 0 0 1px #8bd3de; }
 .sh-phase-step, .sh-stop-seat {
   position: relative;
   display: flex;
@@ -724,8 +728,8 @@
 }
 .sh-phone-ante-readout { display: none; }
 @media (pointer: fine) {
-  .sh-phase-step { padding-inline: 2px 13px; font-size: 11.5px; gap: 2px; }
-  .sh-phase-icon { width: 21px; height: 21px; }
+  .sh-phase-step { padding-inline: 3px 16px; font-size: 11.5px; gap: 3px; }
+  .sh-phase-icon { width: 16px; height: 16px; }
 }
 @media (pointer: coarse) {
   .sh-phase-ribbon { height: 46px; }
@@ -737,7 +741,9 @@
     min-width: 50px;
     font-size: 11px;
   }
-  .sh-phase-icon { width: 26px; height: 26px; }
+  .sh-key-hint { display: none; }
+  .sh-touch-tip { display: inline; }
+  .sh-phase-icon { width: 24px; height: 24px; }
   .sh-phase-step.has-stop .sh-phase-icon { translate: -2px; }
   .sh-stop-seat { min-width: 58px; gap: 4px; font-size: 12px; }
 }
@@ -1057,6 +1063,7 @@
 
 /* Felt Arena: Main Card Lanes + Right Ante/Stack Side */
 .sh-felt-arena {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1678,7 +1685,7 @@
 /* Battle Log Drawer */
 .sh-battle-log {
   position: absolute;
-  top: 38px;
+  top: 4px;
   right: 10px;
   width: 260px;
   max-height: 55%;
@@ -2104,7 +2111,7 @@
 .sh-duel-toast {
   pointer-events: none;
   position: fixed;
-  top: 48px;
+  top: var(--sh-toast-top, 48px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 75;

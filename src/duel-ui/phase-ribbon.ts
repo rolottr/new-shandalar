@@ -78,35 +78,35 @@ xgcoxibdiydbaix.
 ...g..gyyg..g...
 ..oyg..gg..gyo..
 ...g..xxxx..g...
-....xxwyygxx....
-g..xwygggggox..g
-ygoxygoxxocgxogy
-...xygxwwxogx...
-..xxgoxwwxcgxx..
-.gxxxxxxxxxxxxg.
-..xgwywwwwygox..
-....xcxwwxcx....
-....xcxwwxcx....
-...xxgxwwxgxx...
-..xwyyyyyyyygx..
-..xxxxxxxxxxxx..`),
+....xxwwyyxx....
+g..xwyggggyyx..g
+ygoxyggooooyxogy
+...xyggoooogx...
+.xxxooxxxxoooxx.
+xwwyxxwiiwxxwwyx
+.xwyygxwwxgyywx.
+..xogoxwwxogox..
+...xxoxwwxoxx...
+.....xywwyx.....
+....xywwwwyx....
+....xxxxxxxx....`),
   BEG: tile(`
 ..........xx....
-.........xwgx...
-........xywgox..
-........xyoygx..
-.......xywcoxgx.
-......xwwycoxgx.
-.....xwygggcoxgx
-.xx.xwyggccxxxgx
-.xyxyygccxhRx.xx
-.xyogccx.xRRx...
-..xocxx..xRrx...
-..xxx..xxhRrx...
-......xhRRrx....
-......xrrxx.....
-......xxx.......
-................`),
+......g..xwgx...
+.g...yg.xwyox...
+..yg...xwygox...
+......xwwgxgx...
+.....xwwgoxygx..
+....xwwggoxyox..
+...xwyygooxxgx..
+.xxwyggocx.xox..
+.xgogocxRrx.xx..
+.xyocxRRRrx.....
+..xxxRhRhrx.....
+....xhRyrx......
+....xRRrx.......
+....xrrx........
+....xxx.........`),
   ATK: tile(`
 ............xxx.
 ...........xiwx.
@@ -193,22 +193,22 @@ xrRRxxxgxrrrrrx.
 .xogox..ttt.....
 .xxxxx..........`),
   M2: tile(`
-......xxx.......
-....xxifx....f..
-...xwipx....pfp.
-..xwipx......p..
-..xfpvx...f.....
-.xwfpvx..pfp..x.
-.xwfpvxx..p..xpx
-..xfpppvxxxxxpvx
-..xvfffpppppvvx.
-.xxxxxxxxxxxxxx.
-.xywwwygoywwwgx.
-..xcwwoxxcwwox..
-..xcwwoxxcwwox..
-..xcwwoxxcwwox..
-.xywwwygoywwwgx.
-.xxxxxxxxxxxxxx.`),
+.......xxx......
+.....xwiix...f..
+....xwipx...pfp.
+...xwipx.....p..
+..xwipx..f......
+..xfpvx.pfp.....
+.xwfpvx..p...fx.
+.xwfpvvxxxxxxpx.
+..xwffppppppvx..
+...xxvvppvvxx...
+.....xxxxxx.....
+.xwiiiwxxwiiiwx.
+..xwwx....xwwx..
+..xwwx....xwwx..
+.xwiiiwxxwiiiwx.
+.xxxxxx..xxxxxx.`),
   END: tile(`
 ........x.......
 .......xgx......
@@ -265,37 +265,71 @@ export function stopKey(view: ObservableDuelView): string {
   return `${view.activeSeat}:${phaseId(view)}`;
 }
 
-const storeKey = 'shandalar.duel.phaseStops.v1';
+// Previously these pauses were hard-coded, even for an empty hand.
+// Keep the conditional pre-block pause distinct from a saved unconditional Attack stop.
+const beforeBlocks = 'opponent:attacking';
+const defaults = ['player:M1', beforeBlocks];
+const storeKey = 'shandalar.duel.phaseStops.v2';
+
 export function readStops(): Set<string> {
   try {
-    const keys: unknown = JSON.parse(localStorage.getItem(storeKey) ?? '[]');
-    if (Array.isArray(keys)) return new Set(keys.filter(key => track.some(([id]) =>
-      key === 'player:' + id || key === 'opponent:' + id)));
+    const saved = localStorage.getItem(storeKey);
+    const keys: unknown = JSON.parse(saved ?? localStorage.getItem('shandalar.duel.phaseStops.v1') ?? '[]');
+    if (Array.isArray(keys)) {
+      const stops = new Set<string>(keys.filter(key => key === beforeBlocks || track.some(([id]) =>
+        key === 'player:' + id || key === 'opponent:' + id)));
+      if (!saved) restoreDefaultStops(stops);
+      return stops;
+    }
   } catch { /* Storage may be disabled. */ }
-  return new Set();
+  return new Set(defaults);
 }
+
+export function restoreDefaultStops(stops: Set<string>): void {
+  stops.add('player:M1');
+  if (!stops.has('opponent:ATK')) stops.add(beforeBlocks);
+}
+
 export function saveStops(stops: Set<string>): void {
   try { localStorage.setItem(storeKey, JSON.stringify([...stops])); } catch { /* Session only. */ }
+}
+
+export function hasPriorityStop(view: ObservableDuelView, stops: Set<string>): boolean {
+  const key = stopKey(view);
+  if (stops.has(key)) return true;
+  return key === 'opponent:ATK' && stops.has(beforeBlocks) && view.battlefield.some(p => p.attackingSeat);
+}
+
+function settingFor(key: string, stops: Set<string>): string {
+  return key === 'opponent:ATK' && stops.has(beforeBlocks) ? beforeBlocks : key;
+}
+
+export function toggleStop(key: string, stops: Set<string>): void {
+  if (!stops.delete(settingFor(key, stops))) stops.add(key);
+  saveStops(stops);
 }
 
 export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<string>): string {
   const active = phaseId(view);
   const own = seat === 'player';
   const whose = own ? 'your turn' : 'opponent’s turn';
-  return `<nav class="sh-phase-ribbon" aria-label="Phase stops">
+  const editing = seat !== view.activeSeat;
+  return `<nav class="sh-phase-ribbon${editing ? ' is-editing' : ''}" aria-label="Phase stops">
     <button class="sh-stop-seat" type="button" data-stop-seat="${seat}" aria-label="Editing stops on ${whose}. Switch to ${own ? 'opponent' : 'your'} turn" title="Switch turns to edit stops">
-      <span>Stops ⇄</span><strong>${own ? 'Yours' : 'Foe'}</strong>
+      <span class="sh-touch-tip">Tap phase</span><strong>${own ? 'Your' : 'Foe'} stops ⇄</strong>
     </button>
     <button class="sh-phase-scroll" type="button" aria-label="Earlier steps" data-phase-scroll="-1" tabindex="-1" hidden>‹</button>
-    <div class="sh-phase-track" role="group" aria-label="Toggle stops on ${whose}">
+    <div class="sh-phase-track" role="toolbar" aria-label="Toggle stops on ${whose}" data-live-phase="${active}">
       ${track.map(([id,, label, name = label]) => {
         const key = `${seat}:${id}`;
-        const current = id === active;
-        const stopped = stops.has(key);
-        const title = `${name} · ${whose} · ${stopped ? 'Remove stop' : 'Set stop'}`;
+        const current = !editing && id === active;
+        const setting = settingFor(key, stops);
+        const stopped = stops.has(setting);
+        const qualifier = setting === beforeBlocks ? ' if attacking' : '';
+        const title = `${name} · ${whose} · ${stopped ? 'Remove stop' : 'Set stop'}${qualifier}`;
         return `<button type="button" class="sh-phase-step${current ? ' is-current' : ''}${stopped ? ' has-stop' : ''}"
-          data-phase-stop="${key}" aria-label="${name} stop on ${whose}" aria-pressed="${stopped}" title="${title}"
-          ${current ? 'aria-current="step"' : ''}>${icons[id]}<span>${label}</span>
+          data-phase-stop="${key}" aria-label="${name} stop on ${whose}${qualifier}" aria-pressed="${stopped}" title="${title}"
+          tabindex="${id === active ? 0 : -1}" ${current ? 'aria-current="step"' : ''}>${icons[id]}<span>${label}</span>
           ${stopped ? '<i class="sh-stop-mark" aria-hidden="true"></i>' : ''}</button>`;
       }).join('')}
     </div>
