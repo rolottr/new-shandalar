@@ -83,6 +83,10 @@ import {
   renderOracleTextHtml,
   type LandStackGroup,
 } from './card-view';
+import { createMusicControl, type MusicVolume } from '../audio/music-control';
+import { SpellPreview } from './spell-preview';
+import { pileTargetCards, renderCardChoices } from './card-choices';
+import './feedback.css';
 import { createSmartPriorityConfig, evaluateSmartPriority } from '../engine/smart-priority';
 import { DuelVfxLayer, frameBattlefield, type LocalRect } from './duel-vfx';
 import {
@@ -142,6 +146,7 @@ export interface DuelLootSummary {
 }
 
 export interface DuelAudioHooks {
+  readonly music?: MusicVolume;
   readonly playSfx?: (sfx: SfxId) => void;
   readonly playVoice?: (voiceId: VoiceStingerId) => void;
 }
@@ -215,6 +220,7 @@ interface ZoomTarget {
 }
 
 interface LogEntry {
+  readonly cardName?: string;
   readonly seq: number;
   readonly text: string;
   readonly tone: 'neutral' | 'damage' | 'spell' | 'combat' | 'turn' | 'mana';
@@ -301,6 +307,10 @@ export class DuelScreen {
 
   // Runtime & battle log
   private readonly battleLog: LogEntry[] = [];
+  private readonly spellPreview = new SpellPreview(
+    cardName => this.mobileZoomModal.show({ cardName }),
+    () => this.scheduleNextAutomaticStep(),
+  );
   private readonly abortSignal = { aborted: false };
   private destroyed = false;
   private busy = false;
@@ -471,6 +481,11 @@ export class DuelScreen {
       if (this.destroyed) return;
 
       if (this.view) {
+        if (this.options.initialSnapshot != null && this.decision?.kind === 'priority') {
+          for (const item of this.view.stack) {
+            if (item.kind === 'spell') this.recordSpell(this.view.lastEventSeq, item, this.view);
+          }
+        }
         this.prevLife = {
           player: this.view.self.life,
           opponent: this.view.opponent.life,
@@ -714,6 +729,10 @@ export class DuelScreen {
       this.selectedXValue = Math.max(dec.minX, Math.min(dec.maxX, Math.max(1, dec.minX)));
     }
 
+    if (dec.kind === 'divide_effect') {
+      this.damageAssignments = new Map(dec.suggested.map(({targetId, amount}) => [targetId, amount]));
+    }
+
     if (dec.kind === 'assign_combat_damage') {
       this.damageAssignments.clear();
       let remaining = dec.totalDamage;
@@ -785,9 +804,11 @@ export class DuelScreen {
         this.playSfx('cardDraw');
       }
 
-      this.recordEvents(result.events);
+      const previous = this.view;
+      if (this.decision?.seat === 'player') this.spellPreview.clear();
       await this.refreshFromEngine(result.nextDecision);
       if (this.destroyed || this.duelSettled) return;
+      this.recordEvents(result.events, previous);
 
       if (choice.kind === 'undo_mana' && this.view) {
         while (this.battleLog.length && this.battleLog[this.battleLog.length - 1].seq > this.view.lastEventSeq) {
@@ -947,6 +968,7 @@ export class DuelScreen {
     }
 
     if (dec.kind === 'priority' && !this.fullControl && this.shouldSmartAutoPass(dec)) {
+      if (this.spellPreview.active) return;
       const passOpt = dec.legalActions.find((a) => a.kind === 'pass');
       if (passOpt) {
         const delay = this.speedMode === 'instant' ? 0 : 35;
@@ -966,7 +988,10 @@ export class DuelScreen {
     if (this.phaseStops.has(stopKey) || dec.canUndoMana) return false;
 
     const stack = this.view.stack;
-    if (stack.some((item) => item.controller === 'opponent')) return false;
+    if (stack.some(item => item.controller === 'opponent')) {
+      return stack.at(-1)?.kind === 'spell' && dec.legalActions.every(action =>
+        action.kind === 'pass' || action.isManaAbility);
+    }
     if (stack.length === 1 && stack[0].controller === 'player') return true;
     if (!stack.length && this.view.activeSeat === 'player' && this.view.phase === 'precombat_main') return false;
     if (dec.step === 'declare_attackers' && this.view.activeSeat === 'opponent' &&
@@ -1203,13 +1228,41 @@ export class DuelScreen {
     this.playSfx(map[color] ?? 'cardPlay');
   }
 
-  private recordEvents(events: readonly DuelEvent[]): void {
-    // Damage can remove the target before the next view arrives.
-    const names = new Map(this.view?.battlefield.map((p) => [p.objectId, p.cardName]));
+  private describeSpellTargets(item: Pick<ObservableStackItem, 'targets' | 'divisions'>, view: ObservableDuelView): string {
+    return item.targets.map(id => {
+      const amount = item.divisions?.find(a => a.targetId === id)?.amount;
+      const name = this.describeShortTargetName(id, view);
+      return amount == null ? name : `${name} (${amount})`;
+    }).join(', ');
+  }
+
+  private recordSpell(
+    seq: number,
+    item: Pick<ObservableStackItem, 'controller' | 'cardName' | 'description' | 'targets' | 'divisions'>,
+    view: ObservableDuelView,
+  ): void {
+    const { cardName, description } = item;
+    const foe = item.controller === 'opponent';
+    const targets = this.describeSpellTargets(item, view);
+    const text = `${foe ? 'Foe' : 'You'} cast ${description}${targets ? ' targeting ' + targets : ''}`;
+    this.battleLog.push({ seq, cardName, text, tone: 'spell' });
+    if (foe) this.spellPreview.enqueue({ cardName, description, targets, speed: this.speedMode });
+  }
+
+  private recordEvents(events: readonly DuelEvent[], previous = this.view): void {
+    const names = new Map(previous?.battlefield.map((p) => [p.objectId, p.cardName]));
     const combat: string[] = [];
     const losses: string[] = [];
     let pause = 0;
     for (const ev of events) {
+      if (ev.type === 'spell_cast' && this.view) {
+        const item = this.view.stack.find(s => s.objectId === ev.objectId);
+        this.recordSpell(ev.seq, item ?? {
+          controller: ev.caster, cardName: ev.cardName, targets: ev.targets,
+          description: ev.cardName + (ev.xValue == null ? '' : ' (X=' + ev.xValue + ')'),
+        }, previous ?? this.view);
+        continue;
+      }
       const formatted = formatDuelEventLog(ev, names);
       if (formatted) {
         this.battleLog.push({ seq: ev.seq, ...formatted });
@@ -1424,6 +1477,7 @@ export class DuelScreen {
       this.savedHandScrollLeft = existingHandEl.scrollLeft;
     }
 
+    const choiceScroll = this.modalHost.querySelector('.sh-choice-grid')?.scrollTop;
     const offsets = new Map<string, number>();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
       if (rail.scrollLeft && rail !== existingHandEl) offsets.set(rail.dataset.zone!, rail.scrollLeft);
@@ -1688,7 +1742,7 @@ export class DuelScreen {
           </div>
 
           <!-- Target summary and choices outside the battlefield -->
-          ${isTargeting && activeTargetReq ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
+          ${isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq) ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
 
           <!-- Phone-only compact beveled marble player bar -->
           <div class="sh-phone-playerbar stone-frame${phoneExtraControlsClass}">
@@ -1761,7 +1815,10 @@ export class DuelScreen {
       }, { passive: true });
       this.updateScrollLimits(rail);
     }
+    const grid = this.modalHost.querySelector('.sh-choice-grid');
+    if (grid && choiceScroll) grid.scrollTop = choiceScroll;
     this.bindRenderedInteractions();
+    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-lanes')!);
     this.syncModalInertAndFocus();
 
     requestAnimationFrame(() => {
@@ -1889,7 +1946,7 @@ export class DuelScreen {
             .map((item, idx) => {
               const targetSummary =
                 item.targets.length > 0
-                  ? ` -> ${item.targets.map((t) => this.describeShortTargetName(t, view)).join(', ')}`
+                  ? ` -> ${this.describeSpellTargets(item, view)}`
                   : '';
               const xStr = item.xValue != null ? ` (X=${item.xValue})` : '';
               return `
@@ -2095,7 +2152,9 @@ export class DuelScreen {
               ? '<div class="sh-log-empty">Duel started.</div>'
               : recent
                   .map(
-                    (l) => `<div class="sh-log-line sh-log--${l.tone}">${escapeHtml(l.text)}</div>`,
+                    l => l.cardName
+                      ? `<button type="button" class="sh-log-line sh-log--spell" data-inspect-card="${escapeHtml(l.cardName)}">${escapeHtml(l.text)}</button>`
+                      : `<div class="sh-log-line sh-log--${l.tone}">${escapeHtml(l.text)}</div>`,
                   )
                   .join('')
           }
@@ -2951,20 +3010,25 @@ export class DuelScreen {
           </div>
         `;
 
+      case 'choose_targets': {
+        const req = dec.requirements[this.targetRequirementIndex];
+        if (!req || !pileTargetCards(view, req)) return '';
+        const selected = new Set(this.selectedTargetsByReq[this.targetRequirementIndex]);
+        return `<div class="sh-modal-backdrop">
+          <div class="sh-modal sh-modal--mulligan stone-frame">
+            <h2 class="sh-modal-title">${escapeHtml(req.prompt)}</h2>
+            <p class="sh-modal-sub">Selected ${selected.size} of ${req.maxTargets}</p>
+            ${renderCardChoices(view, req.legalTargetIds, selected, 'target')}
+            <div class="sh-modal-actions">
+              ${cancel}
+              ${this.targetRequirementIndex > 0 ? '<button type="button" class="sh-bevel-btn" data-action="prev-target">Back</button>' : ''}
+              ${this.renderPrimaryActionButtonHtml(dec, view, req, true)}
+            </div>
+          </div>
+        </div>`;
+      }
+
       case 'choose_cards': {
-        const allCards = this.collectZoneCards(view, dec.zone);
-        const legalCards = dec.legalCardIds.map(
-          (id) =>
-            allCards.find((c) => c.objectId === id) ?? {
-              objectId: id,
-              cardName: id,
-              owner: 'player' as SeatId,
-              controller: 'player' as SeatId,
-              manaCost: '',
-              colors: [] as readonly ManaColor[],
-              typeLine: '',
-            },
-        );
         const canConfirm =
           this.selectedCardIds.size >= dec.minCards &&
           this.selectedCardIds.size <= dec.maxCards;
@@ -2974,19 +3038,7 @@ export class DuelScreen {
             <div class="sh-modal sh-modal--mulligan stone-frame">
               <h2 class="sh-modal-title">${escapeHtml(dec.prompt)}</h2>
               <p class="sh-modal-sub">Selected ${this.selectedCardIds.size} of ${dec.minCards === dec.maxCards ? dec.maxCards : `${dec.minCards}-${dec.maxCards}`}</p>
-              <div class="sh-mulligan-cards">
-                ${legalCards
-                  .map((c) => {
-                    const sel = this.selectedCardIds.has(c.objectId);
-                    return `
-                      <button type="button" class="sh-tcard sh-mull-card${sel ? ' is-bottom-picked' : ''}" data-pick-card="${escapeHtml(c.objectId)}" data-card-name="${escapeHtml(c.cardName)}">
-                        ${renderCardFacePlaceholderHtml({ cardName: c.cardName }, 'hand', 'sh-tcard-face')}
-                        ${sel ? '<span class="sh-bottom-ribbon">SELECTED</span>' : ''}
-                      </button>
-                    `;
-                  })
-                  .join('')}
-              </div>
+              ${renderCardChoices(view, dec.legalCardIds, this.selectedCardIds, 'card')}
               <div class="sh-modal-actions">
                 <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-cards" ${canConfirm ? '' : 'disabled'}>Confirm</button>
               </div>
@@ -2995,20 +3047,24 @@ export class DuelScreen {
         `;
       }
 
+      case 'divide_effect':
       case 'assign_combat_damage': {
-        const attacker = view.battlefield.find((p) => p.objectId === dec.attackerId);
-        const targets: (ObjectId | SeatId)[] = dec.hasTrample
-          ? [...dec.blockerIds, dec.defenderSeat]
-          : [...dec.blockerIds];
+        const division = dec.kind === 'divide_effect';
+        const source = division ? dec.sourceName :
+          view.battlefield.find((p) => p.objectId === dec.attackerId)?.cardName ?? 'Attacker';
+        const targets = division ? dec.suggested.map(a => a.targetId) :
+          dec.hasTrample ? [...dec.blockerIds, dec.defenderSeat] : [...dec.blockerIds];
+        const total = division ? dec.total : dec.totalDamage;
+        const minimum = division ? dec.minEach : 0;
         let assigned = 0;
         for (const t of targets) assigned += this.damageAssignments.get(t) ?? 0;
-        const remaining = dec.totalDamage - assigned;
+        const remaining = total - assigned;
 
         return `
           <div class="sh-modal-backdrop">
             <div class="sh-modal stone-frame">
-              <h2 class="sh-modal-title">Assign Combat Damage</h2>
-              <p class="sh-modal-sub">${escapeHtml(attacker?.cardName ?? 'Attacker')} deals <strong>${dec.totalDamage}</strong> damage (${remaining} remaining)</p>
+              <h2 class="sh-modal-title">${division ? escapeHtml(source) : 'Assign Combat Damage'}</h2>
+              <p class="sh-modal-sub">${division ? 'Divide' : escapeHtml(source) + ' deals'} <strong>${total}</strong> ${division ? escapeHtml(dec.effect) : 'damage'}${minimum ? ' · at least ' + minimum + ' per target' : ''} (${remaining} remaining)</p>
               <div class="sh-damage-rows">
                 ${targets
                   .map((tid) => {
@@ -3018,9 +3074,9 @@ export class DuelScreen {
                     <div class="sh-damage-row stone-inset">
                       <span>${escapeHtml(label)}</span>
                       <div class="sh-stepper">
-                        <button type="button" class="sh-bevel-btn sh-bevel-btn--xs" data-dmg-target="${escapeHtml(tid)}" data-dmg-delta="-1" ${val <= 0 ? 'disabled' : ''}>-</button>
+                        <button type="button" class="sh-bevel-btn sh-bevel-btn--xs" aria-label="Decrease for ${escapeHtml(label)}" data-dmg-target="${escapeHtml(tid)}" data-dmg-delta="-1" ${val <= minimum ? 'disabled' : ''}>-</button>
                         <strong>${val}</strong>
-                        <button type="button" class="sh-bevel-btn sh-bevel-btn--xs" data-dmg-target="${escapeHtml(tid)}" data-dmg-delta="1" ${remaining <= 0 ? 'disabled' : ''}>+</button>
+                        <button type="button" class="sh-bevel-btn sh-bevel-btn--xs" aria-label="Increase for ${escapeHtml(label)}" data-dmg-target="${escapeHtml(tid)}" data-dmg-delta="1" ${remaining <= 0 ? 'disabled' : ''}>+</button>
                       </div>
                     </div>
                   `;
@@ -3028,7 +3084,7 @@ export class DuelScreen {
                   .join('')}
               </div>
               <div class="sh-modal-actions">
-                <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-damage" ${remaining === 0 ? '' : 'disabled'}>Confirm Damage</button>
+                <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="confirm-damage" ${remaining === 0 ? '' : 'disabled'}>${division ? 'Confirm split' : 'Confirm Damage'}</button>
               </div>
             </div>
           </div>
@@ -3097,17 +3153,7 @@ export class DuelScreen {
           ${
             cards.length === 0
               ? '<p class="sh-modal-sub">This zone is empty.</p>'
-              : `<div class="sh-mulligan-cards">
-                  ${cards
-                    .map(
-                      (c) => `
-                    <button type="button" class="sh-tcard sh-mull-card" data-inspect-card="${escapeHtml(c.cardName)}">
-                      ${renderCardFacePlaceholderHtml({ cardName: c.cardName }, 'hand', 'sh-tcard-face')}
-                    </button>
-                  `,
-                    )
-                    .join('')}
-                </div>`
+              : renderCardChoices(view, cards.map(c => c.objectId), new Set(), 'inspect')
           }
         </div>
       </div>
@@ -3378,20 +3424,21 @@ export class DuelScreen {
   private bindRenderedInteractions(): void {
     // Mount shared `src/cards` face hosts on all template cards (Mulligan, Ante, Stack, Pile, Revealed)
     this.disposeBoardPlaceholderFaces = bindCardFacePlaceholders(this.boardShell);
-    this.disposeModalPlaceholderFaces = bindCardFacePlaceholders(this.modalHost);
+    this.disposeModalPlaceholderFaces = bindCardFacePlaceholders(this.modalHost, undefined, { lazyObserve: true });
 
     // Mount live Card View radio toggle inside Duel Pause Menu (Classic Full Card <-> Vector Frame)
     const pauseToggleSlot = this.modalHost.querySelector<HTMLElement>('[data-pause-cardview-slot]');
     if (pauseToggleSlot) {
       this.pauseCardViewToggle = createCardViewToggleControl({
         idPrefix: 'duel-pause-cv',
+        compact: true,
         onChange: (mode) => {
           if (mode === 'vector') {
             void cardArtLoader.ensureDisplayRulesLoaded();
           }
         },
       });
-      pauseToggleSlot.replaceChildren(this.pauseCardViewToggle.element);
+      pauseToggleSlot.replaceChildren(this.pauseCardViewToggle.element, createMusicControl(this.options.audio?.music));
     }
 
     // Portrait error fallback
@@ -3414,7 +3461,7 @@ export class DuelScreen {
     });
 
     // Mobile target tray
-    this.boardShell.querySelectorAll<HTMLElement>('[data-pick-target]').forEach((btn) => {
+    this.queryRendered<HTMLElement>('[data-pick-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tid = btn.dataset.pickTarget;
         if (tid) this.handlePickTarget(tid);
@@ -3488,7 +3535,7 @@ export class DuelScreen {
           power: entry?.power ?? null,
           toughness: entry?.toughness ?? null,
         });
-        if (window.innerWidth <= 520 || el.closest('.sh-modal')) {
+        if (window.innerWidth <= 520 || el.closest('.sh-modal, .sh-battle-log')) {
           this.mobileZoomModal.show({
             cardName: name,
             manaCost: entry?.manaCost,
@@ -3638,20 +3685,7 @@ export class DuelScreen {
       });
     });
 
-    // Choose cards
     this.queryRendered<HTMLElement>('[data-pick-card]').forEach((btn) => {
-      btn.addEventListener('pointerenter', () => {
-        const name = btn.dataset.cardName;
-        if (name) {
-          const entry = cardArtLoader.getEntry(name);
-          this.setLeftZoom({
-            cardName: name,
-            colors: entry?.colors,
-            typeLine: entry?.typeLine,
-            manaCost: entry?.manaCost,
-          });
-        }
-      });
       btn.addEventListener('click', () => {
         const dec = this.decision;
         if (!dec || dec.kind !== 'choose_cards') return;
@@ -3860,10 +3894,11 @@ export class DuelScreen {
         });
         break;
       case 'confirm-damage': {
+        const division = this.decision?.kind === 'divide_effect';
         const assignments: DamageAssignment[] = Array.from(this.damageAssignments.entries())
-          .filter(([, amt]) => amt > 0)
+          .filter(([, amt]) => division || amt > 0)
           .map(([targetId, amount]) => ({ targetId, amount }));
-        void this.submitChoice({ kind: 'assign_combat_damage', assignments });
+        void this.submitChoice({ kind: division ? 'divide_effect' : 'assign_combat_damage', assignments });
         break;
       }
       case 'confirm-mana-pay':
@@ -4279,7 +4314,8 @@ export class DuelScreen {
 
   private readonly onKeyDown = (ev: KeyboardEvent): void => {
     if (this.destroyed || !this.view) return;
-    if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
+    if ((ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) &&
+        ev.key !== 'Escape' && ev.key !== 'Tab') return;
 
     const topModal = this.getTopOpenModal();
 
@@ -4451,21 +4487,6 @@ export class DuelScreen {
       (formerName ? `${formerName} (gone)` : 'Target left play');
   }
 
-  private collectZoneCards(view: ObservableDuelView, zone: string): readonly ObservableCard[] {
-    switch (zone) {
-      case 'hand':
-        return view.self.hand;
-      case 'graveyard':
-        return [...view.self.graveyard, ...view.opponent.graveyard];
-      case 'exile':
-        return [...view.self.exile, ...view.opponent.exile];
-      case 'battlefield':
-        return view.battlefield;
-      default:
-        return view.self.hand;
-    }
-  }
-
   private showToast(text: string, tone: 'info' | 'warn'): void {
     this.root.querySelector('.sh-duel-toast')?.remove();
     const toast = document.createElement('div');
@@ -4487,6 +4508,7 @@ export class DuelScreen {
     window.removeEventListener('keydown', this.onKeyDown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.spellPreview.clear();
     this.vfx.destroy();
     this.mobileZoomModal.destroy();
     this.root.remove();
@@ -4683,11 +4705,6 @@ function formatDuelEventLog(ev: DuelEvent, names: ReadonlyMap<ObjectId, string>)
       return {
         text: `Turn ${ev.turnNumber}: ${ev.activeSeat === 'player' ? 'Your Turn' : 'Opponent Turn'}${ev.isExtraTurn ? ' (Extra Turn)' : ''}`,
         tone: 'turn',
-      };
-    case 'spell_cast':
-      return {
-        text: `${ev.caster === 'player' ? 'You' : 'Foe'} cast ${ev.cardName}${ev.xValue != null ? ` (X=${ev.xValue})` : ''}`,
-        tone: 'spell',
       };
     case 'stack_resolved':
       return {

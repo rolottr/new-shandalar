@@ -1,0 +1,51 @@
+import type { ObjectId, ObservableCard, ObservableDuelView, TargetRequirement } from '../contracts/duel-port';
+import { renderCardFacePlaceholderHtml } from '../cards';
+import { escapeHtml, renderManaCostHtml } from './card-view';
+
+export function pileTargetCards(view: ObservableDuelView, req: TargetRequirement): boolean {
+  const ids = new Set([view.self, view.opponent].flatMap(seat =>
+    [...seat.graveyard, ...seat.exile].map(card => card.objectId)));
+  return req.legalTargetIds.length > 0 && req.legalTargetIds.every(id => ids.has(id));
+}
+
+export function renderCardChoices(
+  view: ObservableDuelView,
+  ids: readonly ObjectId[],
+  selected: ReadonlySet<ObjectId>,
+  mode: 'target' | 'card' | 'inspect',
+): string {
+  const known = new Map<ObjectId, { card: ObservableCard; location: string }>();
+  function add(cards: readonly ObservableCard[], location: string): void {
+    for (const card of cards) known.set(card.objectId, { card, location });
+  }
+  add(view.choiceCards ?? [], '');
+  add(view.battlefield, 'Battlefield');
+  add(view.self.hand, 'Your hand');
+  add(view.opponent.revealedHandCards, 'Revealed hand');
+  for (const seat of [view.self, view.opponent]) {
+    const owner = seat === view.self ? 'Your' : 'Foe’s';
+    add(seat.graveyard, owner + ' graveyard');
+    add(seat.exile, owner + ' exile');
+  }
+
+  return `<div class="sh-choice-grid">${ids.map((id, index) => {
+    const info = known.get(id);
+    const card = info?.card;
+    const name = escapeHtml(card?.cardName || 'Hidden card');
+    const picked = selected.has(id);
+    const inspect = card ? `data-inspect-card="${name}"` : '';
+    const action = mode === 'inspect' ? inspect :
+      `data-pick-${mode}="${escapeHtml(id)}" aria-pressed="${picked}"`;
+    const face = card ? { cardName: card.cardName } : { cardName: '', hidden: true };
+    return `<div class="sh-choice-tile stone-inset">
+      <button type="button" class="sh-choice-pick" ${action}>
+        <span class="sh-choice-source">${picked ? '✓ ' : ''}${escapeHtml(info?.location || 'Card')} · ${index + 1}</span>
+        ${renderCardFacePlaceholderHtml(face, 'hand')}
+        <strong>${name}</strong>
+        ${card ? `<span>${escapeHtml(card.typeLine)}</span>${renderManaCostHtml(card.manaCost)}` : ''}
+      </button>
+      ${mode !== 'inspect' && card ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm"
+        aria-label="Inspect ${name}" ${inspect}>Inspect</button>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+}

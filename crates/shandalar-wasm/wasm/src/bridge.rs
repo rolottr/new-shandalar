@@ -393,6 +393,10 @@ pub fn build_view(
                 source_id: obj_id_str(item.source),
                 controller: SeatId::from_player_id(item.controller),
                 targets,
+                divisions: item.ctx.more.iter().flat_map(|m| &m.divisions)
+                    .flat_map(|(slot, amounts)| item.targets.get(*slot).into_iter().flatten().zip(amounts))
+                    .map(|(&target, &amount)| DamageAssignmentDto { target_id: target_to_str(target), amount })
+                    .collect(),
                 x_value: (item.x > 0).then_some(item.x),
                 is_copy: (item.is_spell() && g.obj(item.source).token).then_some(true),
                 description: desc,
@@ -400,7 +404,32 @@ pub fn build_view(
         })
         .collect();
 
+    // Only the deciding viewer sees cards presented by a search or arrangement.
+    // A search grants access to the matching cards, never their library order.
+    let mut choice_cards = Vec::new();
+    if gv.pending.player() == Some(viewer) {
+        match &gv.pending {
+            Decision::PickCards { options, purpose, .. } => {
+                for &id in options {
+                    let card = g.obj(id);
+                    if g.knows(viewer, id) || (matches!(purpose, Purpose::Search)
+                        && card.zone == Zone::Library && card.owner == viewer) {
+                        choice_cards.push(observable_card(g, id));
+                    }
+                }
+                if matches!(purpose, Purpose::Search) {
+                    choice_cards.sort_by(|a, b| (&a.card_name, &a.object_id).cmp(&(&b.card_name, &b.object_id)));
+                }
+            }
+            Decision::Arrange { cards, .. } => {
+                choice_cards.extend(cards.iter().map(|&id| observable_card(g, id)));
+            }
+            _ => {}
+        }
+    }
+
     ObservableDuelViewDto {
+        choice_cards,
         viewer_seat,
         turn_number: g.turn,
         active_seat: SeatId::from_player_id(g.active),
@@ -985,11 +1014,14 @@ pub fn build_decision(
                 }],
             })
         }
-        Decision::PickCards { player, source, purpose, options, min, max } => {
+        Decision::PickCards { player, source, purpose, mut options, min, max } => {
             let zone = options
                 .first()
                 .map(|&id| map_zone(g.obj(id).zone))
                 .unwrap_or(ZoneId::Hand);
+            if matches!(purpose, Purpose::Search) && zone == ZoneId::Library {
+                options.sort_unstable();
+            }
             let prompt = match purpose {
                 Purpose::CleanupDiscard => format!("Discard {min} card(s) to maximum hand size"),
                 Purpose::Discard => format!("Choose {min} card(s) to discard"),
@@ -1086,7 +1118,7 @@ pub fn build_decision(
                 legal_card_ids: cards.iter().copied().map(obj_id_str).collect(),
             })
         }
-        Decision::Allocate { player, source, purpose, spec, .. } => {
+        Decision::Allocate { player, source, purpose, spec, suggested } => {
             let src_id = source.map(obj_id_str).unwrap_or_default();
             let src_name = source
                 .map(|s| g.chars(s).name.clone())
@@ -1100,20 +1132,20 @@ pub fn build_decision(
                     legal_colors: spec.colors.iter().copied().map(ManaColorDto::from_engine).collect(),
                 });
             }
-            Some(DuelDecisionDto::AssignCombatDamage {
+            Some(DuelDecisionDto::DivideEffect {
                 seat: SeatId::from_player_id(player),
-                attacker_id: src_id,
-                total_damage: spec.total,
-                has_trample: spec.excess_to.is_some(),
-                blocker_ids: spec
-                    .targets
-                    .iter()
-                    .filter_map(|t| match t {
-                        Target::Object(o) => Some(obj_id_str(*o)),
-                        _ => None,
-                    })
+                source_name: src_name,
+                effect: match purpose {
+                    Purpose::DivideDamage => "damage",
+                    Purpose::DividePrevention => "damage prevention",
+                    Purpose::DivideCounters => "counters",
+                    _ => "points",
+                }.into(),
+                total: spec.total,
+                min_each: spec.min_each,
+                suggested: spec.targets.iter().zip(suggested)
+                    .map(|(&target, amount)| DamageAssignmentDto { target_id: target_to_str(target), amount })
                     .collect(),
-                defender_seat: SeatId::from_player_id(player).other(),
             })
         }
         Decision::NameCard { player, source, .. } => {

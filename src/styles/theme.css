@@ -572,7 +572,37 @@ h4,
   padding: 16px;
 }
 
+.sh-music-volume,
+.sh-music-volume label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.sh-music-volume {
+  margin-top: 8px;
+  color: #ffe1a0;
+  font-size: .88rem;
+  font-variant-numeric: tabular-nums;
+}
+.sh-music-volume label,
+.sh-music-volume input { flex: 1; }
+.sh-music-volume input { min-width: 0; height: 36px; accent-color: #e6bf77; }
+.sh-music-volume output { min-width: 4ch; text-align: right; }
+.sh-music-volume button {
+  min-height: 36px;
+  min-width: 64px;
+  background: #31291e;
+  color: inherit;
+  font: inherit;
+  border: 2px outset #987b50;
+  cursor: pointer;
+}
+.sh-music-volume button:active { border-style: inset; }
+
 .shandalar-pause-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   width: min(370px, 100%);
   padding: 14px 16px;
   display: flex;

@@ -144,6 +144,9 @@ pub fn choose(
         DuelDecisionDto::DeclareBlockers { seat, attacking_creature_ids, legal_blockers_by_attacker } => {
             choose_blockers(g, *seat, attacking_creature_ids, legal_blockers_by_attacker, tier, &mut nodes)
         }
+        DuelDecisionDto::DivideEffect { suggested, .. } => PlayerChoiceDto::DivideEffect {
+            assignments: suggested.clone(),
+        },
         DuelDecisionDto::AssignCombatDamage { attacker_id, total_damage, has_trample, blocker_ids, defender_seat, .. } => {
             choose_combat_damage(g, attacker_id, *total_damage, *has_trample, blocker_ids, *defender_seat)
         }
@@ -2128,6 +2131,9 @@ fn choose_random(decision: &DuelDecisionDto, rng: &mut DetRng) -> PlayerChoiceDt
         DuelDecisionDto::DeclareBlockers { .. } => {
             PlayerChoiceDto::DeclareBlockers { blockers: vec![] }
         }
+        DuelDecisionDto::DivideEffect { suggested, .. } => PlayerChoiceDto::DivideEffect {
+            assignments: suggested.clone(),
+        },
         DuelDecisionDto::AssignCombatDamage { total_damage, blocker_ids, defender_seat, .. } => {
             let target_id = blocker_ids
                 .first()

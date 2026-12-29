@@ -393,6 +393,15 @@ pub enum DuelDecisionDto {
         legal_blockers_by_attacker: BTreeMap<ObjectIdStr, Vec<ObjectIdStr>>,
     },
     #[serde(rename_all = "camelCase")]
+    DivideEffect {
+        seat: SeatId,
+        source_name: String,
+        effect: String,
+        total: i32,
+        min_each: i32,
+        suggested: Vec<DamageAssignmentDto>,
+    },
+    #[serde(rename_all = "camelCase")]
     AssignCombatDamage {
         seat: SeatId,
         attacker_id: ObjectIdStr,
@@ -503,6 +512,8 @@ pub enum PlayerChoiceDto {
     DeclareBlockers {
         blockers: Vec<BlockerDeclarationDto>,
     },
+    #[serde(rename_all = "camelCase")]
+    DivideEffect { assignments: Vec<DamageAssignmentDto> },
     #[serde(rename_all = "camelCase")]
     AssignCombatDamage {
         assignments: Vec<DamageAssignmentDto>,
@@ -820,6 +831,8 @@ pub struct ObservableStackItemDto {
     pub source_id: ObjectIdStr,
     pub controller: SeatId,
     pub targets: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub divisions: Vec<DamageAssignmentDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x_value: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -870,6 +883,8 @@ pub struct ObservableDuelViewDto {
     pub opponent: ObservableOpponentStateDto,
     pub battlefield: Vec<ObservablePermanentDto>,
     pub stack: Vec<ObservableStackItemDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choice_cards: Vec<ObservableCardDto>,
     pub outcome: Option<DuelOutcomeDto>,
     pub last_event_seq: u64,
 }

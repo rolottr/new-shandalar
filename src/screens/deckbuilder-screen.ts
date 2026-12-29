@@ -41,6 +41,16 @@ import {
   type ScreenHandle,
 } from './ui-helpers.ts';
 
+const deckViewKey = 'new-shandalar:deck-view';
+
+function prefersImages(): boolean {
+  try {
+    return localStorage.getItem(deckViewKey) === 'images';
+  } catch {
+    return false;
+  }
+}
+
 export interface DeckBuilderScreenProps {
   readonly container: HTMLElement;
   readonly state: CampaignState;
@@ -247,6 +257,8 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
   let sortMode: SortMode = 'cost';
   let targetDeckSize: 40 | 60 = 40;
   let mobilePane: 'cards' | 'deck' = 'cards';
+  let imageMode = prefersImages();
+  let disposeDeckFaces: (() => void) | null = null;
   let zoomCardName: string | null = null;
   let destroyed = false;
   let leftZoomHandle: CardFaceHandle | null = null;
@@ -257,6 +269,8 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
   registerScreenCardIndex(props.cardIndex);
 
   const disposeMountedControls = () => {
+    disposeDeckFaces?.();
+    disposeDeckFaces = null;
     disposeCollectionFaces?.();
     disposeCollectionFaces = null;
     leftZoomHandle?.dispose();
@@ -445,11 +459,27 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
               <span>${escapeHtml(g.title)}</span>
               <span>${total}</span>
             </div>
-            <div style="display:flex;flex-direction:column;gap:3px">
+            <div class="${imageMode ? 's97-deck-images' : 's97-deck-rows'}">
               ${g.entries
                 .map((e) => {
                   const card = props.cardIndex.get(e.cardName);
                   const locked = lockedSet.has(e.cardName);
+                  const name = escapeHtml(e.cardName);
+                  const lock = g.isLand ? `<button type="button" class="s97-lock-btn ${locked ? 'is-locked' : ''}"
+                    data-lock-land="${name}" aria-pressed="${locked}" aria-label="Lock ${name} for Auto-Land"
+                    title="${locked ? 'Locked for Auto-Land' : 'Lock land for Auto-Land'}">${locked ? 'Lock' : 'Free'}</button>` : '';
+                  if (imageMode) {
+                    return `<div class="s97-deck-image">
+                      <button type="button" data-zoom-modal="${name}" data-hover-card="${name}" aria-label="Inspect ${name}, ${e.count} copies">
+                        ${renderCardFacePlaceholderHtml(buildCardFaceModel(card, e.cardName), 'tile')}
+                        <span><b>${e.count}x</b> ${name}</span>
+                      </button>
+                      <div class="s97-deck-edits">
+                        ${lock}
+                        <button type="button" class="s97-btn s97-btn--sm" data-deck-remove="${name}" aria-label="Remove one ${name}">−1</button>
+                      </div>
+                    </div>`;
+                  }
                   return `
                     <div
                       class="s97-deck-row"
@@ -460,16 +490,7 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
                       <span class="tabular-nums" style="color:var(--s97-gold);font-weight:700;min-width:22px">${e.count}x</span>
                       <span class="s97-deck-row-name">${escapeHtml(e.cardName)}</span>
                       <span class="s97-mana-row">${renderManaCost(card?.manaCost)}</span>
-                      ${
-                        g.isLand
-                          ? `<button
-                              type="button"
-                              class="s97-lock-btn ${locked ? 'is-locked' : ''}"
-                              data-lock-land="${escapeHtml(e.cardName)}"
-                              title="${locked ? 'Locked for Auto-Land' : 'Lock land for Auto-Land'}"
-                            >${locked ? 'Lock' : 'Free'}</button>`
-                          : ''
-                      }
+                      ${lock}
                     </div>
                   `;
                 })
@@ -703,6 +724,13 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
               <button type="button" class="s97-btn s97-btn--sm s97-btn--quiet" id="deck-rename-btn">Rename</button>
             </div>
 
+            <div class="s97-deck-slots-bar s97-deck-modes" role="group" aria-label="Deck view">
+              ${['List', 'Images'].map((mode) => {
+                const active = (mode === 'Images') === imageMode;
+                return `<button type="button" class="s97-btn ${active ? 's97-btn--active' : ''}"
+                  aria-pressed="${active}" data-deck-view="${mode.toLowerCase()}">${mode}</button>`;
+              }).join('')}
+            </div>
             <div class="s97-deck-list-scroll">
               ${
                 deck.cards.length === 0
@@ -750,8 +778,15 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
       );
     }
     const deckScrollEl = props.container.querySelector<HTMLElement>('.s97-deck-list-scroll');
-    if (deckScrollEl && prevDeckScrollTop > 0) {
+    if (deckScrollEl) {
       deckScrollEl.scrollTop = prevDeckScrollTop;
+      if (imageMode) {
+        disposeDeckFaces = bindCardFacePlaceholders(
+          deckScrollEl,
+          (name) => buildCardFaceModel(props.cardIndex.get(name), name),
+          { lazyObserve: true, scrollRoot: deckScrollEl },
+        );
+      }
     }
 
     wireEvents();
@@ -850,6 +885,19 @@ export function mountDeckBuilderScreen(props: DeckBuilderScreenProps): ScreenHan
       btn.addEventListener('click', () => {
         colorFilter = (btn.dataset.colorFilter as ColorFilter) ?? 'ALL';
         render();
+      });
+    }
+
+    for (const btn of props.container.querySelectorAll<HTMLButtonElement>('[data-deck-view]')) {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.deckView === 'images';
+        if (next === imageMode) return;
+        imageMode = next;
+        try {
+          localStorage.setItem(deckViewKey, imageMode ? 'images' : 'list');
+        } catch { /* Storage is optional for the current session. */ }
+        render();
+        props.container.querySelector<HTMLElement>('[data-deck-view][aria-pressed=true]')?.focus({ preventScroll: true });
       });
     }
 

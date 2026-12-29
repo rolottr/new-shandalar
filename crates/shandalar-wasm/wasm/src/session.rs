@@ -590,7 +590,24 @@ impl DuelSession {
                 }
                 self.submit_engine(who, Action::DeclareBlockers { blocks: pairs })
             }
-            (Decision::Allocate { spec, .. }, PlayerChoiceDto::AssignCombatDamage { assignments }) => {
+            (Decision::Allocate { spec, .. }, PlayerChoiceDto::DivideEffect { assignments }) if spec.colors.is_empty() => {
+                let mut amounts = vec![None; spec.targets.len()];
+                for assignment in assignments {
+                    let Some(idx) = spec.targets.iter().position(|&t| target_to_str(t) == assignment.target_id) else {
+                        return self.err_result("ILLEGAL_TARGET", "Choose only the announced targets");
+                    };
+                    if amounts[idx].replace(assignment.amount).is_some()
+                        || !(spec.min_each..=spec.total).contains(&assignment.amount) {
+                        return self.err_result("INVALID_CHOICE", "Give each target a legal amount once");
+                    }
+                }
+                let amounts: Vec<_> = amounts.into_iter().flatten().collect();
+                if amounts.len() != spec.targets.len() || amounts.iter().map(|&v| i64::from(v)).sum::<i64>() != i64::from(spec.total) {
+                    return self.err_result("INVALID_CHOICE", "Divide the full amount among all targets");
+                }
+                self.submit_engine(who, Action::Allocate { amounts })
+            }
+            (Decision::Allocate { spec, purpose: mtg_engine::decision::Purpose::CombatDamage, .. }, PlayerChoiceDto::AssignCombatDamage { assignments }) => {
                 let mut amounts = vec![0i32; spec.len()];
                 for a in assignments {
                     if let Some(tgt) = parse_target(&a.target_id) {

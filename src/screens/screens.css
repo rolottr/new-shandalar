@@ -1400,6 +1400,39 @@
   gap: 8px;
 }
 
+.s97-deck-modes .s97-btn { min-height: 34px; }
+.s97-deck-rows { display: flex; flex-direction: column; gap: 3px; }
+.s97-deck-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(99px, 100%), 1fr));
+  gap: 10px 6px;
+}
+.s97-deck-image {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #100e0b;
+  min-width: 0;
+}
+.s97-deck-image [data-zoom-modal] {
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+  font: inherit;
+  font-size: .79rem;
+  color: #f9eacf;
+  padding: 2px;
+  overflow-wrap: anywhere;
+}
+.s97-deck-image [data-zoom-modal]:hover { color: var(--s97-gold); }
+.s97-deck-image .sh-cface-host { aspect-ratio: 5/7; margin-bottom: 4px; }
+.s97-deck-image b { color: var(--s97-gold); }
+.s97-deck-edits { display: flex; margin-top: 4px; }
+.s97-deck-edits button { flex: 1; min-height: 32px; }
+@media (pointer: coarse) {
+  .s97-deck-modes .s97-btn, .s97-deck-edits button { min-height: 42px; }
+}
+
 .s97-deck-group-title {
   font-family: var(--font-display);
   font-size: 0.74rem;
@@ -1714,7 +1747,7 @@
     display: none;
   }
 
-  .s97-deck-slots-bar {
+  .s97-deck-slots-bar:not(.s97-deck-modes) {
     display: none;
   }
 

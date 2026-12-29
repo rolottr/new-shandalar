@@ -245,6 +245,15 @@ export type DuelDecision =
       readonly legalBlockersByAttacker: Readonly<Record<ObjectId, readonly ObjectId[]>>;
     }
   | {
+      readonly kind: 'divide_effect';
+      readonly seat: SeatId;
+      readonly sourceName: string;
+      readonly effect: string;
+      readonly total: number;
+      readonly minEach: number;
+      readonly suggested: readonly DamageAssignment[];
+    }
+  | {
       readonly kind: 'assign_combat_damage';
       readonly seat: SeatId;
       readonly attackerId: ObjectId;
@@ -328,6 +337,7 @@ export type PlayerChoice =
   | { readonly kind: 'choose_targets'; readonly confirmedNoTargets?: boolean; readonly targetsByRequirement: readonly (readonly (ObjectId | SeatId)[])[] }
   | { readonly kind: 'declare_attackers'; readonly attackers: readonly AttackerDeclaration[] }
   | { readonly kind: 'declare_blockers'; readonly blockers: readonly BlockerDeclaration[] }
+  | { readonly kind: 'divide_effect'; readonly assignments: readonly DamageAssignment[] }
   | { readonly kind: 'assign_combat_damage'; readonly assignments: readonly DamageAssignment[] }
   | { readonly kind: 'choose_mode'; readonly modeIndices: readonly number[] }
   | { readonly kind: 'choose_x_value'; readonly x: number }
@@ -436,6 +446,7 @@ export interface ObservableStackItem {
   readonly sourceId: ObjectId;
   readonly controller: SeatId;
   readonly targets: readonly (ObjectId | SeatId)[];
+  readonly divisions?: readonly DamageAssignment[];
   readonly xValue?: number;
   readonly isCopy?: boolean;
   readonly description: string;
@@ -485,6 +496,8 @@ export interface ObservableDuelView {
   readonly opponent: ObservableOpponentState;
   readonly battlefield: readonly ObservablePermanent[];
   readonly stack: readonly ObservableStackItem[];
+  /** Cards shown exclusively to the deciding viewer for the current choice. */
+  readonly choiceCards?: readonly ObservableCard[];
   readonly outcome: DuelOutcome | null;
   /** Sequence number of the last emitted `DuelEvent`, for sync verification. */
   readonly lastEventSeq: number;

@@ -1,0 +1,115 @@
+.sh-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 46%), 158px));
+  justify-content: center;
+  gap: 8px;
+  max-height: min(58dvh, 590px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.sh-choice-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 5px;
+  gap: 5px;
+  background: #17120f;
+  min-width: 0;
+}
+.sh-choice-pick {
+  color: #f7e9ca;
+  font: inherit;
+  font-size: .79rem;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+.sh-choice-pick .sh-cface-host { width: 100%; aspect-ratio: 5/7; }
+.sh-choice-source { color: var(--sh-gold-bright); font-size: .75rem; }
+.sh-choice-pick strong { font-size: .94rem; }
+.sh-choice-tile:has([aria-pressed=true]) {
+  outline: 2px solid #ffd576;
+  outline-offset: -2px;
+  background: #46311b;
+}
+.sh-choice-pick:hover { background: #f2c57315; }
+.sh-choice-tile .sh-bevel-btn { min-height: 36px; }
+@media (max-width: 400px) {
+  .sh-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 500px) {
+  .sh-choice-grid { max-height: 48dvh; }
+}
+
+.sh-spell-preview {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  grid-template-columns: min(37%, 36cqh, 162px) 1fr;
+  align-items: center;
+  gap: 12px;
+  max-height: 96%;
+  width: min(440px, 96%);
+  padding: 10px;
+  text-align: left;
+  cursor: zoom-in;
+  font: inherit;
+  color: #f7ebd3;
+  box-shadow: 0 6px 26px #000b;
+  overflow-y: auto;
+  background: linear-gradient(130deg, #33281e, #17120f);
+  border: 3px ridge #bb9159;
+}
+.sh-preview-face { width: 100%; aspect-ratio: 5 / 7; overflow: hidden; }
+.sh-preview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+}
+.sh-preview-copy small { color: #dec49a; }
+.sh-preview-copy strong {
+  font: bold 1.15rem/1.1 var(--sh-font-title);
+  color: #ffdf97;
+}
+.sh-preview-copy b { color: #ffeab4; }
+.sh-preview-rules {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: .92rem;
+}
+.sh-battle-log-body button.sh-log-line {
+  background: #100e0b;
+  border: 1px solid #736146;
+  font: inherit;
+  text-align: left;
+  padding: 7px;
+  cursor: zoom-in;
+}
+@container battlefield (max-height: 290px) {
+  .sh-preview-rules { -webkit-line-clamp: 2; }
+  .sh-preview-copy { gap: 2px; font-size: .85rem; }
+  .sh-spell-preview { padding: 4px; }
+}
+
+@media (pointer: coarse) {
+  .sh-duel-root [data-dmg-target],
+  .sh-duel-root [data-action="confirm-damage"],
+  .sh-choice-tile .sh-bevel-btn,
+  .sh-choice-grid + .sh-modal-actions .sh-bevel-btn { min-height: 44px; min-width: 44px; }
+}
+.sh-damage-row .sh-stepper { flex-shrink: 0; }

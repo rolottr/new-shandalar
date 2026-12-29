@@ -72,6 +72,7 @@ import {
   createSeededStream,
   loadCampaignById,
 } from '../state/index.ts';
+import { createMusicControl } from '../audio/music-control';
 import { loadSessionPack0, type SessionPack0Data } from './session-data.ts';
 
 interface ActiveView {
@@ -1270,6 +1271,7 @@ export class CampaignRouter {
               : undefined,
           advantagePlaque,
           audio: {
+            music: this.host.audio,
             playSfx: (sfx) => this.host.audio.playSfx(sfx),
             playVoice: (voiceId) => this.host.audio.playVoice(voiceId),
           },
@@ -1745,7 +1747,7 @@ export class CampaignRouter {
     const cardViewHost = overlay.querySelector<HTMLElement>('[data-pause-card-view]');
     if (cardViewHost) {
       this.pauseToggleHandle = createCardViewToggleControl({ compact: true });
-      cardViewHost.appendChild(this.pauseToggleHandle.element);
+      cardViewHost.append(this.pauseToggleHandle.element, createMusicControl(this.host.audio));
     }
 
     const statusEl = overlay.querySelector<HTMLElement>('[data-pause-status]');
