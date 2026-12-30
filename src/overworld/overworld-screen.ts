@@ -2,10 +2,10 @@ import { castUrl, drawPortrait } from '../cast/atlas.ts';
 import './overworld.css';
 import '../screens/interface/overworld.css';
 
+import statusCouncil from '../screens/interface/status-council.webp';
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {
   getPack0ManifestUrl,
-  shandalar1997ScreenUrl,
   shandalar1997SpriteUrl,
   type Shandalar1997Manifest,
 } from '../contracts/assets.ts';
@@ -1037,9 +1037,8 @@ export class OverworldScreen {
           <button type="button" class="ornate-btn ow-mini-btn" data-sclose="1">Close</button>
         </div>
         <div class="ow-status-body">
-          <!-- Authentic 1997 status.png (Full Uncropped 4:3 — All 5 Wizards, Hoods & Glowing Crystal Ball!) -->
           <div class="ow-status-hero stone-inset">
-            <img class="ow-status-hero-img pixel-art" src="${shandalar1997ScreenUrl('status')}" alt="The Five Wizards of Shandalar" />
+            <img class="ow-status-hero-img" src="${statusCouncil}" alt="The Five Wizards of Shandalar" />
           </div>
           <div class="ow-status-dominion">
             <div class="ow-status-section-title font-display">Spell of Dominion</div>
