@@ -253,6 +253,7 @@ export class DuelScreen {
   private editingStopsFor: SeatId | null = null;
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private advancing = false;
+  private waitNotice: { label: string; since: number } | null = null;
   private observing: {
     previous: ObservableDuelView | null;
     remaining: readonly ObservableDuelView[];
@@ -1638,6 +1639,12 @@ export class DuelScreen {
     this.advancing = advancing;
     const dec = this.displayedDecision;
     const highlight = advancing ? (this.root.dataset.turn === view.activeSeat ? oldPhase : null) : phaseId(view);
+    // Keep only the neutral step label with the held ribbon highlight. Priority
+    // and action cues always come from the newly displayed decision.
+    const stepLabel = advancing
+      ? (highlight && this.boardShell.querySelector('.sh-turn-step')?.textContent) || ''
+      : formatStepName(view.phase, view.step);
+    const waitNotice = advancing ? 'Advancing…' : dec?.seat === 'opponent' ? 'Thinking…' : '';
     this.refreshActiveZoomStatus(view);
     const reason = this.priorityReason(dec, view);
     const isPlayerPriority = dec?.kind === 'priority' && dec.seat === 'player';
@@ -1803,12 +1810,12 @@ export class DuelScreen {
             <div class="sh-felt-turn-info">
               <span class="sh-turn-stage">
                 <span aria-live="polite" class="sh-turn-who">Turn ${view.turnNumber} · ${view.activeSeat === 'player' ? 'You' : 'Foe'}</span>
-                <span class="sh-turn-step" role="status" tabindex="-1">${advancing ? 'Advancing…' : escapeHtml(formatStepName(view.phase, view.step))}</span>
+                <span class="sh-turn-step" role="status" tabindex="-1">${escapeHtml(stepLabel)}</span>
               </span>
               <div class="sh-turn-notice" role="status">
                 ${showPriority ? '<b class="sh-response">Your priority</b>' : ''}
                 ${reason && !(showPriority && reason === 'Priority') ? `<b class="sh-stop-status">${reason}</b>` : ''}
-                ${dec?.seat === 'opponent' ? '<span class="sh-opp-thinking">Thinking...</span>' : ''}
+                ${this.renderWaitNotice(waitNotice)}
                 ${this.fullControl ? '<button type="button" class="sh-hold-badge" data-action="toggle-fc" title="Hold Priority active — click or press Ctrl to return to Auto">Hold</button>' : ''}
                 ${this.renderPromptStripHtml(dec)}
               </div>
@@ -2131,6 +2138,20 @@ export class DuelScreen {
   private readonly refitPhaseTrack = (): void => {
     if (!this.destroyed) this.layoutPhaseTrack(null);
   };
+
+  private renderWaitNotice(label: string): string {
+    if (!label) {
+      this.waitNotice = null;
+      return '';
+    }
+
+    // The board is rebuilt on every action. A negative CSS delay resumes a
+    // continuous wait without restarting the fade or delaying the engine.
+    const now = performance.now();
+    if (this.waitNotice?.label !== label) this.waitNotice = { label, since: now };
+    const delay = 280 - (now - this.waitNotice.since);
+    return `<span class="sh-wait-notice" style="animation-delay:${delay}ms">${escapeHtml(label)}</span>`;
+  }
 
   private priorityReason(dec: DuelDecision | null, view: ObservableDuelView): string {
     if (this.observing) return 'View only';

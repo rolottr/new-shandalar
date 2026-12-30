@@ -1143,11 +1143,19 @@
   font-weight: 700;
   color: var(--sh-gold-bright);
 }
-.sh-opp-thinking {
+.sh-wait-notice {
   color: #d6c59c;
   font-family: var(--sh-font-body);
   font-style: italic;
-  font-size: 0.74rem;
+  /* A fast pass replaces this node before the message becomes visible. */
+  animation: sh-show-wait 100ms linear backwards;
+}
+@keyframes sh-show-wait {
+  from { visibility: hidden; opacity: 0; }
+}
+@container turn (max-width: 230px) {
+  /* Reserve the priority line so the turn badge stays put during the pass. */
+  [data-turn="opponent"] .sh-turn-notice:has(.sh-wait-notice) { flex-basis: 100%; }
 }
 .sh-turn-rule-text {
   white-space: nowrap;
