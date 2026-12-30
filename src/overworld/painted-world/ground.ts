@@ -46,13 +46,18 @@ export function paintedRoads(mask: HTMLImageElement | undefined, atlas: HTMLImag
   const buffer = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const texels = materials(atlas);
   const data = new Uint32Array(buffer.data.buffer);
+  const width = canvas.width;
   for (let i = 0; i < data.length; i++) {
     const alpha = data[i] & 0xff000000;
     if (!alpha) continue;
-    const pos = (3 * i % size) + (3 * Math.floor(i / canvas.width) % size) * size;
-    const edge = !data[i - 1] || !data[i + 1] || !data[i - canvas.width] || !data[i + canvas.width];
-    const dirt = mix(texels[6 * area + pos], texels[2 * area + pos], !data[i - 2 * canvas.width] ? 0.24 : 0.62);
-    data[i] = alpha | ((edge ? mix(dirt, 0xff251730, 0.50) : dirt) & 0xffffff);
+    const pos = (3 * i % size) + (3 * Math.floor(i / width) % size) * size;
+    const clay = texels[6 * area + pos];
+    // Keep a dark shoulder inside the mask so the pale wheel track remains
+    // distinct from dunes when the map is reduced to phone size.
+    const edge = !data[i - 1] || !data[i + 1] || !data[i - width] || !data[i + width];
+    const bank = !data[i - 2] || !data[i + 2] || !data[i - 2 * width] || !data[i + 2 * width];
+    const dirt = bank ? mix(clay, 0xff251730, edge ? 0.65 : 0.32) : mix(clay, texels[2 * area + pos], 0.48);
+    data[i] = alpha | (dirt & 0xffffff);
   }
   ctx.putImageData(buffer, 0, 0);
   roads.set(mask, canvas);
