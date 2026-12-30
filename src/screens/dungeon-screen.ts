@@ -19,7 +19,6 @@ import {
   COLOR_NAME_MAP,
   DIFFICULTY_CONFIGS,
   RESTRICTED_POWER_CARDS,
-  shandalar1997OverworldUrl,
   shandalar1997ScreenUrl,
   shandalar1997SpriteUrl,
   type AudioManagerPort,
@@ -31,6 +30,7 @@ import {
   type ManaColor,
   type Pack0CardEntry,
 } from '../contracts/index.ts';
+import { castUrl, drawActor, drawGuildlord } from '../cast/atlas.ts';
 import { campaignStore } from '../state/index.ts';
 import {
   DUNGEON_PLAYER_RADIUS,
@@ -294,8 +294,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   const isFemaleWizard = FEMALE_WIZARD_FACE_INDICES.has(wizardFaceIdx);
   const egoSheetName = isFemaleWizard ? 'ego_f' : 'ego_m';
   const segoSheetName = isFemaleWizard ? 'sego_f' : 'sego_m';
-  const egoUrl = shandalar1997OverworldUrl(egoSheetName);
-  const segoUrl = shandalar1997OverworldUrl(segoSheetName);
+  const egoUrl = castUrl(egoSheetName);
+  const segoUrl = castUrl(segoSheetName);
   const amspriteUrl = shandalar1997SpriteUrl('amsprite');
   const worldsUrl = shandalar1997SpriteUrl('worlds');
 
@@ -316,11 +316,13 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   // Preload core 1997 sheets immediately
   getSprite(dungeonSheetUrl);
   getSprite(caveBgUrl);
+  const guildUrl = castUrl('guild');
+  if (isCastle) getSprite(guildUrl);
   getSprite(egoUrl);
   getSprite(segoUrl);
   getSprite(amspriteUrl);
   getSprite(worldsUrl);
-  getSprite(shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[dungeonColor]));
+  getSprite(castUrl(GUARDIAN_SHEET_BY_COLOR[dungeonColor]));
 
   const buildVisibilitySets = (prog: DungeonProgressState) => {
     const currentRoom = roomById.get(prog.currentRoomId) ?? props.dungeon.rooms[0]!;
@@ -696,8 +698,6 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       const wx = currentTileHasActiveFoe && !isWalking ? baseWx - 10 * scale : baseWx;
       const walkFrame = isWalking ? Math.floor(walkCycleAccum * 12) % 5 : 0;
       const frameIdx = wizardDir * 5 + walkFrame;
-      const fCol = frameIdx % 8;
-      const fRow = Math.floor(frameIdx / 8);
       const dw = Math.round(40 * scale * 0.92);
       const dh = Math.round(56 * scale * 0.92);
       const dx = Math.round(wx - dw / 2);
@@ -707,31 +707,11 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       if (segoImg) {
         targetCtx.save();
         targetCtx.globalAlpha = 0.45;
-        targetCtx.drawImage(
-          segoImg,
-          fCol * 194 + 65,
-          fRow * 134 + 24,
-          40,
-          56,
-          dx + 2,
-          dy + 2,
-          dw,
-          dh,
-        );
+        drawActor(targetCtx, segoImg, segoSheetName, frameIdx, dx + 2, dy + 2, dw, dh);
         targetCtx.restore();
       }
       if (egoImg) {
-        targetCtx.drawImage(
-          egoImg,
-          fCol * 194 + 65,
-          fRow * 134 + 24,
-          40,
-          56,
-          dx,
-          dy,
-          dw,
-          dh,
-        );
+        drawActor(targetCtx, egoImg, egoSheetName, frameIdx, dx, dy, dw, dh);
       }
     };
 
@@ -864,15 +844,17 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
             });
             entities.push({
               depth: tile.gx + tile.gy + 0.05,
-              draw: (c) =>
-                drawDungeonTileFrame(c, dungeonSheet, 48, sx + offsetX, sy, scale * 1.05),
+              draw: (c) => {
+                const leaders = getSprite(guildUrl);
+                if (leaders) drawGuildlord(c, leaders, dungeonColor, sx + offsetX, sy, scale * 1.05);
+                else drawDungeonTileFrame(c, dungeonSheet, 48, sx + offsetX, sy, scale * 1.05);
+              },
             });
           } else {
             const enemy = room.enemyId ? props.resolveEnemy?.(room.enemyId) : undefined;
             const enemyColor: ManaColor = enemy?.colors[0] ?? dungeonColor;
-            const monsterSheet = getSprite(
-              shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[enemyColor]),
-            );
+            const guardian = GUARDIAN_SHEET_BY_COLOR[enemyColor];
+            const monsterSheet = getSprite(castUrl(guardian));
             const mw = Math.round(54 * scale * 0.78);
             const mh = Math.round(72 * scale * 0.78);
             const mx = Math.round(sx + offsetX - mw / 2);
@@ -881,7 +863,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
             if (monsterSheet) {
               entities.push({
                 depth: tile.gx + tile.gy + 0.05,
-                draw: (c) => c.drawImage(monsterSheet, 60, 22, 54, 72, mx, my, mw, mh),
+                draw: (c) => drawActor(c, monsterSheet, guardian, 0, mx, my, mw, mh),
               });
             }
           }
