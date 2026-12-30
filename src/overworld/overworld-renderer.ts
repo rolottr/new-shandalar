@@ -1,5 +1,7 @@
 import { drawWorldProp, landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
 import { paintGround, paintedRoads } from './painted-world/ground.ts';
+import { actorTexture } from '../cast/map-texture.ts';
+import { castSheet, castUrl } from '../cast/atlas.ts';
 import {
   Application,
   CanvasSource,
@@ -620,7 +622,7 @@ export class OverworldRenderer {
   private async loadOverworldSheet(name: string): Promise<HTMLImageElement | null> {
     const existing = this.sheetImages.get(name);
     if (existing) return existing;
-    const img = await loadPixelImage(shandalar1997OverworldUrl(name));
+    const img = await loadPixelImage(castSheet(name) ? castUrl(name) : shandalar1997OverworldUrl(name));
     if (img && !this.destroyed) {
       this.sheetImages.set(name, img);
     }
@@ -642,9 +644,11 @@ export class OverworldRenderer {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0);
     }
+    const actor = castSheet(name);
     const src = new CanvasSource({
       resource: c,
-      scaleMode: 'nearest',
+      scaleMode: actor ? 'linear' : 'nearest',
+      resolution: actor?.density ?? 1,
     });
     this.sheetSources.set(name, src);
     return src;
@@ -668,6 +672,11 @@ export class OverworldRenderer {
 
     const src = this.getOrCreateSheetSource(sheetName);
     if (!src) return null;
+    const actor = actorTexture(src, sheetName, frameIdx);
+    if (actor) {
+      this.frameTextureCache.set(key, actor);
+      return actor;
+    }
     const meta: Shandalar1997SheetEntry | null = getOverworldSheetMeta(this.manifest, sheetName);
     const rect = getFrameRectSafe(meta, frameIdx, 194, 134, 8);
     const w = useFullCell ? rect.cellW : Math.max(1, rect.w);

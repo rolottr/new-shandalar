@@ -7,6 +7,7 @@
  * Zero AI art, zero emojis, zero speculative card scans.
  */
 
+import { castUrl } from '../cast/atlas.ts';
 import './card-hosts.css';
 import {
   BASIC_LAND_NAMES,
@@ -167,6 +168,7 @@ export function renderSpriteSlice(options: {
   displayH: number;
   title?: string;
   className?: string;
+  smooth?: boolean;
 }): string {
   const col = options.frameIndex % options.cols;
   const row = Math.floor(options.frameIndex / options.cols);
@@ -178,7 +180,7 @@ export function renderSpriteSlice(options: {
   const titleAttr = options.title
     ? ` title="${escapeHtml(options.title)}" aria-label="${escapeHtml(options.title)}"`
     : '';
-  return `<span class="${cls}" role="img"${titleAttr} style="width:${options.displayW}px;height:${options.displayH}px;background-image:url('${escapeHtml(options.url)}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px"></span>`;
+  return `<span class="${cls}" role="img"${titleAttr} style="width:${options.displayW}px;height:${options.displayH}px;background-image:url('${escapeHtml(options.url)}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px${options.smooth ? ';image-rendering:auto' : ''}"></span>`;
 }
 
 /** Authentic 1997 `16faces.png` portrait (137x169 native, cols=7, rows=2). */
@@ -190,7 +192,8 @@ export function render1997Portrait(
   className = '',
 ): string {
   return renderSpriteSlice({
-    url: shandalar1997SpriteUrl('16faces'),
+    url: castUrl('16faces'),
+    smooth: true,
     cols: 7,
     rows: 2,
     cellW: 137,

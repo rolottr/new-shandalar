@@ -18,6 +18,7 @@
  *   two-step target picker tray, and tap-to-zoom Card Modal.
  */
 
+import { castUrl } from '../cast/atlas.ts';
 import type { DuelLogEntry as LogEntry } from '../contracts/campaign';
 import { duelScenes } from '../screens/places/results.ts';
 import {
@@ -25,7 +26,6 @@ import {
   shandalar1997LifePatternForColor,
   shandalar1997MarbleFaceForColor,
   shandalar1997PlaymatForColor,
-  shandalar1997SpriteUrl,
   type SfxId,
   type VoiceStingerId,
 } from '../contracts/assets';
@@ -5196,12 +5196,12 @@ function render1997PortraitHtml(
   isArzakon: boolean,
 ): string {
   if (isArzakon) {
-    return `<img class="sh-portrait-img sh-portrait-img--arzakon pixel-art" src="${escapeHtml(shandalar1997SpriteUrl('5thwiz'))}" alt="${escapeHtml(name)}" draggable="false" />`;
+    return `<img class="sh-portrait-img sh-portrait-img--arzakon" style="image-rendering:auto" src="${escapeHtml(castUrl('5thwiz'))}" alt="${escapeHtml(name)}" draggable="false" />`;
   }
   const idx = resolve1997FaceIndex(name, color, isEnemy);
   const col = idx % 7;
   const row = Math.floor(idx / 7);
   const tx = ((-col / 7) * 100).toFixed(4);
   const ty = ((-row / 2) * 100).toFixed(4);
-  return `<span class="sh-portrait-crop"><img class="sh-portrait-sheet pixel-art" src="${escapeHtml(shandalar1997SpriteUrl('16faces'))}" alt="${escapeHtml(name)}" style="transform:translate(${tx}%, ${ty}%);" draggable="false" /></span>`;
+  return `<span class="sh-portrait-crop"><img class="sh-portrait-sheet" src="${escapeHtml(castUrl('16faces'))}" alt="${escapeHtml(name)}" style="image-rendering:auto;transform:translate(${tx}%, ${ty}%);" draggable="false" /></span>`;
 }

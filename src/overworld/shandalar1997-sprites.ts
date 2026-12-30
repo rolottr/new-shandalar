@@ -4,6 +4,7 @@
  * Zero AI-generated art!
  */
 
+import { castUrl } from '../cast/atlas.ts';
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {
   getCompactShandalarManifest,
@@ -193,10 +194,10 @@ export function getEnemy1997Portrait(arch: EnemyArchetype): {
   frameIndex: number;
 } {
   if (arch.isArzakon) {
-    return { kind: 'standalone', url: shandalar1997SpriteUrl('uth-arz'), frameIndex: 0 };
+    return { kind: 'standalone', url: castUrl('uth-arz'), frameIndex: 0 };
   }
   if (arch.isGuildlord) {
-    return { kind: 'standalone', url: shandalar1997SpriteUrl('5thwiz'), frameIndex: 0 };
+    return { kind: 'standalone', url: castUrl('5thwiz'), frameIndex: 0 };
   }
   const color = arch.colors[0] ?? 'R';
   const hash = hashString(arch.id);
@@ -210,7 +211,7 @@ export function getEnemy1997Portrait(arch: EnemyArchetype): {
   const pool = byColor[color];
   return {
     kind: 'face-sheet',
-    url: shandalar1997SpriteUrl('16faces'),
+    url: castUrl('16faces'),
     frameIndex: pool[hash % pool.length]!,
   };
 }

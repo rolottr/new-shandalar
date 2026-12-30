@@ -12,6 +12,7 @@
  * - Authentic 1997 Encounter / Ante Dialog with real `16faces`/`5thwiz`/`uth-arz` portrait & `5:7` Scryfall MTG cards.
  */
 
+import { castUrl, drawPortrait } from '../cast/atlas.ts';
 import './overworld.css';
 
 import type { ManaColor } from '../contracts/duel-port.ts';
@@ -428,7 +429,7 @@ export class OverworldScreen {
     const [worlds, amulets, faces, compass, sunmoon, clock, days] = await Promise.all([
       loadPixelImage(shandalar1997SpriteUrl('worlds')),
       loadPixelImage(shandalar1997SpriteUrl('amsprite')),
-      loadPixelImage(shandalar1997SpriteUrl('16faces')),
+      loadPixelImage(castUrl('16faces')),
       loadPixelImage(shandalar1997SpriteUrl('compnew')),
       loadPixelImage(shandalar1997SpriteUrl('sunmoon')),
       loadPixelImage(shandalar1997SpriteUrl('clocknew')),
@@ -447,11 +448,9 @@ export class OverworldScreen {
   private paintStaticHudSprites(): void {
     // 1. Real 1997 Wizard Portrait from `16faces.png`
     if (this.facesImg) {
-      const sheet = getSpriteSheetMeta(this.manifest1997, '16faces');
       const faceIdx = PLAYER_FACE_INDEX[this.state.wizardColor] ?? 0;
-      const rect = getFrameRectSafe(sheet, faceIdx, 137, 169, 7);
       this.containerEl.querySelectorAll<HTMLCanvasElement>('[data-sprite="player-face"]').forEach((c) => {
-        paintSpriteFrameToCanvas(c, this.facesImg!, rect, false);
+        drawPortrait(c, this.facesImg!, faceIdx);
       });
     }
 
@@ -1430,8 +1429,8 @@ export class OverworldScreen {
     const portraitInfo = getEnemy1997Portrait(arch);
     const portraitMediaHtml =
       portraitInfo.kind === 'standalone'
-        ? `<img class="ow-enc-portrait-img pixel-art" src="${portraitInfo.url}" alt="${escapeHtml(arch.name)}" />`
-        : `<canvas class="ow-enc-portrait-img pixel-art" data-enc-face="${portraitInfo.frameIndex}" width="84" height="104"></canvas>`;
+        ? `<img class="ow-enc-portrait-img" src="${portraitInfo.url}" alt="${escapeHtml(arch.name)}" />`
+        : `<canvas class="ow-enc-portrait-img" data-enc-face="${portraitInfo.frameIndex}" width="84" height="104"></canvas>`;
 
     this.disposeEncounterCardFaces?.();
     this.disposeEncounterCardFaces = null;
@@ -1495,8 +1494,7 @@ export class OverworldScreen {
     const faceCanvas = this.encounterOverlayEl.querySelector<HTMLCanvasElement>('[data-enc-face]');
     if (faceCanvas && this.facesImg) {
       const fIdx = Number(faceCanvas.dataset.encFace ?? 0);
-      const sheet = getSpriteSheetMeta(this.manifest1997, '16faces');
-      paintSpriteFrameToCanvas(faceCanvas, this.facesImg, getFrameRectSafe(sheet, fIdx, 137, 169, 7), false);
+      drawPortrait(faceCanvas, this.facesImg, fIdx);
     }
 
     // Bind unified shared `src/cards` Ante Card Faces (respects Classic Full Card & Vector Cut Art live!)
