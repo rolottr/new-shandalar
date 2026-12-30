@@ -7,9 +7,8 @@ const pitch = size + 2 * gutter;
 const pixels = new WeakMap<HTMLImageElement, Uint32Array>();
 const roads = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
-function materials(image: HTMLImageElement): Uint32Array {
-  const saved = pixels.get(image);
-  if (saved) return saved;
+export function prepareMaterials(image: HTMLImageElement, understory: HTMLImageElement): void {
+  if (pixels.has(image)) return;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size * 10;
@@ -17,13 +16,16 @@ function materials(image: HTMLImageElement): Uint32Array {
   for (let i = 0; i < 9; i++) {
     ctx.drawImage(image, (i % 3) * pitch + gutter, Math.floor(i / 3) * pitch + gutter, size, size, 0, i * size, size, size);
   }
+  // The cutout atlas ends with one padded open-water swatch. Leave the
+  // shore, sand and the brush used to break up the foam line untouched.
+  ctx.globalAlpha = 0.88;
+  ctx.drawImage(understory, gutter, understory.naturalHeight - pitch + gutter, size, size, 0, size, size, size);
   const data = new Uint32Array(ctx.getImageData(0, 0, size, canvas.height).data.buffer);
   for (let i = 0; i < area; i++) {
     // The grass under the foothill crags is interrupted by exposed stone.
     data[9 * area + i] = mix(data[i], data[4 * area + i], 0.38);
   }
   pixels.set(image, data);
-  return data;
 }
 
 function mix(a: number, b: number, t: number): number {
@@ -31,6 +33,15 @@ function mix(a: number, b: number, t: number): number {
   const rb = (a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f;
   const g = (a & 0xff00) * (256 - f) + (b & 0xff00) * f;
   return 0xff000000 | ((rb >>> 8) & 0xff00ff) | ((g >>> 8) & 0xff00);
+}
+
+// Layer a broader, oblique swell under the small ripples. Use the same
+// world-space sample offshore and at the edge of a mixed diamond.
+function seaColor(texels: Uint32Array, pos: number, x: number, y: number): number {
+  const u = (3 * x + y) >> 2;
+  const v = (3 * y - x) >> 2;
+  const swell = (v % size + size) % size * size + u % size;
+  return mix(texels[area + pos], texels[area + swell], 0.4);
 }
 
 // Use only the existing route alpha, so even the asymmetric diagonal joins stay exact.
@@ -44,7 +55,7 @@ export function paintedRoads(mask: HTMLImageElement | undefined, atlas: HTMLImag
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(mask, 0, 0);
   const buffer = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const texels = materials(atlas);
+  const texels = pixels.get(atlas)!;
   const data = new Uint32Array(buffer.data.buffer);
   const width = canvas.width;
   for (let i = 0; i < data.length; i++) {
@@ -77,7 +88,7 @@ export function paintGround(
   originY: number,
   map: WorldMapData,
 ): void {
-  const texels = materials(atlas);
+  const texels = pixels.get(atlas)!;
   const { width, height } = ctx.canvas;
   const buffer = ctx.createImageData(width, height);
   const data = new Uint32Array(buffer.data.buffer);
@@ -102,7 +113,7 @@ export function paintGround(
   for (let y = 0; y < height; y++) {
     const wy = y + originY;
     const offset = size + Math.round(32 * Math.sin(wy / 113) + 31 * Math.cos(wy / 79));
-    for (let x = 0; x < width; x++) {
+    for (let x = 0; x < width;) {
       const wx = x + originX;
       const u = wx / 80 + wy / 40;
       const v = wx / 80 - wy / 40;
@@ -114,16 +125,22 @@ export function paintGround(
       const b = grid[i + stride + (row & 1)];
       const c = grid[i - stride + (row & 1)];
       const d = grid[i + 1];
-      const pos = ((wy + size + drift[x]) % size) * size + (wx + offset) % size;
-      const dest = y * width + x;
       if (a === b && a === c && a === d) {
-        data[dest] = texels[a * area + pos];
+        // A uniform diamond needs no further grid lookups on this scanline.
+        // Stop at the first diagonal edge and sample the boundary as usual.
+        const end = Math.min(width, (left + 1) * 80 - 2 * wy - originX, (top + 1) * 80 + 2 * wy - originX);
+        const base = a * area;
+        do {
+          const pos = ((wy + size + drift[x]) % size) * size + (x + originX + offset) % size;
+          data[y * width + x] = a === 1 ? seaColor(texels, pos, x + originX, wy) : texels[base + pos];
+          x++;
+        } while (x < end);
         continue;
       }
 
+      const pos = ((wy + size + drift[x]) % size) * size + (wx + offset) % size;
       const fu = u - left;
       const fv = v - top;
-      weights.fill(0);
       weights[a] += (1 - fu) * (1 - fv);
       weights[b] += fu * (1 - fv);
       weights[c] += (1 - fu) * fv;
@@ -143,11 +160,13 @@ export function paintGround(
         const depth = sea + brush - 0.5;
         const sand = texels[2 * area + pos];
         const foam = mix(texels[7 * area + pos], 0xfff0ffff, 0.67);
-        const water = mix(texels[7 * area + pos], texels[area + pos], depth * 2.6);
+        const water = mix(texels[7 * area + pos], seaColor(texels, pos, wx, wy), depth * 2.6);
         color = depth < 0 ? mix(color, sand, 1.15 + depth * 4) : water;
         color = mix(color, foam, 1 - Math.abs(depth) * 21);
       }
-      data[dest] = color;
+      data[y * width + x] = color;
+      x++;
+      weights[a] = weights[b] = weights[c] = weights[d] = 0;
     }
   }
   ctx.putImageData(buffer, 0, 0);

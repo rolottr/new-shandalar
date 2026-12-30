@@ -1,5 +1,6 @@
 import { CanvasSource, Rectangle, Texture } from 'pixi.js';
 import { loadPixelImage } from '../shandalar1997-sprites.ts';
+import { prepareMaterials } from './ground.ts';
 import materials from './materials.webp';
 import groves from './groves.webp';
 import understory from './understory.webp';
@@ -35,10 +36,38 @@ export async function loadWorldArt(
   const images = await fresh;
   if (images.every(([, image]) => image)) {
     for (const [name, image] of images) sheets.set(name, image!);
+    prepareMaterials(sheets.get('materials')!, sheets.get('land2')!);
   } else {
     await Promise.all(core.filter(name => replaced.has(name)).map(load));
   }
   await shared;
+}
+
+// Both cutout sheets omit empty margins from the renderer's 160 × 105 cells.
+// The crop offset restores the original anchor, including across chunk seams.
+export function drawWorldProp(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  tall: boolean,
+  col: number,
+  row: number,
+  worldX: number,
+  worldY: number,
+  x: number,
+  y: number,
+): void {
+  if (!tall) {
+    ctx.drawImage(image, (col - 1) * 80, row * 48, 80, 48, x + 40, y + 48, 80, 48);
+    return;
+  }
+  // Neighbours with the same coast or mountain roll use different paintings.
+  // Columns 5–6 and 7–8 are companion pairs in the same row order.
+  if (col === 1 || col === 3) {
+    const tx = Math.floor(worldX / 80);
+    const variant = (tx + Math.floor(tx / 3) + 2 * Math.floor(worldY / 80)) % 3;
+    if (variant !== 0) col = (col === 1 ? 5 : 6) + 2 * (variant - 1);
+  }
+  ctx.drawImage(image, col * 104, row * 100, 104, 100, x + 32, y + 4, 104, 100);
 }
 
 export function landmarkTexture(
