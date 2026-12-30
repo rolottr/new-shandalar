@@ -62,6 +62,7 @@ import {
   showScreenToast,
   type ScreenHandle,
 } from './ui-helpers.ts';
+import { paintRoomPlaque } from './interface/caption.ts';
 
 export interface DungeonScreenProps {
   readonly container: HTMLElement;
@@ -957,8 +958,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         captionPad,
         Math.min(height - captionPad - pillH, Math.round(item.sy + 16 * scale) - 1),
       );
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.78)';
-      ctx.fillRect(pillX, pillY, pillW, pillH);
+      paintRoomPlaque(ctx, pillX, pillY, pillW, pillH, item.isCurrent);
       ctx.fillStyle = item.isCurrent ? '#f4d686' : '#e6d8be';
       ctx.fillText(item.caption, pillX + pillW / 2, pillY + 2, pillW - pillPadX * 2);
       ctx.restore();

@@ -9,6 +9,9 @@
 
 import { castUrl } from '../cast/atlas.ts';
 import './card-hosts.css';
+import stones from './interface/stones.webp';
+import spells from './interface/spells.webp';
+import temple from './interface/temple.webp';
 import {
   BASIC_LAND_NAMES,
   RESTRICTED_POWER_CARDS,
@@ -206,12 +209,13 @@ export function render1997Portrait(
   });
 }
 
-/** Authentic 1997 `amsprite.png` pixel amulet (12x17 native, cols=5, rows=1). */
+/** The painted strip keeps the original five amulet slots. */
 export function render1997Amulet(color: ManaColor, scale = 1.4): string {
   const w = Math.round(12 * scale);
   const h = Math.round(17 * scale);
   return renderSpriteSlice({
-    url: shandalar1997SpriteUrl('amsprite'),
+    url: stones,
+    className: 'interface-icon',
     cols: 5,
     rows: 1,
     cellW: 12,
@@ -223,7 +227,7 @@ export function render1997Amulet(color: ManaColor, scale = 1.4): string {
   });
 }
 
-/** Authentic 1997 `worlds.png` icon (52x54 native, cols=12, rows=5). */
+/** The guild uses the twelve world magic slots and the temple emblem. */
 export function render1997WorldsIcon(
   frameIndex: number,
   displayW = 40,
@@ -232,16 +236,16 @@ export function render1997WorldsIcon(
   className = '',
 ): string {
   return renderSpriteSlice({
-    url: shandalar1997SpriteUrl('worlds'),
-    cols: 12,
-    rows: 5,
+    url: frameIndex === 58 ? temple : spells,
+    cols: frameIndex === 58 ? 1 : 12,
+    rows: 1,
     cellW: 52,
     cellH: 54,
-    frameIndex,
+    frameIndex: frameIndex === 58 ? 0 : frameIndex,
     displayW,
     displayH,
     title,
-    className,
+    className: `interface-icon ${className}`,
   });
 }
 

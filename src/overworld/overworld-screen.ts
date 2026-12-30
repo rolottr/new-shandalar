@@ -14,6 +14,7 @@
 
 import { castUrl, drawPortrait } from '../cast/atlas.ts';
 import './overworld.css';
+import '../screens/interface/overworld.css';
 
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {

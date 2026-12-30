@@ -3,6 +3,7 @@
  */
 
 import './duel.css';
+import '../screens/interface/duel.css';
 
 export {
   CardArtLoader,

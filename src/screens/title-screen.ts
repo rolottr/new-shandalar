@@ -23,6 +23,7 @@ import {
 } from '../cards/preferences.ts';
 import type { ScreenHandle } from './ui-helpers.ts';
 import type { WizardScreenHandle } from './wizard-screen.ts';
+import './interface/campaign.css';
 
 export interface TitleScreenProps {
   readonly container: HTMLElement;
