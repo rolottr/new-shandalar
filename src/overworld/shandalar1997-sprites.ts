@@ -5,6 +5,7 @@
  */
 
 import { castUrl } from '../cast/atlas.ts';
+import { namedOpponents } from '../cast/opponents.ts';
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {
   getCompactShandalarManifest,
@@ -199,6 +200,10 @@ export function getEnemy1997Portrait(arch: EnemyArchetype): {
   if (arch.isGuildlord) {
     return { kind: 'standalone', url: castUrl('5thwiz'), frameIndex: 0 };
   }
+  const portrait = namedOpponents.get(arch.name)?.portrait;
+  if (typeof portrait === 'string') {
+    return { kind: 'standalone', url: castUrl(portrait), frameIndex: 0 };
+  }
   const color = arch.colors[0] ?? 'R';
   const hash = hashString(arch.id);
   const byColor: Record<ManaColor, number[]> = {
@@ -212,7 +217,7 @@ export function getEnemy1997Portrait(arch: EnemyArchetype): {
   return {
     kind: 'face-sheet',
     url: castUrl('16faces'),
-    frameIndex: pool[hash % pool.length]!,
+    frameIndex: portrait ?? pool[hash % pool.length]!,
   };
 }
 

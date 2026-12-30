@@ -19,6 +19,7 @@
  */
 
 import { castUrl } from '../cast/atlas.ts';
+import { namedOpponents } from '../cast/opponents.ts';
 import type { DuelLogEntry as LogEntry } from '../contracts/campaign';
 import { duelScenes } from '../screens/places/results.ts';
 import {
@@ -5198,7 +5199,11 @@ function render1997PortraitHtml(
   if (isArzakon) {
     return `<img class="sh-portrait-img sh-portrait-img--arzakon" style="image-rendering:auto" src="${escapeHtml(castUrl('5thwiz'))}" alt="${escapeHtml(name)}" draggable="false" />`;
   }
-  const idx = resolve1997FaceIndex(name, color, isEnemy);
+  const portrait = isEnemy ? namedOpponents.get(name)?.portrait : undefined;
+  if (typeof portrait === 'string') {
+    return `<span class="sh-portrait-crop"><img class="sh-portrait-img" style="image-rendering:auto" src="${escapeHtml(castUrl(portrait))}" alt="${escapeHtml(name)}" draggable="false" /></span>`;
+  }
+  const idx = portrait ?? resolve1997FaceIndex(name, color, isEnemy);
   const col = idx % 7;
   const row = Math.floor(idx / 7);
   const tx = ((-col / 7) * 100).toFixed(4);

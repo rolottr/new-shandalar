@@ -30,7 +30,8 @@ import {
   type ManaColor,
   type Pack0CardEntry,
 } from '../contracts/index.ts';
-import { castUrl, drawActor, drawGuildlord } from '../cast/atlas.ts';
+import { castUrl, drawActor, drawGuardian, drawGuildlord } from '../cast/atlas.ts';
+import { namedOpponents } from '../cast/opponents.ts';
 import { campaignStore } from '../state/index.ts';
 import {
   DUNGEON_PLAYER_RADIUS,
@@ -855,6 +856,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
             const enemyColor: ManaColor = enemy?.colors[0] ?? dungeonColor;
             const guardian = GUARDIAN_SHEET_BY_COLOR[enemyColor];
             const monsterSheet = getSprite(castUrl(guardian));
+            const named = isCurrent && enemy ? namedOpponents.get(enemy.name)?.guardian : undefined;
+            const figure = named ? getSprite(castUrl(named)) : null;
             const mw = Math.round(54 * scale * 0.78);
             const mh = Math.round(72 * scale * 0.78);
             const mx = Math.round(sx + offsetX - mw / 2);
@@ -863,7 +866,9 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
             if (monsterSheet) {
               entities.push({
                 depth: tile.gx + tile.gy + 0.05,
-                draw: (c) => drawActor(c, monsterSheet, guardian, 0, mx, my, mw, mh),
+                draw: (c) => figure
+                  ? drawGuardian(c, figure, mx, my, mw, mh)
+                  : drawActor(c, monsterSheet, guardian, 0, mx, my, mw, mh),
               });
             }
           }
