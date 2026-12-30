@@ -1,13 +1,26 @@
-.sh-duel-root[data-playmat-tone] .sh-tabletop {
-  background: var(--table);
+/* The arena and the player's stone are independent, including on narrow screens. */
+.sh-duel-root[data-playmat-tone="white"] { --duel-cloth: url('./duel/duel-lily.webp'); }
+.sh-duel-root[data-playmat-tone="blue"] { --duel-cloth: url('./duel/duel-tide.webp'); }
+.sh-duel-root[data-playmat-tone="black"] { --duel-cloth: url('./duel/duel-wing.webp'); }
+.sh-duel-root[data-playmat-tone="red"] { --duel-cloth: url('./duel/duel-ember.webp'); }
+.sh-duel-root[data-playmat-tone="green"] { --duel-cloth: url('./duel/duel-oak.webp'); }
+.sh-duel-root[data-playmat-tone="arzakon"] { --duel-cloth: url('./duel/duel-wyrm.webp'); }
+
+.sh-duel-root .sh-duel-shell .sh-tabletop {
+  background: var(--duel-cloth, url('./duel/duel-braid.webp')) center / cover #202930;
   image-rendering: auto;
 }
 
-.sh-duel-root[data-player-color="W"] { --vein: #e8c67f36; }
-.sh-duel-root[data-player-color="U"] { --vein: #2969a84d; }
-.sh-duel-root[data-player-color="B"] { --vein: #3c194562; }
-.sh-duel-root[data-player-color="R"] { --vein: #7d332650; }
-.sh-duel-root[data-player-color="G"] { --vein: #20633657; }
+.sh-duel-root[data-playmat-tone="white"] .sh-tabletop {
+  background-color: #838ea4;
+  background-blend-mode: multiply;
+}
+
+.sh-duel-root[data-player-color="W"] { --vein: url('./duel/duel-alabaster.webp'); }
+.sh-duel-root[data-player-color="U"] { --vein: url('./duel/duel-lapis.webp'); }
+.sh-duel-root[data-player-color="B"] { --vein: url('./duel/duel-onyx.webp'); }
+.sh-duel-root[data-player-color="R"] { --vein: url('./duel/duel-jasper.webp'); }
+.sh-duel-root[data-player-color="G"] { --vein: url('./duel/duel-malachite.webp'); }
 
 .sh-duel-root[data-player-color] .stone-frame {
   background: var(--slate);
@@ -17,7 +30,12 @@
 }
 
 .sh-duel-root :is(.sh-stone-column, .sh-phone-playerbar).stone-frame {
-  background-color: var(--vein);
+  background-image: var(--sh-column-glaze), var(--vein);
+  background-blend-mode: normal;
+}
+
+.sh-duel-root .sh-portrait-btn {
+  --sh-marble-face-url: var(--vein);
 }
 
 .sh-duel-root :is(.sh-modal, .sh-battle-log, .sh-duel-loading).stone-frame,
@@ -40,13 +58,17 @@
   text-shadow: 0 1px 2px #040d13;
 }
 
+.sh-duel-root .sh-profile-box--player {
+  background-image: var(--sh-frame-glaze), var(--vein);
+}
+
 .sh-duel-root .sh-life-globe:where(:not(.is-critical, .is-life-down, .is-life-up)) {
   background: #651719 url('./ruby.webp') center / 195% 195% no-repeat;
   text-shadow: 0 1px 2px #270506, 1px 0 1px #270506;
 }
 
 .sh-duel-root .sh-mana-pool {
-  background: #122831;
+  background: #122831 url('./duel/duel-pool.webp') center / cover;
 }
 
 .sh-duel-root .sh-phase-ribbon:not(.is-editing) {
