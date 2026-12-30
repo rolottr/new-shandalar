@@ -1,16 +1,5 @@
-/**
- * Authentic 1997 MicroProse Shandalar Isometric Overworld Renderer (PixiJS 8 WebGL2).
- * Renders 100% REAL 1997 MicroProse pixel art from `public/assets/shandalar1997/overworld/*`:
- * - Interlocking 160x80 isometric staggered diamonds (`landtile.png`, scaleMode: 'nearest')
- * - Depth-sorted 3D pixel terrain props (`land.png` + `sland.png` shadows: oaks, pines,
- *   mountain crags, swamp deadwoods, coastal palms, golden meadow tufts)
- * - Classic 1997 dirt highways connecting all 17 Villages & Major Cities
- * - Real 1997 landmark sprites (`castles1`, `castles2`, `locatn01`, `locatn03`, `locatn04`, `domes1-5`)
- * - Animated 8-direction x 5-frame walking hooded Wizard (`ego_m.png` + `sego_m.png` shadow)
- * - 39 real 1997 animated 8-dir roaming monsters (`bk_kht`, `w_kht`, `g_wrm`, `bu_wrm`, `r_djn`, `dg_bru`, etc.)
- * - Zero AI art, zero circular medallions, zero heavy nameplate boxes, zero hover tooltip pills!
- */
-
+import { landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
+import { paintGround, paintedRoads } from './painted-world/ground.ts';
 import {
   Application,
   CanvasSource,
@@ -163,6 +152,7 @@ let SHARED_1997_CHUNK_CACHE: {
   width: number;
   height: number;
   ready: boolean;
+  painted: boolean;
   canvases: Array<HTMLCanvasElement | null>;
 } | null = null;
 
@@ -527,7 +517,7 @@ export class OverworldRenderer {
       playerSheets.body,
       playerSheets.shadow,
     ];
-    await Promise.all(coreSheets.map((name) => this.loadOverworldSheet(name)));
+    await loadWorldArt(this.sheetImages, coreSheets, name => this.loadOverworldSheet(name));
   }
 
   private isIsoPointNearCamera(isoX: number, isoY: number, marginScreens = 1.0): boolean {
@@ -669,6 +659,13 @@ export class OverworldRenderer {
     const cached = this.frameTextureCache.get(key);
     if (cached) return cached;
 
+    const atlas = this.sheetImages.get('landmarks');
+    const painted = atlas && landmarkTexture(atlas, this.sheetSources, sheetName, frameIdx);
+    if (painted) {
+      this.frameTextureCache.set(key, painted);
+      return painted;
+    }
+
     const src = this.getOrCreateSheetSource(sheetName);
     if (!src) return null;
     const meta: Shandalar1997SheetEntry | null = getOverworldSheetMeta(this.manifest, sheetName);
@@ -754,17 +751,16 @@ export class OverworldRenderer {
       const im = this.sheetImages.get(k);
       return Boolean(im && im.naturalWidth > 0);
     };
-    const ready =
-      hasImg('landtile') &&
-      hasImg('land') &&
-      hasImg('land2') &&
-      hasImg('roads') &&
-      hasImg('cstline1') &&
-      hasImg('cstline2');
+    const terrainReady = () =>
+      hasImg('land') && hasImg('land2') && hasImg('roads') &&
+      (hasImg('materials') || (hasImg('landtile') && hasImg('cstline1') && hasImg('cstline2')));
+    const ready = terrainReady();
+    const painted = hasImg('materials');
 
     if (
       !SHARED_1997_CHUNK_CACHE ||
       SHARED_1997_CHUNK_CACHE.seed !== map.seed ||
+      SHARED_1997_CHUNK_CACHE.painted !== painted ||
       SHARED_1997_CHUNK_CACHE.width !== map.width ||
       SHARED_1997_CHUNK_CACHE.height !== map.height ||
       (!SHARED_1997_CHUNK_CACHE.ready && ready) ||
@@ -775,6 +771,7 @@ export class OverworldRenderer {
         width: map.width,
         height: map.height,
         ready,
+        painted,
         canvases: new Array<HTMLCanvasElement | null>(totalChunks).fill(null),
       };
     }
@@ -785,14 +782,7 @@ export class OverworldRenderer {
         if (this.destroyed) return;
         void this.preloadCore1997Sheets().then(() => {
           if (this.destroyed) return;
-          const nowReady =
-            hasImg('landtile') &&
-            hasImg('land') &&
-            hasImg('land2') &&
-            hasImg('roads') &&
-            hasImg('cstline1') &&
-            hasImg('cstline2');
-          if (!nowReady) return;
+          if (!terrainReady()) return;
           this.miniTiles = null;
           this.ensureMiniTiles();
           let cIdx = 0;
@@ -855,7 +845,7 @@ export class OverworldRenderer {
         }
 
         const tex = new Texture({
-          source: new CanvasSource({ resource: canvas, scaleMode: 'nearest' }),
+          source: new CanvasSource({ resource: canvas, scaleMode: painted ? 'linear' : 'nearest' }),
         });
         const sprite = new Sprite(tex);
         sprite.x = originX;
@@ -1047,10 +1037,11 @@ export class OverworldRenderer {
 
     const w = canvas.width;
     const h = canvas.height;
-    const miniTiles = this.miniTiles;
+    const miniTiles = this.sheetImages.has('materials') ? null : this.miniTiles;
     const cstline1Img = this.sheetImages.get('cstline1');
     const cstline2Img = this.sheetImages.get('cstline2');
-    const roadsImg = this.sheetImages.get('roads');
+    const materials = this.sheetImages.get('materials');
+    const roadsImg = paintedRoads(this.sheetImages.get('roads'), materials);
     const landImg = this.sheetImages.get('land');
     const land2Img = this.sheetImages.get('land2');
     const slandImg = this.sheetImages.get('sland');
@@ -1062,7 +1053,7 @@ export class OverworldRenderer {
 
     // 1. Interlocking 80x40 Staggered Isometric Mini-Diamonds + REAL 1997 `cstline1`/`cstline2`
     // Smooth Coastlines (curved golden beaches!) & Feathered Biome Edges (sand, swamp, rock, snow)!
-    if (miniTiles && miniTiles.length >= 6) {
+    if (materials || (miniTiles && miniTiles.length >= 6)) {
       const minRow = Math.floor((originY - MINI_DIAMOND_H) / MINI_STEP_Y);
       const maxRow = Math.ceil((originY + h + MINI_DIAMOND_H) / MINI_STEP_Y);
       const minCol = Math.floor((originX - MINI_DIAMOND_W) / MINI_DIAMOND_W);
@@ -1097,7 +1088,10 @@ export class OverworldRenderer {
         ctx.drawImage(img, sx, sy, CST_CELL_W, CST_CELL_H, drawX, drawY, CST_CELL_W, CST_CELL_H);
       };
 
-      for (let row = minRow; row <= maxRow; row++) {
+      if (materials) {
+        paintGround(ctx, materials, grid, gridCols, colBase, rowBase, originX, originY, map);
+      }
+      for (let row = minRow; miniTiles && row <= maxRow; row++) {
         const gr = row - rowBase;
         const odd = row & 1;
         const stagger = odd ? MINI_DIAMOND_W * 0.5 : 0;
