@@ -4,6 +4,7 @@
  * The viewport vignette carries the town painting beneath the service overlays.
  */
 
+import { castUrl } from '../cast/atlas.ts';
 import {
   BASIC_LAND_NAMES,
   RESTRICTED_POWER_CARDS,
@@ -380,7 +381,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
         </div>
 
         <div class="s97-scroll-body">
-          <div class="s97-wiseman-banner">
+          <div class="s97-wiseman-banner" style="background-image:url('${castUrl('sage')}');image-rendering:auto">
             <strong class="font-display" style="color:var(--s97-gold);font-size:1.02rem">Tavern Wise Man</strong>
             <p style="margin:0;max-width:440px;font-size:0.86rem;color:var(--s97-ink)">
               Pay the Wise Man to learn where a hidden Power Nine relic or dungeon enchantment lies.
