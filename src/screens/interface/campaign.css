@@ -132,3 +132,57 @@
 .s97-screen .s97-input::placeholder {
   color: #594228;
 }
+
+/* At 190px per frame, three rewards need 732px vertically or 1028px
+   when they stack below 454px. Leave room for the original captions and action. */
+@media (height < 732px), (width < 454px) and (height < 1028px) {
+  .s97-vault-body:has(.s97-vault-card:nth-child(3)) {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .s97-vault-cards:has(> :nth-child(3)) {
+    width: 100%;
+    gap: 8px;
+  }
+}
+
+/* In landscape use one row only when tighter spacing cannot fit two. */
+@media (width >= 454px) and (height < 700px), (height < 540px) {
+  .s97-vault-window:has(.s97-vault-card:nth-child(3)) {
+    width: min(606px, 100dvw - 24px);
+  }
+
+  .s97-vault-cards:has(> :nth-child(3)) {
+    flex-wrap: nowrap;
+  }
+
+  .s97-vault-cards:has(> :nth-child(3)) .s97-vault-card {
+    width: min(190px, (100dvh - 168px) / 1.4);
+    min-width: 0;
+  }
+}
+
+/* On tall phones keep a centred third reward below the first two. */
+@media (width < 454px) and (540px <= height < 1028px) {
+  .s97-vault-cards:has(> :nth-child(3)) .s97-vault-card {
+    width: min(190px, (100% - 8px) / 2, (100dvh - 212px) / 2.8);
+  }
+}
+
+/* Smaller rewards need a single row only if their own frames would clip. */
+@media (width < 454px) and (height < 732px), (height < 436px) {
+  .s97-vault-window:not(:has(.s97-vault-card:nth-child(3))) {
+    max-width: calc(100dvw - 24px);
+  }
+
+  .s97-vault-cards:not(:has(> :nth-child(3))) {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .s97-vault-cards:not(:has(> :nth-child(3))) .s97-vault-card {
+    max-width: calc((100dvh - 196px) / 1.4);
+    min-width: 0;
+  }
+}

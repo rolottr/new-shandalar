@@ -84,3 +84,29 @@
 .ow-root [data-wm-canvas="dwarven_pick"] { --index: 9; }
 .ow-root [data-wm-canvas="sword_of_resistance"] { --index: 10; }
 .ow-root [data-wm-canvas="ring_of_the_guardian"] { --index: 11; }
+
+/* The bottom bar takes 106px (114px on wide displays). Below 373px of rail
+   height the last command meets the portrait. Keep all seven in the rail. */
+@media (640px < width <= 1120px) and (height < 479px),
+       (width > 1120px) and (height < 487px) {
+  .ow-root .ow-left-rail {
+    padding-block: 3px;
+    gap: 2px;
+  }
+
+  .ow-left-rail .ow-medallion-btn {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    justify-items: center;
+    flex: 0 1 65px;
+    min-height: 0;
+    padding-block: 2px;
+    gap: 1px;
+  }
+
+  .ow-left-rail .ow-medallion-btn canvas {
+    width: auto;
+    height: 100%;
+    max-height: 44px;
+  }
+}
