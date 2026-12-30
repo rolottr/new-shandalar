@@ -17,35 +17,82 @@
   image-rendering: auto;
 }
 
+/* The regional market paintings keep the services in the central phone crop. */
+[data-town-kind="city"][data-town-color="W"] {
+  --town-market: url('./city-plains.webp');
+  --town-panorama: url('./city-plains-wide.webp');
+  --town-square-focus: 0%;
+  --town-phone-focus: 35%;
+}
+
+[data-town-kind="city"][data-town-color="U"] {
+  --town-market: url('./city-coast.webp');
+  --town-panorama: url('./city-coast-wide.webp');
+}
+
+[data-town-kind="city"][data-town-color="B"] {
+  --town-market: url('./city-fen.webp');
+  --town-panorama: url('./city-fen-wide.webp');
+  --town-phone-focus: 34%;
+}
+
+[data-town-kind="city"][data-town-color="G"] {
+  --town-market: url('./city-forest.webp');
+  --town-panorama: url('./city-forest-wide.webp');
+  --town-square-focus: 0%;
+  --town-phone-focus: 40%;
+}
+
+[data-town-kind="village"][data-town-color="U"] {
+  --town-market: url('./village-coast.webp');
+  --town-panorama: url('./village-coast-wide.webp');
+}
+
+[data-town-kind="village"][data-town-color="B"] {
+  --town-market: url('./village-fen.webp');
+  --town-panorama: url('./village-fen-wide.webp');
+}
+
+[data-town-kind="village"][data-town-color="R"] {
+  --town-market: url('./village-mountain.webp');
+  --town-panorama: url('./village-mountain-wide.webp');
+}
+
+[data-town-kind="village"][data-town-color="G"] {
+  --town-market: url('./village-forest.webp');
+  --town-panorama: url('./village-forest-wide.webp');
+}
+
 [data-town-kind="city"] .s97-town-viewport-vignette {
-  background-image: url('./city-wide.webp');
+  background-image: var(--town-panorama, url('./city-wide.webp'));
 }
 
 [data-town-kind="village"] .s97-town-viewport-vignette {
-  background-image: url('./village-wide.webp');
+  background-image: var(--town-panorama, url('./village-wide.webp'));
 }
 
 @media (7/10 < aspect-ratio <= 1/1) {
   .s97-town-viewport .s97-town-viewport-vignette {
-    background-position: center 92%;
+    background-position: center var(--town-square-focus, 92%);
   }
 
   [data-town-kind="city"] .s97-town-viewport-vignette {
-    background-image: url('./city-square.webp');
+    background-image: var(--town-market, url('./city-square.webp'));
   }
 
   [data-town-kind="village"] .s97-town-viewport-vignette {
-    background-image: url('./village-square.webp');
+    background-image: var(--town-market, url('./village-square.webp'));
   }
 }
 
 @media (max-aspect-ratio: 7/10) {
   [data-town-kind="city"] .s97-town-viewport-vignette {
-    background-image: url('./city-tall.webp');
+    background-image: var(--town-market, url('./city-tall.webp'));
+    background-position-x: var(--town-phone-focus, 50%);
   }
 
   [data-town-kind="village"] .s97-town-viewport-vignette {
-    background-image: url('./village-tall.webp');
+    background-image: var(--town-market, url('./village-tall.webp'));
   }
 }
 
