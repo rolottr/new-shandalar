@@ -362,8 +362,7 @@ export function phaseSettings(stops: Set<string>): string {
   </details>`;
 }
 
-export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<string>): string {
-  const active = phaseId(view);
+export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<string>, active: string | null): string {
   const own = seat === 'player';
   const whose = own ? 'your turn' : 'opponent’s turn';
   const editing = seat !== view.activeSeat;
@@ -372,7 +371,7 @@ export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<s
       <strong>${own ? 'Yours' : 'Foe'} ⇄</strong><span>Stops</span>
     </button>
     <button class="sh-phase-scroll" type="button" aria-label="Earlier steps" data-phase-scroll="-1" tabindex="-1" hidden>‹</button>
-    <div class="sh-phase-track" role="toolbar" aria-label="Toggle stops on ${whose}" data-live-phase="${active}">
+    <div class="sh-phase-track" role="toolbar" aria-label="Toggle stops on ${whose}" data-live-phase="${active ?? ''}">
       ${track.map(([id, step, label, name = label]) => {
         const key = `${seat}:${id}`;
         const current = !editing && id === active;
@@ -382,7 +381,7 @@ export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<s
         const title = `${name} · ${whose} · ${stopped ? 'Remove stop' : 'Set stop'}${qualifier}`;
         return `<button type="button" class="sh-phase-step${current ? ' is-current' : ''}${stopped ? ' has-stop' : ''}"
           data-phase-stop="${key}" data-mode="${mode}" aria-label="${name} stop on ${whose}${qualifier}" aria-pressed="${stopped}" title="${title}"
-          tabindex="${id === active ? 0 : -1}" ${current ? 'aria-current="step"' : ''}>${icons[id]}<span>${mode === 'attacks' ? 'If attacked' : label}</span>
+          tabindex="${id === (active || 'UNT') ? 0 : -1}" ${current ? 'aria-current="step"' : ''}>${icons[id]}<span>${mode === 'attacks' ? 'If attacked' : label}</span>
           ${mode === 'always' ? '<i class="sh-stop-mark" aria-hidden="true"></i>' : ''}
           ${mode === 'attacks' ? '<i class="sh-attack-mark" aria-hidden="true">?</i>' : ''}</button>`;
       }).join('')}

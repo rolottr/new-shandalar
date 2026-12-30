@@ -439,8 +439,8 @@
 /* 2. Classic Opponent & Player Stone Profile Boxes */
 .sh-profile-box {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 5px;
   flex: none;
   padding: 3px;
   background-color: var(--sh-stone-inset);
@@ -459,6 +459,11 @@
     linear-gradient(180deg, rgba(14, 11, 9, 0.72) 0%, rgba(10, 8, 7, 0.82) 100%),
     var(--sh-player-life-patt, none);
 }
+.sh-profile-avatar {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
 .sh-portrait-btn {
   width: 48px;
   height: 48px;
@@ -476,7 +481,6 @@
   background-size: cover;
   cursor: pointer;
 }
-.sh-portrait-btn--sm { width: 38px; height: 38px; }
 .sh-portrait-btn.is-legal-target {
   outline: 2px solid #f2d488;
   box-shadow: 0 0 12px rgba(242, 212, 136, 0.8);
@@ -518,18 +522,17 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-}
-.sh-profile-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 2px;
 }
 .sh-profile-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding-inline: 3px;
   font-family: var(--sh-font-title);
   font-weight: 700;
-  font-size: 0.82rem;
+  font-size: 17px;
   line-height: 1.15;
   color: var(--sh-gold-bright);
   white-space: normal;
@@ -540,9 +543,9 @@
 
 /* Classic Carved Bronze / Crimson Life Globe */
 .sh-life-globe {
-  min-width: 38px;
-  height: 28px;
-  padding: 0 7px;
+  width: 100%;
+  height: 24px;
+  padding: 0 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -557,12 +560,6 @@
   letter-spacing: -0.02em;
   flex-shrink: 0;
   box-shadow: inset 0 1px 2px rgba(255, 220, 160, 0.35), 0 2px 4px rgba(0, 0, 0, 0.7);
-}
-.sh-life-globe--sm {
-  min-width: 32px;
-  height: 24px;
-  font-size: 0.9rem;
-  padding: 0 5px;
 }
 .sh-life-globe.is-critical {
   background: radial-gradient(circle at 35% 30%, #b52414, #4f0a04 75%);
@@ -641,10 +638,6 @@
   flex: none;
   width: 30px;
   cursor: pointer;
-}
-.sh-phase-tip { display: none; }
-@media (pointer: coarse) and (min-width: 700px) {
-  .sh-phase-tip { display: inline; color: #ffda84; font-size: 11px; }
 }
 .sh-phase-scroll:disabled { display: none; }
 .sh-phase-step[data-mode="play"]::after, .sh-attack-mark {
@@ -1025,37 +1018,35 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 3px 6px;
+  gap: 6px;
+  padding: 0 2px 0 8px;
   background: linear-gradient(90deg, var(--turn-dark), #100f0ce6 75%);
-  border-bottom: 2px solid var(--turn-light);
-  box-shadow: 0 1px 0 rgba(154, 136, 104, 0.25);
+  box-shadow: inset 0 -2px var(--turn-light);
   font-size: 0.78rem;
   flex-shrink: 0;
 }
 .sh-felt-turn-info {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 1px 5px;
   flex-wrap: wrap;
+  line-height: 1.15;
 }
-.sh-turn-num {
-  font-size: clamp(13px, 1.15vw, 17px);
-  font-family: var(--sh-font-title);
-  font-variant-numeric: tabular-nums lining-nums;
-  font-weight: 700;
-  color: var(--sh-text);
+@media (min-width: 755px) {
+  .sh-felt-status-bar:not(:has(.sh-prompt-bar)) .sh-felt-turn-info {
+    flex-shrink: 0;
+    max-width: 46%;
+  }
 }
-.sh-turn-sep { color: #756750; }
 .sh-duel-root[data-turn="player"] { --turn-light: #a7ffde; --turn-dark: #143f31; }
 .sh-duel-root[data-turn="opponent"] { --turn-light: #ffba90; --turn-dark: #57241b; }
 .sh-turn-who {
   background: var(--turn-light);
   color: #20170d;
   border: 2px outset var(--turn-light);
-  padding: 2px 7px;
+  padding: 1px 5px;
   font: bold 15px/1.1 var(--sh-font-title);
+  font-variant-numeric: tabular-nums lining-nums;
   text-shadow: none;
   white-space: nowrap;
 }
@@ -1075,6 +1066,8 @@
 .sh-zones {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  background: #100d0ac9;
+  box-shadow: inset 0 0 0 1px #937448;
 }
 .sh-zones button {
   appearance: none;
@@ -1084,14 +1077,15 @@
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0;
-  background: #100d0ac9;
-  border: 1px outset #79613f;
+  background: linear-gradient(#fada8812, transparent);
+  border: 0;
   color: #fff3ce;
   font: 14px/1 var(--sh-font-num);
   font-variant-numeric: tabular-nums;
 }
+.sh-zones button + button { border-left: 1px solid #79613f; }
 .sh-zones svg { flex: 0 1 22px; min-width: 0; }
 .sh-zones button:hover, .sh-duel-tools button[aria-pressed=true] {
   border-color: #ffd38a;
@@ -1102,7 +1096,8 @@
 .sh-duel-root .sh-attack-actions .sh-attack-edit .sh-bevel-btn { min-width: 44px; padding: 0; }
 .sh-duel-tools {
   display: flex;
-  gap: 4px;
+  flex: none;
+  gap: 2px;
   margin-left: auto;
 }
 .sh-duel-tools .sh-bevel-btn {
@@ -1110,25 +1105,32 @@
   min-width: 36px;
   height: 34px;
   padding: 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .sh-zones button:focus-visible, .sh-duel-tools button:focus-visible {
   outline: 2px solid #fff2a6;
   outline-offset: -2px;
 }
 @media (pointer: coarse) {
-  .sh-zones button, .sh-duel-tools .sh-bevel-btn, .sh-attack-actions .sh-bevel-btn {
+  .sh-duel-tools .sh-bevel-btn, .sh-attack-actions .sh-bevel-btn {
     min-height: 44px;
     min-width: 44px;
   }
 }
 @media (max-width: 600px) {
   .sh-felt-status-bar .sh-duel-tools { display: none; }
-  .sh-profile-box { flex: 1 1 232px; min-width: 0; }
+  .sh-profile-box { flex: 1 1 235px; min-width: 0; }
   .sh-duel-root .sh-phone-topbar .sh-duel-tools button { padding: 0; }
   .sh-phone-player-actions .sh-attack-actions { width: 104px; }
   .sh-duel-root .sh-phone-player-actions .sh-attack-actions button { min-height: 44px; }
 }
+@media (max-width: 350px) {
+  .sh-phone-topbar .sh-duel-tools { flex-direction: column; }
+}
 .sh-turn-step {
+  font-size: 14px;
   font-family: var(--sh-font-title);
   font-weight: 700;
   color: var(--sh-gold-bright);
@@ -1148,8 +1150,12 @@
 }
 .sh-felt-rule-note {
   color: #dfd2b5;
+  padding-inline-start: 7px;
+  border-left: 1px solid #937448;
   font-family: var(--sh-font-body);
-  font-size: 0.76rem;
+  font-size: 13px;
+  line-height: 1.06;
+  text-wrap: balance;
 }
 .sh-inline-card-link {
   background: none;
@@ -1166,7 +1172,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 9px;
+  padding: 2px 5px;
+  line-height: 1.12;
   font-size: 0.76rem;
   font-weight: 700;
   border: 1px solid #d4aa53;
@@ -2331,7 +2338,6 @@
   font-weight: 700;
   color: var(--sh-gold-bright);
 }
-.sh-duel-root:has(.sh-duel-toast) .sh-phase-tip { visibility: hidden; }
 .sh-duel-root:has(.sh-modal-backdrop, .sh-zoom-modal-backdrop:not([hidden])) .sh-duel-toast.is-info { display: none; }
 .sh-duel-toast.is-warn { color: #ffb3a3; border-color: #c94632; }
 
@@ -2351,14 +2357,13 @@
     grid-template-columns: 248px minmax(0, 1fr);
   }
   .sh-stone-column {
-    padding: 6px;
+    padding: 6px 4px;
     gap: 6px;
   }
   .sh-zoom-img,
   .sh-zoom-face { max-width: 220px; }
-  .sh-portrait-btn { width: 38px; height: 38px; }
-  .sh-profile-name { font-size: 0.76rem; }
-  .sh-life-globe { min-width: 34px; height: 25px; font-size: 0.94rem; }
+  .sh-portrait-btn { width: 44px; height: 44px; }
+  .sh-profile-name { font-size: 16px; }
   .sh-stack-cascade { width: 184px; }
   .sh-ante-card { width: 56px; height: 78px; }
   .sh-hand-zone { padding: 6px 8px; gap: 5px; }
@@ -2401,10 +2406,13 @@
     background-repeat: no-repeat, no-repeat;
   }
   .sh-felt-status-bar {
-    padding: 3px 8px;
+    min-height: 34px;
+    padding: 0 6px;
     font-size: 0.72rem;
     gap: 4px;
   }
+  .sh-felt-status-bar:has(.sh-felt-rule-note, .sh-phone-ante-readout) { min-height: 44px; }
+  .has-stack .sh-felt-turn-info { min-width: 122px; }
   .sh-phone-ante-readout {
     display: flex;
     align-items: center;
@@ -2535,6 +2543,11 @@
   .sh-phone-playerbar.has-extra-controls .sh-phone-player-actions {
     gap: 4px;
   }
+  .sh-phone-playerbar .sh-phone-player-actions:has(> button + button) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
   .sh-phone-playerbar.has-extra-controls .sh-bevel-btn.sh-phone-primary-btn {
     min-width: 68px;
     padding: 0 9px;
@@ -2585,8 +2598,6 @@
   .sh-duel-root.is-targeting-mode { --hand-w: 48px; --hand-h: 67px; }
   .sh-duel-root.is-targeting-mode .sh-phase-ribbon { display: none; }
   .sh-stone-column { padding: 4px; gap: 4px; }
-  .sh-profile-box { padding: 3px 5px; }
-  .sh-felt-status-bar { padding: 3px 8px; gap: 4px; }
   .sh-zoom-status { min-height: 19px; padding: 1px 5px; }
   .sh-stack-cascade { width: 164px; }
   .has-stack .sh-ante-card { width: 30px; height: 42px; }
