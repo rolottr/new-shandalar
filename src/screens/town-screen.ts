@@ -599,7 +599,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
     else if (activeOverlay === 'guild') overlayHtml = renderGuildOverlay(st, town);
 
     props.container.innerHTML = `
-      <main class="s97-screen" data-screen="town" data-town-kind="${town.kind}">
+      <main class="s97-screen" data-screen="town" data-town-kind="${town.kind}" data-town-color="${escapeHtml(town.color)}">
         <header class="s97-town-topbar">
           <div class="s97-town-title-group">
             ${renderColorPip(town.color)}
