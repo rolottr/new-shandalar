@@ -985,6 +985,12 @@ export class DuelScreen {
     this.render(passesOnly || startingTurn);
   }
 
+  // The engine can exchange priority several times while the same Wait frame
+  // is visible. Only expose the decision presented to the player to input.
+  private get displayedDecision(): DuelDecision | null {
+    return this.advancing ? null : this.decision;
+  }
+
   private cancelPlay(): void {
     if (this.abilityPopoverObjectId) {
       this.abilityPopoverObjectId = null;
@@ -1630,11 +1636,13 @@ export class DuelScreen {
 
     const view = this.view;
     this.advancing = advancing;
-    const dec = advancing ? null : this.decision;
+    const dec = this.displayedDecision;
     const highlight = advancing ? (this.root.dataset.turn === view.activeSeat ? oldPhase : null) : phaseId(view);
     this.refreshActiveZoomStatus(view);
     const reason = this.priorityReason(dec, view);
     const isPlayerPriority = dec?.kind === 'priority' && dec.seat === 'player';
+    const showPriority = isPlayerPriority && !this.observing && view.activeSeat === 'opponent' &&
+      (this.fullControl || !this.shouldSmartAutoPass(dec));
 
     const previewCardId = this.hoveredHandCardId;
     let autoTapPlan: AutoTapPlan | null = null;
@@ -1743,7 +1751,7 @@ export class DuelScreen {
             data-life-value="${seat}" data-seat-target="${seat}">${side.life}</span>
         </div>
         <div class="sh-profile-body">
-          <span class="sh-profile-name">${name}</span>
+          <span class="sh-profile-name" title="${name}">${name}</span>
           ${zoneButtons(view, seat)}
           ${renderManaPoolHtml(side.manaPool, view.rules.manaBurn)}
           ${!own && arzakonYears !== null ? `<div class="sh-arzakon-readout">Banishment: +${arzakonYears} yrs</div>` : ''}
@@ -1793,19 +1801,23 @@ export class DuelScreen {
           <!-- Subtle classic tabletop turn & rule strip -->
           <div class="sh-felt-status-bar">
             <div class="sh-felt-turn-info">
-              <span aria-live="polite" class="sh-turn-who">Turn ${view.turnNumber} · ${view.activeSeat === 'player' ? 'You' : 'Foe'}</span>
-              <span class="sh-turn-step" role="status" tabindex="-1">${advancing ? 'Advancing…' : escapeHtml(formatStepName(view.phase, view.step))}${reason ? ` <b class="sh-stop-status">${reason}</b>` : ''}</span>
-              ${isPlayerPriority && !this.observing && view.activeSeat === 'opponent' && (this.fullControl || !this.shouldSmartAutoPass(dec)) ? '<b class="sh-response">Your priority</b>' : ''}
-              <span class="sh-opp-thinking" ${dec?.seat === 'opponent' ? '' : 'hidden'}>Thinking...</span>
-              ${view.rules.manaBurn ? '<span class="sh-turn-rule-text">Mana Burn</span>' : ''}
-              ${this.fullControl ? '<button type="button" class="sh-hold-badge" data-action="toggle-fc" title="Hold Priority active — click or press Ctrl to return to Auto">Hold</button>' : ''}
+              <span class="sh-turn-stage">
+                <span aria-live="polite" class="sh-turn-who">Turn ${view.turnNumber} · ${view.activeSeat === 'player' ? 'You' : 'Foe'}</span>
+                <span class="sh-turn-step" role="status" tabindex="-1">${advancing ? 'Advancing…' : escapeHtml(formatStepName(view.phase, view.step))}</span>
+              </span>
+              <div class="sh-turn-notice" role="status">
+                ${showPriority ? '<b class="sh-response">Your priority</b>' : ''}
+                ${reason && !(showPriority && reason === 'Priority') ? `<b class="sh-stop-status">${reason}</b>` : ''}
+                ${dec?.seat === 'opponent' ? '<span class="sh-opp-thinking">Thinking...</span>' : ''}
+                ${this.fullControl ? '<button type="button" class="sh-hold-badge" data-action="toggle-fc" title="Hold Priority active — click or press Ctrl to return to Auto">Hold</button>' : ''}
+                ${this.renderPromptStripHtml(dec)}
+              </div>
             </div>
             ${this.renderPhoneAnteInlineHtml(view)}
             ${view.stack.length ? `<button type="button" class="sh-bevel-btn sh-stack-summary"
               data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}"
               aria-label="Spell stack, top card ${stackTop}">${stackTop}</button>` : ''}
             ${ruleSummary ? `<div class="sh-felt-rule-note">${ruleSummary}</div>` : ''}
-            ${this.renderPromptStripHtml(dec)}
             ${duelTools(this.battleLogOpen)}
           </div>
 
@@ -1848,7 +1860,7 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame${phoneExtraControlsClass}">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${view.stack.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}">Stack (${view.stack.length})</button>` : ''}
+              ${view.stack.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}" aria-label="Stack (${view.stack.length}), top card ${stackTop}">Stack (${view.stack.length})</button>` : ''}
               ${isDeclaringBlockers && (this.selectedBlockerPairs.size || this.activeBlockerForAssign) ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear</button>' : ''}
               ${this.canUndoManaNow() ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="undo-mana">Undo</button>' : ''}
               ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
@@ -1949,7 +1961,8 @@ export class DuelScreen {
     } else if (mods?.lifeLossesCarryOver) {
       parts.push('Life losses carry over');
     }
-    return parts.join(' | ');
+    if (view.rules.manaBurn) parts.push('<b class="sh-turn-rule-text">Mana Burn</b>');
+    return parts.map(part => `<span>${part}</span>`).join('');
   }
 
   private renderOpponentHandBacksHtml(view: ObservableDuelView): string {
@@ -2556,7 +2569,7 @@ export class DuelScreen {
         this.renderedFaceHandles,
       );
 
-      this.attachHandCardEvents(el, card);
+      this.attachHandCardEvents(el, card, castAction ?? landAction);
       handEl.appendChild(el);
     });
 
@@ -2637,14 +2650,8 @@ export class DuelScreen {
   private attachHandCardEvents(
     el: HTMLElement,
     card: ObservableCard,
+    action: LegalActionOption | undefined,
   ): void {
-    // The hand can outlive a priority exchange while the ribbon is advancing.
-    const currentAction = () => {
-      const dec = this.decision;
-      if (dec?.kind !== 'priority' || dec.seat !== 'player') return;
-      return dec.legalActions.find(a => a.sourceId === card.objectId &&
-        (a.kind === 'cast_spell' || a.kind === 'play_land'));
-    };
     el.addEventListener('pointerenter', () => {
       const entry = cardArtLoader.getEntry(card.cardName);
       this.setLeftZoom({
@@ -2658,7 +2665,7 @@ export class DuelScreen {
       });
       if (this.hoveredHandCardId !== card.objectId) {
         this.hoveredHandCardId = card.objectId;
-        if (currentAction()?.kind === 'cast_spell') {
+        if (action?.kind === 'cast_spell') {
           this.updateAutoTapPreviewHighlights(card);
         }
       }
@@ -2694,7 +2701,6 @@ export class DuelScreen {
 
       if (this.busy) return;
 
-      const action = currentAction();
       if (!action) {
         if (window.innerWidth <= 600) {
           this.mobileZoomModal.show(card);
@@ -2744,7 +2750,7 @@ export class DuelScreen {
 
       if (this.busy) return;
 
-      const dec = this.decision;
+      const dec = this.displayedDecision;
       if (!dec || dec.seat !== 'player') {
         if (window.innerWidth <= 600) this.mobileZoomModal.show(perm);
         return;
@@ -2844,7 +2850,7 @@ export class DuelScreen {
   }
 
   private activatePriorityAction(action: LegalActionOption): void {
-    const dec = this.decision;
+    const dec = this.displayedDecision;
     if (this.busy || dec?.kind !== 'priority' || dec.seat !== 'player' || !dec.legalActions.includes(action)) return;
     void this.submitChoice({ kind: 'priority', actionId: action.actionId });
   }
@@ -2892,7 +2898,7 @@ export class DuelScreen {
   }
 
   private handlePrimaryAction(confirmEmpty = false): void {
-    const dec = this.decision;
+    const dec = this.displayedDecision;
     if (this.busy || this.needsRetry) return;
     if (this.observing) {
       this.advanceObservation();
@@ -3364,7 +3370,7 @@ export class DuelScreen {
     return `
       <div class="sh-modal-backdrop" data-action="close-menu-backdrop">
         <div class="sh-modal sh-modal--narrow stone-frame" role="dialog" aria-modal="true" aria-labelledby="duel-menu-title">
-          <h2 id="duel-menu-title" class="sh-modal-title">Duel Menu</h2>
+          <h2 id="duel-menu-title" class="sh-modal-title">Duel Options</h2>
           <label class="sh-bevel-btn sh-game-speed">Game Speed
             <select data-duel-speed>
               ${Object.entries(DUEL_SPEEDS).map(([mode, { label }]) => `<option value="${mode}" ${mode === this.speedMode ? 'selected' : ''}>${label}</option>`).join('')}
@@ -3937,8 +3943,9 @@ export class DuelScreen {
 
     this.queryRendered<HTMLElement>('[data-ability-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (this.decision?.kind !== 'priority' || this.busy) return;
-        const chosen = this.decision.legalActions.find((a) => a.actionId === btn.dataset.abilityAction);
+        const dec = this.displayedDecision;
+        if (dec?.kind !== 'priority' || this.busy) return;
+        const chosen = dec.legalActions.find((a) => a.actionId === btn.dataset.abilityAction);
         if (!chosen) return;
         this.abilityPopoverObjectId = null;
         this.activatePriorityAction(chosen);
@@ -4457,7 +4464,7 @@ export class DuelScreen {
   // -------------------------------------------------------------------------
 
   private classifyCardDrag(objectId: ObjectId, upward: boolean): CardDragIntent | null {
-    const dec = this.decision;
+    const dec = this.displayedDecision;
     const view = this.view;
     if (!dec || !view || dec.seat !== 'player') return null;
 
@@ -4531,7 +4538,7 @@ export class DuelScreen {
     intent: CardDragIntent,
     targetId: ObjectId | SeatId,
   ): boolean {
-    const dec = this.decision;
+    const dec = this.displayedDecision;
     if (!dec || dec.seat !== 'player') return false;
 
     if (intent.kind === 'block' && dec.kind === 'declare_blockers') {
@@ -4562,7 +4569,7 @@ export class DuelScreen {
   }
 
   private handleDropPlayOnTable(objectId: ObjectId): void {
-    const dec = this.decision;
+    const dec = this.displayedDecision;
     if (!dec || dec.kind !== 'priority' || dec.seat !== 'player') return;
     const action = dec.legalActions.find(
       (a) => a.sourceId === objectId && (a.kind === 'play_land' || a.kind === 'cast_spell'),
@@ -4577,7 +4584,7 @@ export class DuelScreen {
     targetId: ObjectId | SeatId | null,
     aboveHand: boolean,
   ): void {
-    const dec = this.decision;
+    const dec = this.displayedDecision;
     if (!dec || dec.seat !== 'player') return;
 
     if (intent.kind === 'attack' && dec.kind === 'declare_attackers') {
@@ -4820,7 +4827,8 @@ export class DuelScreen {
   }
 
   private canUndoManaNow(): boolean {
-    return this.decision?.kind === 'priority' && this.decision.seat === 'player' && this.decision.canUndoMana;
+    const dec = this.displayedDecision;
+    return dec?.kind === 'priority' && dec.seat === 'player' && dec.canUndoMana;
   }
 
   private describeShortTargetName(tid: ObjectId | SeatId, view: ObservableDuelView): string {

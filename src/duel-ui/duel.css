@@ -754,7 +754,6 @@
   border-inline: 2px solid #fff8cc;
 }
 .sh-stop-status {
-  padding-inline-start: 4px;
   color: #ffc9ad;
   font: bold 12px/1 var(--sh-font-body);
 }
@@ -1017,7 +1016,7 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  min-height: 34px;
   gap: 6px;
   padding: 0 2px 0 8px;
   background: linear-gradient(90deg, var(--turn-dark), #100f0ce6 75%);
@@ -1025,18 +1024,27 @@
   font-size: 0.78rem;
   flex-shrink: 0;
 }
-.sh-felt-turn-info {
+.sh-felt-turn-info, .sh-turn-stage, .sh-turn-notice {
   display: flex;
   align-items: center;
-  gap: 1px 5px;
+  gap: 2px 6px;
   flex-wrap: wrap;
   line-height: 1.15;
 }
-@media (min-width: 755px) {
-  .sh-felt-status-bar:not(:has(.sh-prompt-bar)) .sh-felt-turn-info {
-    flex-shrink: 0;
-    max-width: 46%;
-  }
+.sh-felt-turn-info {
+  flex: 1 1 0;
+  container: turn / inline-size;
+  min-width: 0;
+}
+.sh-turn-stage {
+  flex-wrap: nowrap;
+}
+.sh-turn-notice {
+  font-size: 12px;
+}
+.sh-turn-notice:not(:has(> *)) { display: none; }
+@media (max-width: 1079px) {
+  .sh-felt-status-bar { min-height: 44px; }
 }
 .sh-duel-root[data-turn="player"] { --turn-light: #a7ffde; --turn-dark: #143f31; }
 .sh-duel-root[data-turn="opponent"] { --turn-light: #ffba90; --turn-dark: #57241b; }
@@ -1142,6 +1150,7 @@
   font-size: 0.74rem;
 }
 .sh-turn-rule-text {
+  white-space: nowrap;
   color: #d8b25c;
   font-family: var(--sh-font-title);
   font-size: 0.74rem;
@@ -1149,13 +1158,45 @@
   letter-spacing: 0.04em;
 }
 .sh-felt-rule-note {
+  /* Keep the same column width when priority, prompts and the stack change. */
+  flex: 1.12 1 0;
+  max-width: max-content;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
   color: #dfd2b5;
-  padding-inline-start: 7px;
+  padding: 3px 0 4px 7px;
   border-left: 1px solid #937448;
   font-family: var(--sh-font-body);
   font-size: 13px;
-  line-height: 1.06;
+  line-height: 1.12;
   text-wrap: balance;
+}
+.sh-felt-rule-note > span { min-width: 0; }
+.sh-felt-rule-note .sh-inline-card-link { max-width: 100%; }
+.sh-felt-rule-note > span + span:has(.sh-turn-rule-text) {
+  padding-inline-start: 7px;
+  border-left: 1px solid #937448;
+}
+@media (max-width: 860px) {
+  .sh-felt-rule-note { font-size: 12px; }
+  .sh-turn-who { padding: 1px 3px; font-size: 14px; }
+  .sh-turn-stage .sh-turn-step { font-size: 13px; }
+  .sh-turn-notice { gap: 2px 4px; }
+  .sh-turn-notice .sh-prompt-bar { padding: 1px 3px; font-size: 12px; }
+}
+@container turn (max-width: 175px) {
+  .sh-turn-stage, .sh-turn-notice { gap: 2px 3px; }
+  .sh-turn-stage { letter-spacing: -0.02em; }
+  .sh-turn-who { padding-inline: 2px; font-size: 12px; }
+  .sh-turn-stage .sh-turn-step { font-size: 12px; }
+  .sh-turn-notice, .sh-turn-notice .sh-stop-status, .sh-turn-notice .sh-prompt-bar {
+    font-size: 11px;
+  }
+}
+@media (max-width: 350px) {
+  .sh-felt-status-bar:has(.sh-felt-rule-note) { min-height: 52px; }
 }
 .sh-inline-card-link {
   background: none;
@@ -2405,19 +2446,38 @@
     background-position: center, center;
     background-repeat: no-repeat, no-repeat;
   }
+  /* Floating mana must not push the turn strip down while a spell resolves. */
+  .sh-phone-topbar .sh-profile-body {
+    display: grid;
+    grid-template-columns: minmax(4em, 1fr) auto;
+    align-items: center;
+  }
+  .sh-phone-topbar .sh-profile-name {
+    display: block;
+    line-height: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sh-phone-topbar .sh-mana-pool {
+    grid-area: 1 / 2;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sh-phone-topbar .sh-zones, .sh-phone-topbar .sh-arzakon-readout {
+    grid-column: 1 / -1;
+  }
   .sh-felt-status-bar {
-    min-height: 34px;
     padding: 0 6px;
     font-size: 0.72rem;
     gap: 4px;
   }
-  .sh-felt-status-bar:has(.sh-felt-rule-note, .sh-phone-ante-readout) { min-height: 44px; }
-  .has-stack .sh-felt-turn-info { min-width: 122px; }
   .sh-phone-ante-readout {
     display: flex;
     align-items: center;
     gap: 5px;
-    flex-basis: 100%;
+    max-width: 46%;
     color: #d8b25c;
     font-family: var(--sh-font-title);
     font-size: 0.7rem;
@@ -2637,7 +2697,8 @@
     min-height: 44px;
     min-width: 44px;
   }
-  .sh-bevel-btn.sh-stack-summary {
+  /* The player bar also has a Stack button. Keep the rule column stable. */
+  .sh-felt-status-bar:not(:has(.sh-felt-rule-note, .sh-phone-ante-readout)) .sh-stack-summary {
     display: block;
     margin-left: auto;
     max-width: min(42%, 220px);
@@ -2645,7 +2706,6 @@
     text-overflow: ellipsis;
     font-size: 13px;
   }
-  .sh-phone-ante-readout { flex-basis: auto; }
 }
 @media (max-height: 540px) and (min-width: 601px) {
   .sh-target-bar { flex-direction: row; }
