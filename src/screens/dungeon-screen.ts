@@ -591,7 +591,13 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     const worldsImg = getSprite(worldsUrl);
 
     propHitboxes = [];
-    const pendingCaptions: { caption: string; sx: number; sy: number; isCurrent: boolean }[] = [];
+    const pendingCaptions: {
+      caption: string;
+      sx: number;
+      sy: number;
+      isCurrent: boolean;
+      kind: DungeonRoomDef['kind'];
+    }[] = [];
 
     // Precompute per-tile render state and group tiles by isometric depth band `d = gx + gy`
     interface TileRenderInfo {
@@ -899,7 +905,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
                         : 'Amulet'
                       : '';
         if (caption) {
-          pendingCaptions.push({ caption, sx, sy, isCurrent });
+          pendingCaptions.push({ caption, sx, sy, isCurrent, kind: room.kind });
         }
       }
 
@@ -946,14 +952,36 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       const pillPadX = 4;
       const pillH = fontSize + 4;
       const pillW = Math.min(Math.max(24, width - captionPad * 2), Math.round(tw + pillPadX * 2));
-      const pillX = Math.max(
-        captionPad,
-        Math.min(width - captionPad - pillW, Math.round(item.sx - pillW / 2)),
-      );
-      const pillY = Math.max(
-        captionPad,
-        Math.min(height - captionPad - pillH, Math.round(item.sy + 16 * scale) - 1),
-      );
+      let x = item.sx - pillW / 2;
+      let y = item.sy + 16 * scale - 1;
+      // Stacked rooms share an isometric column. Keep their upper label on
+      // the left lip of the tile, clear of the lower room's head and staff.
+      if (pendingCaptions.some((other) => other.sx === item.sx && other.sy > item.sy)) {
+        x = item.sx - 24 * scale - pillW;
+        y = item.sy + 8 * scale;
+        if (x < captionPad) {
+          x = item.sx - pillW / 2;
+          y = item.sy - 51 * scale - pillH;
+        } else {
+          // A short brass rule joins the plaque to its own floor diamond.
+          ctx.beginPath();
+          ctx.moveTo(x + pillW - 1, y + pillH / 2);
+          ctx.lineTo(item.sx - 11 * scale, item.sy + 7 * scale);
+          ctx.strokeStyle = item.isCurrent ? '#ffe19a' : '#cabb96';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      } else if (item.kind === 'guardian' && item.sx < captionPad) {
+        x = item.sx + 24 * scale;
+        y = item.sy - 10 * scale;
+      } else if (item.kind === 'entrance' && isCastle && pendingCaptions.length > 1) {
+        if (isNarrowPhone) y = item.sy - 51 * scale - pillH;
+        else x = Math.min(x, item.sx + 34 * scale - pillW);
+      } else if (item.kind === 'vault' && y + pillH > height - captionPad) {
+        x = item.sx + 22 * scale;
+      }
+      const pillX = Math.max(captionPad, Math.min(width - captionPad - pillW, Math.round(x)));
+      const pillY = Math.max(captionPad, Math.min(height - captionPad - pillH, Math.round(y)));
       paintRoomPlaque(ctx, pillX, pillY, pillW, pillH, item.isCurrent);
       ctx.fillStyle = item.isCurrent ? '#f4d686' : '#e6d8be';
       ctx.fillText(item.caption, pillX + pillW / 2, pillY + 2, pillW - pillPadX * 2);
