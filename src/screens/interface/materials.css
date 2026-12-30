@@ -1,0 +1,84 @@
+:is(.s97-screen, .s97-modal-backdrop, .ow-root, .sh-duel-root, .shandalar-pause-dialog, .shandalar-route-error, .boot-card) {
+  --slate: url('./slate.webp') center / cover #202930;
+  --steel: url('./steel.webp') center / cover #1d3941;
+  --leather: url('./leather.webp') center / cover #572f1b;
+  --paper: url('./vellum.webp') center / cover #eed8a8;
+  --table: url('./baize.webp') center / cover #103621;
+  --binding: url('./binding.svg') 24 / 12px / 1px stretch;
+  --plaque-bg: var(--steel);
+  --plaque-bg-hover: #34575e;
+  --plaque-bg-active: #10232b;
+  --plaque-quiet-bg: #101f27eb;
+  --plaque-quiet-bg-hover: #264751;
+  --plaque-primary-bg: var(--leather);
+  --plaque-primary-bg-hover: #844329;
+  --plaque-primary-bg-active: #482219;
+  --plaque-crimson-bg: #681f1c;
+  --plaque-crimson-bg-hover: #802c22;
+  --plaque-crimson-bg-active: #461318;
+  --plaque-border: #b19061;
+  --plaque-border-quiet: #826f54;
+  --plaque-border-hover: #f0c77b;
+  --plaque-primary-border: #e6b15d;
+  --plaque-crimson-border: #d38562;
+  --plaque-ink: #fff3d8;
+  --plaque-ink-muted: #e5d7bd;
+  --plaque-gleam: #ffe4a54d;
+  --s97-gold: #ffda8b;
+  --s97-gold-dim: #e3b673;
+  --s97-ink-dim: #dcd1bc;
+}
+
+:is(.ow-quests-dialog, .ow-status-dialog, .ow-enc-dialog, .shandalar-pause-dialog, .shandalar-route-error, .boot-card).stone-frame,
+:is(.s97-screen, .s97-modal-backdrop) .s97-stone-window {
+  background: var(--slate);
+  background-color: #152331;
+  background-blend-mode: soft-light;
+  border-image: var(--binding);
+  box-shadow: inset 0 0 20px #050e16b3, 0 6px 16px #09111bb8;
+}
+
+:is(.s97-screen, .s97-modal-backdrop) .s97-parchment,
+.ow-root .parchment-panel {
+  background: var(--paper);
+  border-color: #9c784b #e8c889 #e8c889 #9c784b;
+  box-shadow: inset 0 0 13px #753e1859, 0 1px 3px #0e1114;
+}
+
+:is(.s97-screen, .s97-modal-backdrop) .s97-stone-inset,
+.shandalar-pause-dialog .shandalar-pause-meta,
+.ow-root :is(.ow-stat-cell, .ow-amulet-cell) {
+  background: #101d24;
+  border-color: #070e12 #927b53 #927b53 #070e12;
+  box-shadow: inset 0 1px 3px #020e18aa;
+}
+
+:is(.s97-screen, .shandalar-pause-dialog, .sh-duel-root) .sh-cv-radiogroup {
+  background: #131f27;
+  border-color: #b08a55;
+}
+
+:is(.s97-screen, .shandalar-pause-dialog, .sh-duel-root) .sh-cv-option[aria-checked=true] {
+  background: var(--leather);
+  border-color: var(--plaque-primary-border);
+}
+
+:is(.shandalar-pause-dialog, .sh-duel-root) .sh-music-volume button,
+.shandalar-pause-dialog .sh-game-speed select {
+  background: #162933;
+  border-color: #c39656;
+}
+
+:is(.s97-screen, .shandalar-pause-dialog, .sh-duel-root, .ow-root)
+  :is(.s97-btn, .ornate-btn, .sh-bevel-btn):disabled {
+  color: #b1aa9c;
+  background: #171a1d;
+  border-color: #554f44;
+}
+
+:is(.s97-screen, .shandalar-pause-dialog, .sh-duel-root, .ow-root, .s97-modal-backdrop)
+  :is(.s97-btn, .ornate-btn, .ow-medallion-btn, .ow-phone-btn, .ow-wm-slot,
+    .ow-rail-small-btn, .ow-crest, .sh-cv-option, .s97-select, .s97-input):focus-visible {
+  outline: 2px solid #ffdf86;
+  outline-offset: 1px;
+}
