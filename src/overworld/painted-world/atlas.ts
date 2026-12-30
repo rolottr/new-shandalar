@@ -1,6 +1,7 @@
 import { CanvasSource, Rectangle, Texture } from 'pixi.js';
 import { loadPixelImage } from '../shandalar1997-sprites.ts';
 import { prepareMaterials } from './ground.ts';
+import swamp from './swamp.webp?inline';
 import materials from './materials.webp';
 import groves from './groves.webp';
 import understory from './understory.webp';
@@ -32,10 +33,10 @@ export async function loadWorldArt(
 ): Promise<void> {
   const fresh = Promise.all(Object.entries(artwork).map(async ([name, url]) => [name, await loadPixelImage(url)] as const));
   const shared = Promise.all(core.filter(name => !replaced.has(name)).map(load));
-  const images = await fresh;
+  const [images, marsh] = await Promise.all([fresh, loadPixelImage(swamp)]);
   if (images.every(([, image]) => image)) {
     for (const [name, image] of images) sheets.set(name, image!);
-    prepareMaterials(sheets.get('materials')!, sheets.get('land2')!);
+    prepareMaterials(sheets.get('materials')!, sheets.get('land2')!, marsh);
   } else {
     await Promise.all(core.filter(name => replaced.has(name)).map(load));
   }

@@ -7,13 +7,18 @@ const pitch = size + 2 * gutter;
 const pixels = new WeakMap<HTMLImageElement, Uint32Array>();
 const roads = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
-export function prepareMaterials(image: HTMLImageElement, understory: HTMLImageElement): void {
+export function prepareMaterials(image: HTMLImageElement, understory: HTMLImageElement, swamp: HTMLImageElement | null): void {
   if (pixels.has(image)) return;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size * 10;
   const ctx = canvas.getContext('2d')!;
   for (let i = 0; i < 9; i++) {
+    // Keep the clay and shore samples byte-exact by leaving their lossy atlas intact.
+    if (i === 3 && swamp) {
+      ctx.drawImage(swamp, 0, i * size);
+      continue;
+    }
     ctx.drawImage(image, (i % 3) * pitch + gutter, Math.floor(i / 3) * pitch + gutter, size, size, 0, i * size, size, size);
   }
   // The cutout atlas ends with one padded open-water swatch. Leave the
