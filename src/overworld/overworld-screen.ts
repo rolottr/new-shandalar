@@ -127,14 +127,16 @@ const GUILDLORD_META: ReadonlyArray<{
   { color: 'G', name: 'Morgane', castleId: 'wildwood-steading', castleName: 'Wildwood Steading' },
 ];
 
-const MINIMAP_COLORS: Record<TerrainType, string> = {
-  ocean: '#125e94',
-  coast: '#dec78d',
-  plains: '#70a846',
-  forest: '#2f6e34',
-  swamp: '#445e49',
-  mountain: '#9c8364',
-  snow: '#dfe9f3',
+// Shade, two midtones and light. For water the lighter pair marks
+// the shallow shelf on the sea side of the coastline.
+const MINIMAP_COLORS: Record<TerrainType, readonly string[]> = {
+  ocean: ['#174760', '#194b64', '#246c81', '#2f7b8b'],
+  coast: ['#ba946b', '#c4a477', '#cbac7d', '#d2b686'],
+  plains: ['#7b9144', '#8ca14d', '#95a954', '#a2b35e'],
+  forest: ['#204832', '#285837', '#326538', '#427537'],
+  swamp: ['#483f50', '#535665', '#596069', '#676e70'],
+  mountain: ['#725b51', '#88705d', '#957b65', '#a58a74'],
+  snow: ['#b2ccdb', '#d6e4e6', '#e5ece5', '#f7f5eb'],
 };
 
 const COLOR_DOT_HEX: Record<ManaColor, string> = {
@@ -1804,14 +1806,24 @@ export class OverworldScreen {
     c.width = 192;
     c.height = 144;
     const ctx = c.getContext('2d')!;
-    const sx = c.width / this.map.width;
-    const sy = c.height / this.map.height;
+    const { width, height, terrain, decorSeed } = this.map;
+    const sx = c.width / width;
+    const sy = c.height / height;
 
-    for (let y = 0; y < this.map.height; y++) {
-      for (let x = 0; x < this.map.width; x++) {
-        const idx = y * this.map.width + x;
-        const t = this.map.terrain[idx]!;
-        ctx.fillStyle = MINIMAP_COLORS[t];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        const t = terrain[idx]!;
+        // Directional relief stays inside each existing tile. Only this
+        // cached underpainting uses the map's fixed decorative variation.
+        const lit = (x > 0 && terrain[idx - 1] !== t) || (y > 0 && terrain[idx - width] !== t);
+        const shade =
+          (x + 1 < width && terrain[idx + 1] !== t) || (y + 1 < height && terrain[idx + width] !== t);
+        const grain = decorSeed[idx] >> 7;
+        const tone = t === 'ocean'
+          ? (lit || shade ? 2 : 0) + grain
+          : lit ? 3 : shade ? 0 : 1 + grain;
+        ctx.fillStyle = MINIMAP_COLORS[t][tone];
         ctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
         if (this.map.roads[idx]! & 1) {
           ctx.fillStyle = '#e8d49f';
