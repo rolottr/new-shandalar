@@ -65,6 +65,19 @@ export function drawActor(
   ctx.restore();
 }
 
+// Named guardians are pre-registered in the same 54 × 72 crop as their
+// generic faction figure, including its foot offset.
+export function drawGuardian(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number, y: number, width: number, height: number,
+): void {
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, x, y, width, height);
+  ctx.restore();
+}
+
 export function drawGuildlord(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
