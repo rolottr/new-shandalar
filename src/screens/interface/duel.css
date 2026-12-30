@@ -41,7 +41,7 @@
 }
 
 .sh-duel-root .sh-life-globe:where(:not(.is-critical, .is-life-down, .is-life-up)) {
-  background: #651719 url('./ruby.webp') center / 142% 142% no-repeat;
+  background: #651719 url('./ruby.webp') center / 195% 195% no-repeat;
   text-shadow: 0 1px 2px #270506, 1px 0 1px #270506;
 }
 
