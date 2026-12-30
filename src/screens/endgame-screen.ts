@@ -1,15 +1,16 @@
 /**
- * New Shandalar — Authentic 1997 Victory (`wingame.png`) & Game Over (`losedul2.png`) (`endgame-screen.ts`).
+ * New Shandalar — Victory & Game Over
  */
 
 import {
   DIFFICULTY_CONFIGS,
-  shandalar1997ScreenUrl,
   type AudioManagerPort,
   type CampaignState,
   type GameOverReason,
   type VictorySummary,
 } from '../contracts/index.ts';
+import celebration from './places/jubilee.webp';
+import { defeatScenes, duelScenes } from './places/results.ts';
 import {
   WIZARD_FACE_INDEX_BY_COLOR,
   bindImageFallbacks,
@@ -102,18 +103,18 @@ export function mountVictoryScreen(props: VictoryScreenProps): ScreenHandle {
     const faceIdx = WIZARD_FACE_INDEX_BY_COLOR[props.state.wizardColor];
 
     props.container.innerHTML = `
-      <main class="s97-screen s97-endgame-screen s97-endgame-screen--victory" data-screen="victory">
+      <main class="s97-screen s97-endgame-screen s97-endgame-screen--victory" data-screen="victory" style="--horizon:url('${duelScenes.victory}')">
         <div class="s97-stone-window s97-endgame-frame">
           <div class="s97-endgame-banner-pair">
             <img
               class="s97-endgame-banner-img s97-endgame-banner-img--celeb"
-              src="${escapeHtml(shandalar1997ScreenUrl('celeb'))}"
+              src="${celebration}"
               alt="Shandalar Victory Celebration"
               decoding="sync"
             />
             <img
               class="s97-endgame-banner-img s97-endgame-banner-img--horizon"
-              src="${escapeHtml(shandalar1997ScreenUrl('wingame'))}"
+              src="${duelScenes.victory}"
               alt="Shandalar Freed"
               decoding="sync"
             />
@@ -226,14 +227,15 @@ export function mountGameOverScreen(props: GameOverScreenProps): ScreenHandle {
   const render = () => {
     if (destroyed) return;
     const copy = GAME_OVER_COPY[props.reason];
+    const scene = defeatScenes[props.reason];
     const faceIdx = WIZARD_FACE_INDEX_BY_COLOR[props.state.wizardColor];
 
     props.container.innerHTML = `
-      <main class="s97-screen s97-endgame-screen s97-endgame-screen--defeat" data-screen="gameover" data-reason="${props.reason}">
+      <main class="s97-screen s97-endgame-screen s97-endgame-screen--defeat" data-screen="gameover" data-reason="${props.reason}" style="--horizon:url('${scene}')">
         <div class="s97-stone-window s97-endgame-frame">
           <img
             class="s97-endgame-banner-img"
-            src="${escapeHtml(shandalar1997ScreenUrl('losedul2'))}"
+            src="${scene}"
             alt="Defeat"
             decoding="sync"
           />

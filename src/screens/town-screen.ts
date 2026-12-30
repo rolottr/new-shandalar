@@ -1,15 +1,12 @@
 /**
  * New Shandalar — Authentic 1997 MicroProse Town & Village Screen (`town-screen.ts`).
  *
- * Uses 100% real 1997 MicroProse assets: `village.png`, `city.png`, `buycards.png`,
- * `wiseman3.png`, `worlds.png` (12 World Magic icons), `amsprite.png` (5 Amulets),
- * and real 5:7 4ED/Beta Scryfall cards with left permanent Card Zoom.
+ * The viewport vignette carries the town painting beneath the service overlays.
  */
 
 import {
   BASIC_LAND_NAMES,
   RESTRICTED_POWER_CARDS,
-  shandalar1997ScreenUrl,
   type ActiveQuest,
   type AudioManagerPort,
   type CampaignState,
@@ -593,7 +590,6 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
     const st = getState();
     const town = getTown(st);
     const maxLife = st.baseLife + st.manaLinkedTownIds.length;
-    const sceneUrl = shandalar1997ScreenUrl(town.kind === 'city' ? 'city' : 'village');
 
     let overlayHtml = '';
     if (activeOverlay === 'buy') overlayHtml = renderBuyOverlay(st, town);
@@ -624,7 +620,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
           </div>
         </header>
 
-        <section class="s97-town-viewport" style="background-image: url('${escapeHtml(sceneUrl)}')">
+        <section class="s97-town-viewport">
           <div class="s97-town-viewport-vignette"></div>
           ${overlayHtml}
         </section>

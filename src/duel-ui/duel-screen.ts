@@ -19,9 +19,9 @@
  */
 
 import type { DuelLogEntry as LogEntry } from '../contracts/campaign';
+import { duelScenes } from '../screens/places/results.ts';
 import {
   shandalar1997DuelUrl,
-  shandalar1997ScreenUrl,
   shandalar1997LifePatternForColor,
   shandalar1997MarbleFaceForColor,
   shandalar1997PlaymatForColor,
@@ -3383,7 +3383,7 @@ export class DuelScreen {
     const draw = outcome.winner === 'draw';
     const title = banished ? 'Arzakon Banished' : won ? 'Victory' : draw ? 'Duel Drawn' : 'Defeat';
     const result = banished || won ? 'victory' : draw ? 'draw' : 'defeat';
-    const scene = { victory: 'wingame', draw: 'winbak01', defeat: 'losedul2' }[result];
+    const scene = duelScenes[result];
     const cause = describeOutcome(outcome.reason, opponentName);
     const portrait = (seat: SeatId, name: string, html: string) => `
       <div class="sh-final-mage${seat === outcome.winner ? ' is-winner' : ''}">
@@ -3421,7 +3421,7 @@ export class DuelScreen {
     return `
       <div class="sh-modal-backdrop sh-outcome-backdrop">
         <div class="sh-modal sh-outcome-frame is-${result}" role="dialog" aria-modal="true" aria-labelledby="sh-result">
-          <div class="sh-finale" style="--scene:url('${shandalar1997ScreenUrl(scene)}')">
+          <div class="sh-finale" style="--scene:url('${scene}')">
             ${portrait('player', playerName, playerPortrait)}
             <div class="sh-verdict">
               <h2 id="sh-result">${title}</h2>

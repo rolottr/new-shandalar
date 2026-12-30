@@ -1,12 +1,13 @@
 /**
  * New Shandalar — Authentic 1997 MicroProse Main Menu (`title-screen.ts`).
  *
- * Ultra-lean boot screen: renders ONLY `title.png` + `endplak.png`, lazy-loads
+ * Renders the responsive title painting and plaque, lazy-loads
  * `wizard-screen.ts` on `Play Shandalar`, hosts live **Card View** Settings
  * alongside Sound, and never fetches `pack0.manifest.json`, PixiJS, WASM, or BGM.
  */
 
 import './screens.css';
+import './places/places.css';
 
 import {
   DIFFICULTY_CONFIGS,
