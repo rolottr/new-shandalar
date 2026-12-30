@@ -2,6 +2,9 @@ import { castUrl, drawPortrait } from '../cast/atlas.ts';
 import './overworld.css';
 import '../screens/interface/overworld.css';
 
+import clockwork from '../screens/interface/clockwork.webp';
+import clockSky from '../screens/interface/clock-sky.webp?no-inline';
+import clockDates from '../screens/interface/clock-dates.webp?no-inline';
 import statusCouncil from '../screens/interface/status-council.webp';
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {
@@ -418,9 +421,9 @@ export class OverworldScreen {
       loadPixelImage(shandalar1997SpriteUrl('amsprite')),
       loadPixelImage(castUrl('16faces')),
       loadPixelImage(shandalar1997SpriteUrl('compnew')),
-      loadPixelImage(shandalar1997SpriteUrl('sunmoon')),
-      loadPixelImage(shandalar1997SpriteUrl('clocknew')),
-      loadPixelImage(shandalar1997SpriteUrl('daysnew')),
+      loadPixelImage(clockSky),
+      loadPixelImage(clockwork),
+      loadPixelImage(clockDates),
     ]);
     if (this.destroyed) return;
     this.worldsImg = worlds;
@@ -510,11 +513,8 @@ export class OverworldScreen {
     if (!this.clockImg && !this.sunmoonImg) return;
     const dayInt = Math.max(1, Math.floor(this.state.day));
     const dayFrac = this.state.day - Math.floor(this.state.day);
-    // Real 1997 3-layer brass clockwork composite (all 67x88 aligned!):
-    // 1. `clocknew.png` (8 animated brass gear/crank frames)
-    // 2. `sunmoon.png` (14 sun/moon sky-dome frames; +2 opens Day 1 on radiant noon Sun!)
-    // 3. `daysnew.png` (exact real pixel 1..5 frames for Days 1-5; exact calendar dayInt
-    //    rendered inside the authentic royal-blue gold-framed daysnew plaque for Day 6+!)
+    // The painted sheets use the original 67×88 cells and frame order.
+    // Day 1 starts at noon. Dates after day 5 use the first plaque with live text.
     const clockFrame = Math.floor(this.state.day * 24) % 8;
     const sunFrame = (Math.floor(dayFrac * 14) + 2) % 14;
     const key = `${clockFrame}:${sunFrame}:${dayInt}`;
@@ -543,7 +543,7 @@ export class OverworldScreen {
         ctx.drawImage(this.daysImg, dayRect.x, dayRect.y, 67, 88, 0, 0, c.width, c.height);
       }
       if (dayInt >= 6) {
-        // Keep the authentic 1997 gold-beveled plaque frame (x=27..41, y=53..74) and render
+        // Keep the gold-beveled plaque frame (x=27..41, y=53..74) and render
         // the exact calendar day numeral centered on its royal-blue enamel field (never wrap to 0!).
         const sx = c.width / 67;
         const sy = c.height / 88;
