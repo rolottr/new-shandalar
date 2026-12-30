@@ -103,6 +103,7 @@ export function paintGround(
     if (habitat === 'mountain') grid[i] = 9;
   }
   const weights = new Float32Array(10);
+  const land = new Uint8Array(4);
   // A slow bend in the brushwork breaks up repeated wave and grass patterns.
   // Displace only the texture lookup, leaving the sample lattice untouched.
   const drift = new Int16Array(width);
@@ -125,10 +126,10 @@ export function paintGround(
       const b = grid[i + stride + (row & 1)];
       const c = grid[i - stride + (row & 1)];
       const d = grid[i + 1];
+      // The four corners stay fixed until the scanline crosses a diagonal.
+      // Sample the edge again to preserve the original floating-point floor.
+      const end = Math.min(width, (left + 1) * 80 - 2 * wy - originX, (top + 1) * 80 + 2 * wy - originX);
       if (a === b && a === c && a === d) {
-        // A uniform diamond needs no further grid lookups on this scanline.
-        // Stop at the first diagonal edge and sample the boundary as usual.
-        const end = Math.min(width, (left + 1) * 80 - 2 * wy - originX, (top + 1) * 80 + 2 * wy - originX);
         const base = a * area;
         do {
           const pos = ((wy + size + drift[x]) % size) * size + (x + originX + offset) % size;
@@ -138,35 +139,47 @@ export function paintGround(
         continue;
       }
 
-      const pos = ((wy + size + drift[x]) % size) * size + (wx + offset) % size;
-      const fu = u - left;
-      const fv = v - top;
-      weights[a] += (1 - fu) * (1 - fv);
-      weights[b] += fu * (1 - fv);
-      weights[c] += (1 - fu) * fv;
-      weights[d] += fu * fv;
-      const brush = ((texels[6 * area + pos] & 255) - 179) / 420;
-      const sea = weights[1];
-      let color = 0;
-      let total = 0;
+      // Collect distinct land materials once, in the original blend order.
+      let count = 0;
       for (let k = 0; k < weights.length; k++) {
-        if (k === 1 || !weights[k]) continue;
-        const w = weights[k] * weights[k];
-        total += w;
-        const sample = texels[k * area + pos];
-        color = total === w ? sample : mix(color, sample, w / total);
+        if (k !== 1 && (k === a || k === b || k === c || k === d)) land[count++] = k;
       }
-      if (sea > 0) {
-        const depth = sea + brush - 0.5;
-        const sand = texels[2 * area + pos];
-        const foam = mix(texels[7 * area + pos], 0xfff0ffff, 0.67);
-        const water = mix(texels[7 * area + pos], seaColor(texels, pos, wx, wy), depth * 2.6);
-        color = depth < 0 ? mix(color, sand, 1.15 + depth * 4) : water;
-        color = mix(color, foam, 1 - Math.abs(depth) * 21);
-      }
-      data[y * width + x] = color;
-      x++;
-      weights[a] = weights[b] = weights[c] = weights[d] = 0;
+      do {
+        const px = x + originX;
+        const pos = ((wy + size + drift[x]) % size) * size + (px + offset) % size;
+        const fu = px / 80 + wy / 40 - left;
+        const fv = px / 80 - wy / 40 - top;
+        weights[a] += (1 - fu) * (1 - fv);
+        weights[b] += fu * (1 - fv);
+        weights[c] += (1 - fu) * fv;
+        weights[d] += fu * fv;
+        let color = 0;
+        let total = 0;
+        for (let j = 0; j < count; j++) {
+          const k = land[j];
+          if (!weights[k]) continue;
+          const w = weights[k] * weights[k];
+          total += w;
+          const sample = texels[k * area + pos];
+          color = total === w ? sample : mix(color, sample, w / total);
+        }
+        const sea = weights[1];
+        if (sea > 0) {
+          const brush = ((texels[6 * area + pos] & 255) - 179) / 420;
+          const depth = sea + brush - 0.5;
+          color = depth < 0
+            ? mix(color, texels[2 * area + pos], 1.15 + depth * 4)
+            : mix(texels[7 * area + pos], seaColor(texels, pos, px, wy), depth * 2.6);
+          const foamWeight = 1 - Math.abs(depth) * 21;
+          if (foamWeight > 0) {
+            const foam = mix(texels[7 * area + pos], 0xfff0ffff, 0.67);
+            color = mix(color, foam, foamWeight);
+          }
+        }
+        data[y * width + x] = color;
+        x++;
+        weights[a] = weights[b] = weights[c] = weights[d] = 0;
+      } while (x < end);
     }
   }
   ctx.putImageData(buffer, 0, 0);
