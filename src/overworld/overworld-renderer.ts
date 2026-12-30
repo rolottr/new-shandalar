@@ -1,4 +1,4 @@
-import { landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
+import { drawWorldProp, landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
 import { paintGround, paintedRoads } from './painted-world/ground.ts';
 import {
   Application,
@@ -1307,6 +1307,10 @@ export class OverworldRenderer {
         const sy = row * propCellH;
         const drawX = Math.round(worldIsoX - propCellW * 0.5 - originX);
         const drawY = Math.round(worldIsoY - propCellH * 0.72 - originY);
+        if (materials) {
+          drawWorldProp(ctx, img, img === landImg, col, row, worldIsoX, worldIsoY, drawX, drawY);
+          return;
+        }
         if (shad) {
           ctx.drawImage(shad, sx, sy, propCellW, propCellH, drawX, drawY, propCellW, propCellH);
         }
