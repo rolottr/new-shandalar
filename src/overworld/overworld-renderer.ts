@@ -1,5 +1,6 @@
 import { drawWorldProp, landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
 import { paintGround, paintedRoads } from './painted-world/ground.ts';
+import wards from './painted-world/wards.webp';
 import { actorTexture } from '../cast/map-texture.ts';
 import { castSheet, castUrl } from '../cast/atlas.ts';
 import {
@@ -177,8 +178,8 @@ export class OverworldRenderer {
   private targetLayer = new Graphics();
   private labelLayer = new Container();
 
-  // Loaded sprite sheet sources (nearest-neighbor crisp pixel art!)
   private sheetImages = new Map<string, HTMLImageElement>();
+  private wardLoad: Promise<void> | null = null;
   private sheetSources = new Map<string, CanvasSource>();
   private frameTextureCache = new Map<string, Texture>();
 
@@ -515,11 +516,23 @@ export class OverworldRenderer {
       'locatn05',
       'locatn06',
       'locatn07',
-      'domes1-5',
       playerSheets.body,
       playerSheets.shadow,
     ];
-    await loadWorldArt(this.sheetImages, coreSheets, name => this.loadOverworldSheet(name));
+    const world = this.sim.state.world;
+    await Promise.all([
+      loadWorldArt(this.sheetImages, coreSheets, name => this.loadOverworldSheet(name)),
+      world?.arzakonSanctumUnlocked || world?.towns.some(town => town.tappedByColor)
+        ? this.loadWardSheet() : undefined,
+    ]);
+  }
+
+  private loadWardSheet(): Promise<void> {
+    return this.wardLoad ??= loadPixelImage(wards).then(async image => {
+      if (this.destroyed) return;
+      if (image) this.sheetImages.set('domes1-5', image);
+      else await this.loadOverworldSheet('domes1-5');
+    });
   }
 
   private isIsoPointNearCamera(isoX: number, isoY: number, marginScreens = 1.0): boolean {
@@ -633,9 +646,11 @@ export class OverworldRenderer {
     const cached = this.sheetSources.get(name);
     if (cached) return cached;
     const img = this.sheetImages.get(name);
-    if (!img) return null;
+    if (!img) {
+      if (name === 'domes1-5') void this.loadWardSheet();
+      return null;
+    }
 
-    // Copy PNG onto a clean offscreen canvas wrapped in a NEAREST CanvasSource for razor-sharp pixel art
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
     c.height = img.naturalHeight;

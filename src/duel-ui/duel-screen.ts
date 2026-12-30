@@ -345,7 +345,6 @@ export class DuelScreen {
     this.root.setAttribute('data-duel-screen', 'true');
     this.root.setAttribute('data-screen', 'duel');
 
-    // Authentic 1997 MicroProse Shandalar duel assets (ZERO AI .webp backgrounds!)
     const playmatColor = resolvePlaymatColor(
       options.arena,
       options.opponentMeta?.color,
@@ -5186,10 +5185,6 @@ function resolve1997FaceIndex(
   return 2;
 }
 
-/**
- * Renders an authentic 1997 MicroProse Shandalar portrait (`16faces.png` 7x2 sprite sheet
- * or `5thwiz.png` for Arzakon) with crisp pixel-art scaling and zero AI `.webp` portraits.
- */
 function render1997PortraitHtml(
   name: string,
   color: ManaColor | 'multicolor',

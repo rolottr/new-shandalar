@@ -1,9 +1,3 @@
-/**
- * Authentic 1997 MicroProse Shandalar Sprite & Asset Registry for the Overworld.
- * Uses ONLY real extracted 1997 PNG sprite sheets under `public/assets/shandalar1997/`.
- * Zero AI-generated art!
- */
-
 import { castUrl } from '../cast/atlas.ts';
 import { namedOpponents } from '../cast/opponents.ts';
 import type { ManaColor } from '../contracts/duel-port.ts';
@@ -188,7 +182,6 @@ export function getPlayerOverworldSheets(color: ManaColor): {
     : { body: 'ego_m', shadow: 'sego_m' };
 }
 
-/** Map any roaming enemy or boss archetype to an authentic 1997 `16faces.png` index (0..13) or boss `.png` */
 export function getEnemy1997Portrait(arch: EnemyArchetype): {
   kind: 'face-sheet' | 'standalone';
   url: string;
@@ -221,7 +214,6 @@ export function getEnemy1997Portrait(arch: EnemyArchetype): {
   };
 }
 
-/** Map any roaming enemy archetype to a REAL 1997 animated overworld creature `.png` sheet (8 dirs x 5 walk frames!) */
 export function getOverworldCreatureSheetName(arch: EnemyArchetype, isSiegeArmy = false): string {
   const id = arch.id.toLowerCase();
   const name = arch.name.toLowerCase();

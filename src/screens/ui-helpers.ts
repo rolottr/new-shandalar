@@ -1,12 +1,3 @@
-/**
- * New Shandalar — Authentic 1997 MicroProse UI & Sprite Helpers (`src/screens/ui-helpers.ts`).
- *
- * Uses ONLY real extracted 1997 MicroProse Shandalar assets (`public/assets/shandalar1997/*`)
- * and routes ALL card surfaces through the shared `src/cards` dual-mode renderer
- * (`Classic Full Card` default + live `Vector Frame (Cut Art)` option).
- * Zero AI art, zero emojis, zero speculative card scans.
- */
-
 import { castUrl } from '../cast/atlas.ts';
 import './card-hosts.css';
 import stones from './interface/stones.webp';
@@ -15,7 +6,6 @@ import temple from './interface/temple.webp';
 import {
   BASIC_LAND_NAMES,
   RESTRICTED_POWER_CARDS,
-  shandalar1997SpriteUrl,
   type CampaignState,
   type ManaColor,
   type Pack0CardEntry,
@@ -156,10 +146,6 @@ export function renderColorPip(color: ManaColor, size: 'sm' | 'md' = 'md'): stri
   return `<span class="s97-mana s97-mana--${color} ${sizeCls}" title="${COLOR_LABELS[color]}">${color}</span>`;
 }
 
-/**
- * Slices a crisp pixel-art frame from any uniform 1997 MicroProse sprite sheet
- * using CSS background-position & background-size (zero AI art, zero blur).
- */
 export function renderSpriteSlice(options: {
   url: string;
   cols: number;
@@ -186,7 +172,6 @@ export function renderSpriteSlice(options: {
   return `<span class="${cls}" role="img"${titleAttr} style="width:${options.displayW}px;height:${options.displayH}px;background-image:url('${escapeHtml(options.url)}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px${options.smooth ? ';image-rendering:auto' : ''}"></span>`;
 }
 
-/** Authentic 1997 `16faces.png` portrait (137x169 native, cols=7, rows=2). */
 export function render1997Portrait(
   frameIndex: number,
   displayW = 96,

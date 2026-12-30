@@ -3,9 +3,6 @@
  *
  * Painted interiors use the original 64x64 frames for registration and fallback.
  * - Accurate 4-sided 1997 wall topology (NW/NE tall back walls + SW/SE low front cutaway walls)
- * - Real 1997 hooded walking wizard (`overworld/ego_m.png` + `sego_m.png` shadow)
- * - Real 1997 monster guardian sprites (`overworld/{w_kht,bu_mwz,bk_kht,r_mwz,g_lrd}.png`)
- * - Real 1997 Guildlord sprites (frames `48..52` of color castle sheets)
  * - Continuous wall-respecting directional movement (WASD/Arrows), obstacle-aware BFS click/tap
  *   pathfinding around walls & corridors, guardian barrier enforcement, and `[1]-[4]` chamber hotkeys.
  */
@@ -319,7 +316,6 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   getSprite(dungeonSheetUrl);
   getSprite(caveBgUrl);
   const guildUrl = castUrl('guild');
-  if (isCastle) getSprite(guildUrl);
   getSprite(egoUrl);
   getSprite(segoUrl);
   getSprite(amspriteUrl);

@@ -5,9 +5,8 @@ import materials from './materials.webp';
 import groves from './groves.webp';
 import understory from './understory.webp';
 import landmarks from './landmarks.webp';
-import wards from './wards.webp';
 
-const artwork = { materials, land: groves, land2: understory, landmarks, 'domes1-5': wards };
+const artwork = { materials, land: groves, land2: understory, landmarks };
 
 // Original sheet and frame selectors remain authoritative, including conquered castles.
 const frames: Record<string, Record<number, number>> = {
@@ -23,7 +22,7 @@ const frames: Record<string, Record<number, number>> = {
 };
 
 const replaced = new Set([
-  ...Object.keys(frames), 'landtile', 'land', 'land2', 'sland', 'sland2', 'cstline1', 'cstline2', 'domes1-5',
+  ...Object.keys(frames), 'landtile', 'land', 'land2', 'sland', 'sland2', 'cstline1', 'cstline2',
 ]);
 
 export async function loadWorldArt(

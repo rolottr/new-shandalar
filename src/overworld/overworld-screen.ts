@@ -1,17 +1,3 @@
-/**
- * Authentic 1997 MicroProse Shandalar Overworld Screen:
- * - 100% REAL 1997 MicroProse pixel sprites & HUD chrome from `public/assets/shandalar1997/*`:
- *   - Left 4-icon medallion strip (`worlds.png` frames 48/50/52/54: Deck, Map, Quests, Menu)
- *   - Classic 1997 bottom carved-stone & stained-glass bar:
- *     - Real 1997 Wizard Portrait (`16faces.png`) + Life, Gold, Food, Day, Links
- *     - 5 Real 1997 Pixel Amulets (`amsprite.png` 0..4)
- *     - All 12 Real 1997 World Magic icons (`worlds.png` 0..11 / 12..23 / 24..35) in authentic 5-active + 7-passive rows
- *     - 5 Guildlord Castle Dominion shields + Interactive Parchment Minimap + Real Brass Compass/SunMoon (`compnew.png`/`sunmoon.png`)
- *   - Phone Portrait (`390x844`): Edge-to-edge wide isometric 1997 world + compact bottom 1997 icon dock
- *     (ZERO Google-Maps + / - / C / MAP buttons, ZERO web-app STATUS / 1x top bar, ZERO AI art!)
- * - Authentic 1997 Encounter / Ante Dialog with real `16faces`/`5thwiz`/`uth-arz` portrait & `5:7` Scryfall MTG cards.
- */
-
 import { castUrl, drawPortrait } from '../cast/atlas.ts';
 import './overworld.css';
 import '../screens/interface/overworld.css';
@@ -447,7 +433,6 @@ export class OverworldScreen {
   }
 
   private paintStaticHudSprites(): void {
-    // 1. Real 1997 Wizard Portrait from `16faces.png`
     if (this.facesImg) {
       const faceIdx = PLAYER_FACE_INDEX[this.state.wizardColor] ?? 0;
       this.containerEl.querySelectorAll<HTMLCanvasElement>('[data-sprite="player-face"]').forEach((c) => {
