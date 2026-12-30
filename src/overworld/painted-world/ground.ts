@@ -1,0 +1,149 @@
+import type { WorldMapData } from '../worldgen.ts';
+
+const size = 320;
+const area = size * size;
+const gutter = 8;
+const pitch = size + 2 * gutter;
+const pixels = new WeakMap<HTMLImageElement, Uint32Array>();
+const roads = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+
+function materials(image: HTMLImageElement): Uint32Array {
+  const saved = pixels.get(image);
+  if (saved) return saved;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size * 10;
+  const ctx = canvas.getContext('2d')!;
+  for (let i = 0; i < 9; i++) {
+    ctx.drawImage(image, (i % 3) * pitch + gutter, Math.floor(i / 3) * pitch + gutter, size, size, 0, i * size, size, size);
+  }
+  const data = new Uint32Array(ctx.getImageData(0, 0, size, canvas.height).data.buffer);
+  for (let i = 0; i < area; i++) {
+    // The grass under the foothill crags is interrupted by exposed stone.
+    data[9 * area + i] = mix(data[i], data[4 * area + i], 0.38);
+  }
+  pixels.set(image, data);
+  return data;
+}
+
+function mix(a: number, b: number, t: number): number {
+  const f = Math.max(0, Math.min(256, Math.round(t * 256)));
+  const rb = (a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f;
+  const g = (a & 0xff00) * (256 - f) + (b & 0xff00) * f;
+  return 0xff000000 | ((rb >>> 8) & 0xff00ff) | ((g >>> 8) & 0xff00);
+}
+
+// Use only the existing route alpha, so even the asymmetric diagonal joins stay exact.
+export function paintedRoads(mask: HTMLImageElement | undefined, atlas: HTMLImageElement | undefined) {
+  if (!mask || !atlas) return mask;
+  const cached = roads.get(mask);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = mask.naturalWidth;
+  canvas.height = mask.naturalHeight;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(mask, 0, 0);
+  const buffer = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const texels = materials(atlas);
+  const data = new Uint32Array(buffer.data.buffer);
+  for (let i = 0; i < data.length; i++) {
+    const alpha = data[i] & 0xff000000;
+    if (!alpha) continue;
+    const pos = (3 * i % size) + (3 * Math.floor(i / canvas.width) % size) * size;
+    const edge = !data[i - 1] || !data[i + 1] || !data[i - canvas.width] || !data[i + canvas.width];
+    const dirt = mix(texels[6 * area + pos], texels[2 * area + pos], !data[i - 2 * canvas.width] ? 0.24 : 0.62);
+    data[i] = alpha | ((edge ? mix(dirt, 0xff251730, 0.50) : dirt) & 0xffffff);
+  }
+  ctx.putImageData(buffer, 0, 0);
+  roads.set(mask, canvas);
+  return canvas;
+}
+
+// Sample the renderer's staggered grid in its two diagonal directions. Texture
+// coordinates are global, including on the padded neighbours of a chunk edge.
+export function paintGround(
+  ctx: CanvasRenderingContext2D,
+  atlas: HTMLImageElement,
+  grid: Uint8Array,
+  stride: number,
+  colBase: number,
+  rowBase: number,
+  originX: number,
+  originY: number,
+  map: WorldMapData,
+): void {
+  const texels = materials(atlas);
+  const { width, height } = ctx.canvas;
+  const buffer = ctx.createImageData(width, height);
+  const data = new Uint32Array(buffer.data.buffer);
+  // The sampler uses one grass index for three habitats. Only choose a
+  // different underpainting at those same sample points, never move an edge.
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] !== 0) continue;
+    const row = rowBase + Math.floor(i / stride);
+    const col = colBase + i % stride;
+    const habitat = map.terrain[Math.floor(row / 4) * map.width + col];
+    if (habitat === 'forest') grid[i] = 8;
+    if (habitat === 'mountain') grid[i] = 9;
+  }
+  const weights = new Float32Array(10);
+  // A slow bend in the brushwork breaks up repeated wave and grass patterns.
+  // Displace only the texture lookup, leaving the sample lattice untouched.
+  const drift = new Int16Array(width);
+  for (let x = 0; x < width; x++) {
+    const wx = x + originX;
+    drift[x] = Math.round(21 * Math.sin(wx / 139) + 7 * Math.cos(wx / 65));
+  }
+  for (let y = 0; y < height; y++) {
+    const wy = y + originY;
+    const offset = size + Math.round(32 * Math.sin(wy / 113) + 31 * Math.cos(wy / 79));
+    for (let x = 0; x < width; x++) {
+      const wx = x + originX;
+      const u = wx / 80 + wy / 40;
+      const v = wx / 80 - wy / 40;
+      const left = Math.floor(u);
+      const top = Math.floor(v);
+      const row = left - top;
+      const i = (row - rowBase) * stride + Math.floor((left + top) / 2) - colBase;
+      const a = grid[i];
+      const b = grid[i + stride + (row & 1)];
+      const c = grid[i - stride + (row & 1)];
+      const d = grid[i + 1];
+      const pos = ((wy + size + drift[x]) % size) * size + (wx + offset) % size;
+      const dest = y * width + x;
+      if (a === b && a === c && a === d) {
+        data[dest] = texels[a * area + pos];
+        continue;
+      }
+
+      const fu = u - left;
+      const fv = v - top;
+      weights.fill(0);
+      weights[a] += (1 - fu) * (1 - fv);
+      weights[b] += fu * (1 - fv);
+      weights[c] += (1 - fu) * fv;
+      weights[d] += fu * fv;
+      const brush = ((texels[6 * area + pos] & 255) - 179) / 420;
+      const sea = weights[1];
+      let color = 0;
+      let total = 0;
+      for (let k = 0; k < weights.length; k++) {
+        if (k === 1 || !weights[k]) continue;
+        const w = weights[k] * weights[k];
+        total += w;
+        const sample = texels[k * area + pos];
+        color = total === w ? sample : mix(color, sample, w / total);
+      }
+      if (sea > 0) {
+        const depth = sea + brush - 0.5;
+        const sand = texels[2 * area + pos];
+        const foam = mix(texels[7 * area + pos], 0xfff0ffff, 0.67);
+        const water = mix(texels[7 * area + pos], texels[area + pos], depth * 2.6);
+        color = depth < 0 ? mix(color, sand, 1.15 + depth * 4) : water;
+        color = mix(color, foam, 1 - Math.abs(depth) * 21);
+      }
+      data[dest] = color;
+    }
+  }
+  ctx.putImageData(buffer, 0, 0);
+}
