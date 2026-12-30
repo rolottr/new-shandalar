@@ -4,25 +4,36 @@ export function castUrl(name: string): string {
   return new URL(`./art/${name}.webp`, import.meta.url).href;
 }
 
-const player = { w: 56, h: 72, top: 14, mapTop: 14, density: 3 };
-const human = { w: 56, h: 72, top: 14, mapTop: 21, density: 2 };
-const knight = { w: 84, h: 88, top: 10, mapTop: 3, density: 2 };
-const beast = { w: 144, h: 104, top: 4, mapTop: 4, density: 2 };
+// Logical crop inside the original 194 × 134 cell, centered at x = 85.
+const player = { w: 44, h: 56, top: 24, mapTop: 24, density: 3 };
+const human = { w: 56, h: 56, top: 22, mapTop: 29, density: 2 };
+const knight = { w: 72, h: 72, top: 22, mapTop: 15, density: 2 };
+const serpent = { w: 72, h: 56, top: 32, mapTop: 32, density: 2 };
+const dragon = { w: 92, h: 72, top: 18, mapTop: 14, density: 2 };
 
 const sheets = new Map([
   ...['ego_f', 'ego_m', 'sego_f', 'sego_m'].map(name => [name, player] as const),
   ...['bk_kht', 'w_kht'].map(name => [name, knight] as const),
-  ...['bu_wrm', 'g_wrm'].map(name => [name, beast] as const),
-  ...['dg_rbg', 'dg_uwb'].map(name => [name, { ...beast, mapTop: 0 }] as const),
-  ...['bu_djn', 'g_djn'].map(name => [name, { ...human, mapTop: 14 }] as const),
+  ...['bu_wrm', 'g_wrm'].map(name => [name, serpent] as const),
+  ...['dg_rbg', 'dg_uwb'].map(name => [name, dragon] as const),
+  ...['bu_djn', 'g_djn'].map(name => [name, { ...human, mapTop: 22 }] as const),
+  ['troll', { ...human, h: 64, top: 16, mapTop: 23 }] as const,
   ...[
     'bk_fwz', 'bk_lrd', 'bu_amg', 'bu_lrd', 'bu_mwz', 'g_lrd',
-    'g_mwz', 'r_amg', 'r_fwz', 'r_lrd', 'r_mwz', 'troll', 'w_fwz', 'w_lrd',
+    'g_mwz', 'r_amg', 'r_fwz', 'r_lrd', 'r_mwz', 'w_fwz', 'w_lrd',
   ].map(name => [name, human] as const),
 ]);
 
 export function castSheet(name: string) {
   return sheets.get(name);
+}
+
+// East-facing bodies use reflected western keys. Cast shadows retain all eight
+// rows so the light always comes from the same side.
+export function castFrame(name: string, index: number) {
+  const direction = Math.floor(index / 5);
+  const mirror = direction > 4 && !name.startsWith('sego_');
+  return { column: index % 5, row: mirror ? 8 - direction : direction, mirror };
 }
 
 export function drawActor(
@@ -34,15 +45,20 @@ export function drawActor(
 ): void {
   const sheet = sheets.get(name)!;
   const { w, h, top, density } = sheet;
+  const { column, row, mirror } = castFrame(name, index);
   const [sx, sy, sw, sh] = sheet === player ? [65, 24, 40, 56] : [60, 22, 54, 72];
   const left = 85 - w / 2;
   const right = Math.min(sx + sw, left + w);
   const bottom = Math.min(sy + sh, top + h);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
+  if (mirror) {
+    ctx.translate(2 * x + width, 0);
+    ctx.scale(-1, 1);
+  }
   ctx.drawImage(img,
-    ((index % 5) * w + sx - left) * density,
-    (Math.floor(index / 5) * h + sy - top) * density,
+    (column * w + sx - left) * density,
+    (row * h + sy - top) * density,
     (right - sx) * density, (bottom - sy) * density,
     x, y, width * (right - sx) / sw, height * (bottom - sy) / sh,
   );
