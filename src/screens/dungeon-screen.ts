@@ -1,17 +1,16 @@
 /**
  * New Shandalar — Authentic 1997 MicroProse Isometric Dungeon & Castle Crawl (`dungeon-screen.ts`).
  *
- * Renders the REAL 1997 isometric 64x64 dungeon tiles (`dungeon1..3.png` / `dungeonw/u/b/r/g.png`)
- * over `cavebkgd.png` in strict 3D isometric painter's order, with:
+ * Painted interiors use the original 64x64 frames for registration and fallback.
  * - Accurate 4-sided 1997 wall topology (NW/NE tall back walls + SW/SE low front cutaway walls)
  * - Real 1997 hooded walking wizard (`overworld/ego_m.png` + `sego_m.png` shadow)
  * - Real 1997 monster guardian sprites (`overworld/{w_kht,bu_mwz,bk_kht,r_mwz,g_lrd}.png`)
  * - Real 1997 Guildlord sprites (frames `48..52` of color castle sheets)
- * - Real 1997 gold treasure chests (`frame 8`), event coffers (`frame 10`), pixel amulets (`amsprite.png`)
  * - Continuous wall-respecting directional movement (WASD/Arrows), obstacle-aware BFS click/tap
  *   pathfinding around walls & corridors, guardian barrier enforcement, and `[1]-[4]` chamber hotkeys.
  */
 
+import { interiorArt } from './depths/interior-art.ts';
 import {
   getCompactShandalarManifest,
   shandalar1997FrameRect,
@@ -312,6 +311,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     return null;
   };
 
+  const art = interiorArt(sheetName, isCastle, getSprite);
+
   // Preload core 1997 sheets immediately
   getSprite(dungeonSheetUrl);
   getSprite(caveBgUrl);
@@ -413,6 +414,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     diamondCenterY: number,
     scale: number,
   ) => {
+    if (art.drawFrame(ctx, frameIdx, centerX, diamondCenterY, scale)) return;
     const rect = shandalar1997FrameRect(
       {
         cellW: dungeonTileW,
@@ -520,33 +522,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     ctx.scale(dpr, dpr);
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Single smooth cover blit of authentic 1997 `cavebkgd.png` (zero rectangular tile seams!)
-    const caveBg = getSprite(caveBgUrl);
-    if (caveBg) {
-      const bgScale = Math.max(width / caveBg.width, height / caveBg.height);
-      const bw = Math.ceil(caveBg.width * bgScale);
-      const bh = Math.ceil(caveBg.height * bgScale);
-      const bx = Math.floor((width - bw) / 2);
-      const by = Math.floor((height - bh) / 2);
-      ctx.drawImage(caveBg, bx, by, bw, bh);
-    } else {
-      ctx.fillStyle = '#14110e';
-      ctx.fillRect(0, 0, width, height);
-    }
-
-    // Gentle cavern depth vignette
-    const vig = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.5,
-      Math.min(width, height) * 0.2,
-      width * 0.5,
-      height * 0.5,
-      Math.max(width, height) * 0.72,
-    );
-    vig.addColorStop(0, 'rgba(0, 0, 0, 0.06)');
-    vig.addColorStop(1, 'rgba(5, 4, 3, 0.58)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, width, height);
+    art.drawBackground(ctx, width, height, dpr, getSprite(caveBgUrl));
 
     const st = getState();
     const prog = getProgress(st);
@@ -852,7 +828,10 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
           propHitboxes.push({ roomId: room.id, tile, x: ax, y: ay, w: aw, h: ah });
           entities.push({
             depth: tile.gx + tile.gy,
-            draw: (c) => c.drawImage(worldsImg, 10 * 52, 4 * 54, 52, 54, ax, ay, aw, ah),
+            draw: (c) => {
+              if (art.drawRelic(c, 3, ax, ay, aw, ah)) return;
+              c.drawImage(worldsImg, 10 * 52, 4 * 54, 52, 54, ax, ay, aw, ah);
+            },
           });
         } else if (room.kind === 'amulet_alcove' && !isCleared && amspriteImg) {
           const aColor: ManaColor = room.amuletColor ?? dungeonColor;
@@ -864,7 +843,10 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
           propHitboxes.push({ roomId: room.id, tile, x: ax, y: ay, w: aw, h: ah });
           entities.push({
             depth: tile.gx + tile.gy,
-            draw: (c) => c.drawImage(amspriteImg, fIdx * 12, 0, 12, 17, ax, ay, aw, ah),
+            draw: (c) => {
+              if (art.drawRelic(c, 4 + fIdx, ax, ay, aw, ah)) return;
+              c.drawImage(amspriteImg, fIdx * 12, 0, 12, 17, ax, ay, aw, ah);
+            },
           });
         } else if ((room.kind === 'guardian' || room.kind === 'boss') && !isCleared) {
           const wizardSharingTile =
