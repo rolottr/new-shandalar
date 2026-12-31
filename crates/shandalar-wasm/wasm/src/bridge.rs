@@ -1176,7 +1176,12 @@ pub fn build_decision(
                 .enumerate()
                 .map(|(i, o)| ModalOptionDto {
                     mode_index: i,
-                    label: format_opt(g, o),
+                    label: match purpose {
+                        Purpose::TapOrUntap => if i == 0 { "Tap" } else { "Untap" }.into(),
+                        Purpose::CoinCall => if i == 0 { "Heads" } else { "Tails" }.into(),
+                        Purpose::CoinKeep => if i == 0 { "Keep win" } else { "Keep loss" }.into(),
+                        _ => format_opt(g, o),
+                    },
                 })
                 .collect();
             Some(DuelDecisionDto::ChooseMode {
