@@ -97,7 +97,7 @@ import { pileTargetCards, renderCardChoices } from './card-choices';
 import { abilityPanel, isRepeatChoice, repeatPanel, antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
 import './feedback.css';
 import {
-  changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride,
+  changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride, type RibbonStop,
   readStops, restoreDefaultStops, saveStops, stopKey,
 } from './phase-ribbon';
 import { combatPrompt } from './combat-prompt';
@@ -258,6 +258,7 @@ export class DuelScreen {
   private pausePanel: 'options' | 'stops' | 'combat' = 'options';
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private advancing = false;
+  private ribbonStop: RibbonStop | null = null;
   private waitSince: number | null = null;
   private observing: {
     previous: ObservableDuelView | null;
@@ -1647,6 +1648,13 @@ export class DuelScreen {
       this.activeBlockerForAssign, reason);
     const automatic = dec?.kind === 'priority' && dec.seat === 'player' && !this.fullControl && this.shouldSmartAutoPass(dec);
     const waiting = advancing || dec?.seat === 'opponent' || automatic;
+    // Keep the entire last stop stable while automatic exchanges repaint the table.
+    const autoPayment = dec?.kind === 'choose_mana_payment' && !dec.canCancel && !this.fullControl &&
+      isUnambiguousManaPayment(dec.remainingCost, dec.availablePool);
+    if (this.observing || (!waiting && !autoPayment && dec?.seat === 'player' && dec.kind !== 'mulligan')) {
+      const { phase, step, activeSeat, turnNumber } = view;
+      this.ribbonStop = { phase, step, activeSeat, turnNumber };
+    }
     this.waitSince = waiting ? this.waitSince ?? performance.now() : null;
     // Keep a continuous animation through short passes without delaying any decision.
     const waitDelay = this.waitSince == null ? 0 : 280 - (performance.now() - this.waitSince);
@@ -1731,6 +1739,7 @@ export class DuelScreen {
     const stack = stackEntries(view, item => this.describeSpellTargets(item, view),
       activeTargetReq, this.selectedTargetsByReq[this.targetRequirementIndex] ?? []);
     const targeting = isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq);
+    const ribbon = phaseControl(this.ribbonStop, this.phaseStops, this.fullControl, waiting || autoPayment);
     const stackScroll = this.boardShell.querySelector('.sh-stack-cascade')?.scrollTop;
 
     const profile = (seat: SeatId) => {
@@ -1775,7 +1784,7 @@ export class DuelScreen {
 
           ${profile('player')}
           <div class="sh-controls-dock">
-            ${isTargeting ? '<button class="sh-bevel-btn sh-bevel-btn--done" disabled>Choose target</button>' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
+            ${isTargeting ? ribbon : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
           </div>
         </aside>
 
@@ -1791,9 +1800,9 @@ export class DuelScreen {
           <div class="sh-felt-status-bar">
             ${targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
             <div class="sh-felt-turn-info">
-              ${phaseControl(view, this.fullControl)}
+              ${isTargeting ? '' : ribbon}
               <div class="sh-turn-notice" role="status">
-                ${combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : wait)}
+                ${waiting ? wait : combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : '')}
                 ${this.canUndoManaNow() ? `<button type="button" class="sh-bevel-btn" data-action="undo-mana"
                   aria-label="Undo mana" title="Undo Mana (Z)">Undo <span class="sh-key-hint">[Z]</span></button>` : ''}
               </div>
@@ -1831,7 +1840,7 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${isTargeting ? '<button class="sh-bevel-btn sh-phone-primary-btn" disabled>Target</button>' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+              ${isTargeting ? ribbon : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
             </div>
           </div>
 

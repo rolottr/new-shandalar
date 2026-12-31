@@ -386,8 +386,12 @@ export function tuckAttachments(
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'sh-aura-more';
-  more.textContent = `Auras ×${cards.length}`;
-  more.setAttribute('aria-label', `${more.textContent} on ${host.cardName}`);
+  const count = document.createElement('span');
+  count.className = 'sh-aura-title';
+  count.textContent = `×${cards.length}`;
+  more.append(count);
+  more.setAttribute('aria-label', `Choose among ${cards.length} Auras on ${permanentLabel(host, battlefield)}`);
+  if (cards.length > 1) faces.push(mountCardFace(more, cards[0].card, 'tile'));
   bindPilePicker(more, row, `Auras on ${host.cardName}`);
   for (const { card, parent } of cards) {
     const button = document.createElement('button');
@@ -403,7 +407,11 @@ export function tuckAttachments(
     button.setAttribute('aria-label', button.title);
     const title = document.createElement('span');
     title.className = 'sh-aura-title';
-    title.textContent = permanentLabel(card, battlefield) + (parent === host ? '' : ' on ' + permanentLabel(parent, battlefield));
+    title.textContent = card.cardName;
+    const details = document.createElement('span');
+    details.textContent = permanentLabel(card, battlefield).slice(card.cardName.length) +
+      (parent === host ? '' : ' on ' + permanentLabel(parent, battlefield));
+    title.append(details);
     button.append(title);
     faces.push(mountCardFace(button, card, 'tile'));
     bind(button, card);
@@ -643,6 +651,32 @@ export function createLandStackElement(
 // Classic 1997 Card Zoom Modal (Phone tap-to-zoom / right-click pinned inspect)
 // ---------------------------------------------------------------------------
 
+// Vector faces load asynchronously and use a fixed printing area. Fit their
+// lettering after mount and rotation, with full-size text available separately.
+function fitInspectionText(face: HTMLElement): () => void {
+  const fit = () => {
+    if (!face.offsetWidth) return;
+    for (const text of face.querySelectorAll<HTMLElement>('.sh-vface-title, .sh-vface-type, .sh-vface-rulesbox')) {
+      text.style.removeProperty('font-size');
+      let size = parseFloat(getComputedStyle(text).fontSize);
+      while (size > 5 && (text.scrollHeight > text.clientHeight || text.scrollWidth > text.clientWidth)) {
+        size -= 0.5;
+        text.style.fontSize = size + 'px';
+      }
+    }
+  };
+  const resize = new ResizeObserver(fit);
+  resize.observe(face);
+  const changes = new MutationObserver(fit);
+  changes.observe(face, { childList: true, subtree: true });
+  document.fonts.addEventListener('loadingdone', fit);
+  return () => {
+    resize.disconnect();
+    changes.disconnect();
+    document.fonts.removeEventListener('loadingdone', fit);
+  };
+}
+
 export class CardInspectorPopover {
   private readonly root: HTMLElement;
   private readonly onVisibilityChange?: (open: boolean) => void;
@@ -652,6 +686,7 @@ export class CardInspectorPopover {
   private previousActiveElement: HTMLElement | null = null;
   private faceHandle: CardFaceHandle | null = null;
   private showSeq = 0;
+  private stopFitting?: () => void;
   private removeLiftFocusGuard: (() => void) | null = null;
 
   constructor(
@@ -695,6 +730,7 @@ export class CardInspectorPopover {
     chooseCopy?: () => void,
   ): void {
     const seq = ++this.showSeq;
+    this.stopFitting?.();
     this.faceHandle?.dispose();
     this.faceHandle = null;
 
@@ -705,8 +741,8 @@ export class CardInspectorPopover {
     const oracle = cardArtLoader.getOracleText(card.cardName) ?? '';
     const perm = isPermanent(card) ? card : null;
     const statusLine = formatLivePermanentStatus(perm, entry, this.battlefield?.());
-    const power = perm?.power ?? entry?.power;
-    const toughness = perm?.toughness ?? entry?.toughness;
+    const power = entry?.power ?? perm?.power;
+    const toughness = entry?.toughness ?? perm?.toughness;
 
     if (!this.isOpen) {
       this.previousActiveElement =
@@ -717,31 +753,36 @@ export class CardInspectorPopover {
     this.isOpen = true;
     this.root.hidden = false;
 
+    this.root.setAttribute('aria-label', card.cardName);
     this.root.innerHTML = `
       <div class="sh-zoom-modal stone-frame">
         <div class="sh-zoom-modal-bar">
-          <span class="sh-zoom-modal-title">${escapeHtml(card.cardName)}</span>
+          <button type="button" class="sh-bevel-btn" data-read-oracle aria-pressed="false">Oracle text</button>
           ${chooseCopy ? '<button type="button" class="sh-bevel-btn" data-choose-copy>Choose copy</button>' : ''}
-          <button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-close-zoom="true" aria-label="Close">Close</button>
+          <button type="button" class="sh-bevel-btn" data-close-zoom="true">Close</button>
         </div>
-        <div class="sh-zoom-modal-body">
-          <div class="sh-zoom-modal-card stone-inset">
-            <div class="sh-zoom-modal-face" data-zoom-modal-face="true"></div>
+        <div class="sh-zoom-modal-face" data-zoom-modal-face="true"></div>
+        <div class="sh-zoom-modal-meta parchment-panel" hidden>
+          <div class="sh-zoom-meta-head"><strong>${escapeHtml(card.cardName)}</strong>${renderManaCostHtml(manaCost, 'sm')}</div>
+          <div class="sh-zoom-meta-type">${escapeHtml(typeLine)}
+            ${power != null && toughness != null ? ` · ${escapeHtml(String(power))}/${escapeHtml(String(toughness))}` : ''}
           </div>
-          <div class="sh-zoom-modal-meta parchment-panel">
-            <div class="sh-zoom-meta-head">
-              <strong>${escapeHtml(card.cardName)}</strong>
-              ${renderManaCostHtml(manaCost, 'sm')}
-            </div>
-            <div class="sh-zoom-meta-type">${escapeHtml(typeLine)}
-              ${power != null && toughness != null ? `<strong> · ${escapeHtml(String(power))}/${escapeHtml(String(toughness))}</strong>` : ''}
-            </div>
-            <div class="sh-zoom-meta-oracle" data-zoom-oracle="true"${oracle ? '' : ' hidden'}>${oracle ? renderOracleTextHtml(oracle) : ''}</div>
-            ${statusLine ? `<div class="sh-zoom-meta-status">${escapeHtml(statusLine)}</div>` : ''}
-          </div>
+          <div class="sh-zoom-meta-oracle" data-zoom-oracle="true">${oracle ? renderOracleTextHtml(oracle) : ''}</div>
         </div>
+        ${statusLine ? `<div class="sh-zoom-meta-status">${escapeHtml(statusLine)}</div>` : ''}
       </div>
     `;
+
+    const read = this.root.querySelector<HTMLButtonElement>('[data-read-oracle]')!;
+    const meta = this.root.querySelector<HTMLElement>('.sh-zoom-modal-meta')!;
+    const faceHost = this.root.querySelector<HTMLElement>('[data-zoom-modal-face]')!;
+    read.addEventListener('click', () => {
+      faceHost.hidden = !faceHost.hidden;
+      meta.hidden = !faceHost.hidden;
+      read.setAttribute('aria-pressed', String(faceHost.hidden));
+      read.textContent = faceHost.hidden ? 'Show card' : 'Oracle text';
+      read.closest('.sh-zoom-modal')!.scrollTop = 0;
+    });
 
     const model: CardFaceModel = {
       cardName: card.cardName,
@@ -751,15 +792,13 @@ export class CardInspectorPopover {
       typeLine,
       manaCost,
       oracleText: oracle || undefined,
-      power: perm?.power ?? entry?.power ?? null,
-      toughness: perm?.toughness ?? entry?.toughness ?? null,
+      power: power ?? null,
+      toughness: toughness ?? null,
       keywords: perm?.keywords.length ? perm.keywords : entry?.keywords,
     };
 
-    const faceHost = this.root.querySelector<HTMLElement>('[data-zoom-modal-face]');
-    if (faceHost) {
-      this.faceHandle = mountCardFace(faceHost, model, 'inspect');
-    }
+    this.stopFitting = fitInspectionText(faceHost);
+    this.faceHandle = mountCardFace(faceHost, model, 'inspect');
 
     if (!oracle) {
       void cardArtLoader.ensureDisplayRulesLoaded().then(() => {
@@ -813,6 +852,8 @@ export class CardInspectorPopover {
   hide(): void {
     const wasOpen = this.isOpen;
     this.showSeq += 1;
+    this.stopFitting?.();
+    this.stopFitting = undefined;
     this.removeLiftFocusGuard?.();
     this.removeLiftFocusGuard = null;
     this.faceHandle?.dispose();
@@ -851,6 +892,7 @@ export class CardInspectorPopover {
   }
 
   destroy(): void {
+    this.stopFitting?.();
     this.removeLiftFocusGuard?.();
     this.removeLiftFocusGuard = null;
     this.faceHandle?.dispose();
@@ -871,16 +913,14 @@ export function formatLivePermanentStatus(
   if (perm.power !== null && perm.toughness !== null) {
     const baseP = entry?.power != null ? Number(entry.power) : perm.power;
     const baseT = entry?.toughness != null ? Number(entry.toughness) : perm.toughness;
-    if (
-      perm.damageMarked > 0 ||
-      (!Number.isNaN(baseP) && perm.power !== baseP) ||
-      (!Number.isNaN(baseT) && perm.toughness !== baseT)
-    ) {
+    if (perm.power !== baseP || perm.toughness !== baseT) {
       parts.push(`Live P/T ${perm.power}/${perm.toughness}`);
     }
   }
   if (perm.damageMarked > 0) parts.push(`${perm.damageMarked} dmg`);
   if (perm.tapped) parts.push('Tapped');
+  if (perm.attackingSeat) parts.push('Attacking');
+  if (perm.blockingIds?.length) parts.push('Blocking');
   if (perm.summoningSick && perm.power !== null) parts.push('Summoning Sickness');
   if (perm.regenerationShields > 0) parts.push(`Regen ×${perm.regenerationShields}`);
   for (const [ct, n] of Object.entries(perm.counters)) {
@@ -888,7 +928,7 @@ export function formatLivePermanentStatus(
   }
   const host = perm.attachedToId && battlefield.find((p) => p.objectId === perm.attachedToId);
   const label = permanentLabel(perm, battlefield);
-  if (label !== perm.cardName) parts.unshift(label);
+  if (label !== perm.cardName) parts.unshift(label.slice(perm.cardName.length).trim());
   if (host) parts.push(`Attached to ${permanentLabel(host, battlefield)} · ${perm.controller === 'player' ? 'Your Aura' : 'Foe’s Aura'}`);
   const attachedNames = battlefield.filter((p) => p.attachedToId === perm.objectId).map(p => permanentLabel(p, battlefield));
   if (attachedNames.length > 0) {

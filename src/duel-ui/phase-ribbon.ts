@@ -316,7 +316,7 @@ export function playOverride(key: string, stops: Set<string>): 'auto' | 'play' |
   return null;
 }
 
-function stopMode(key: string, step: StepId, stops: Set<string>) {
+function stopMode(key: string, step: StepId, stops: Set<string>): keyof typeof labels {
   if (stops.has(key)) return 'always';
   if (settingFor(key, stops) === beforeBlocks) return 'attacks';
   return playOverride(key, stops) ?? (playWindow(step, key.startsWith('player:')) ? 'play' : 'auto');
@@ -335,23 +335,46 @@ export function changeStopMode(key: string, mode: string, stops: Set<string>): v
   saveStops(stops);
 }
 
-export function phaseControl(view: ObservableDuelView, hold: boolean): string {
-  const [id, , label, name = label] = currentStep(view);
-  const seat = view.activeSeat === 'player' ? 'You' : 'Foe';
-  const title = `Turn ${view.turnNumber} · ${seat} · ${name}${hold ? ' · Holding priority' : ''} · Edit phase stops`;
-  return `<button type="button" class="sh-turn-step sh-phase-step" data-phase-stop="${stopKey(view)}"
-    data-action="phase-stops" aria-haspopup="dialog" aria-label="${title}" title="${title}">
-    ${icons[id]}
-    <span><span class="sh-phase-turn">T${view.turnNumber} · ${seat}${hold ? ' · Hold' : ''}</span>
-      <strong>${label} ▾</strong></span>
-  </button>`;
+export type RibbonStop = Pick<ObservableDuelView, 'phase' | 'step' | 'activeSeat' | 'turnNumber'>;
+
+const combatSteps = track.filter(([, step]) => step.endsWith('combat') || step.endsWith('damage') ||
+  step === 'declare_attackers' || step === 'declare_blockers');
+
+export function phaseControl(stop: RibbonStop | null, stops: Set<string>, hold: boolean, waiting: boolean): string {
+  const seat = stop?.activeSeat ?? 'player';
+  const combat = stop?.phase === 'combat';
+  const current = stop && currentStep(stop);
+  const whose = seat === 'player' ? 'You' : 'Foe';
+  const context = stop ? `T${stop.turnNumber} · ${whose}` : '';
+  const title = [waiting && 'Advancing · Last stop', context, current?.[3] ?? current?.[2],
+    hold && 'Holding priority', 'Edit phase stops'].filter(Boolean).join(' · ');
+  const cells = track.map(phase => {
+    const [id, step, label, name = label] = phase;
+    const battle = combatSteps.includes(phase);
+    if (!combat && battle && id !== 'BEG') return '';
+    const active = phase === current;
+    const key = seat + ':' + id;
+    const modes = !combat && battle
+      ? new Set(combatSteps.map(([code, step]) => stopMode(seat + ':' + code, step, stops)))
+      : new Set([stopMode(key, step, stops)]);
+    const marks = [...modes].filter(mode => mode !== 'auto').map(mode =>
+      `<i class="sh-stop-mark" data-mode="${mode}">${mode === 'attacks' ? '?' : mode === 'play' ? '◆' : 'Ⅱ'}</i>`).join('');
+    return `<span class="sh-phase-step${battle ? ' is-battle' : ''}${active ? ' is-current' : ''}"
+      data-phase-stop="${key}" title="${name} · ${[...modes].map(mode => labels[mode]).join(' / ')}"
+      ${active && !waiting ? 'aria-current="step"' : ''}>
+      ${icons[id]}${active ? `<span class="sh-phase-label"><span class="sh-phase-turn">${context}${hold ? ' ✋' : ''}</span>${label}</span>` : ''}
+      <span class="sh-stop-marks">${marks}</span>
+    </span>`;
+  }).join('');
+  return `<button type="button" class="sh-turn-step sh-phase-ribbon${combat ? ' is-combat' : ''}"
+    data-action="phase-stops" aria-haspopup="dialog" aria-label="${title}" title="${title}">${cells}</button>`;
 }
 
 export function phaseSettings(view: ObservableDuelView, stops: Set<string>, hold: boolean): string {
   const current = stopKey(view);
   return `<div class="sh-stop-settings">
     <button type="button" class="sh-bevel-btn" data-action="toggle-fc" aria-pressed="${hold}">Hold Priority · ${hold ? 'On' : 'Off'}</button>
-    <p>Always pauses at the step. If playable waits for a play. If attacked pauses before you block.
+    <p>Ⅱ Always pauses at the step. ◆ If playable waits for a play. ? If attacked pauses before you block.
       Auto-pass skips plays, including lands. Responses and required choices still wait. Hold Priority overrides auto-pass.</p>
     <div class="sh-stop-grid"><span>Step</span><strong>Yours</strong><strong>Foe</strong>
     ${track.map(([id, step, label]) => `<span class="sh-phase-step" data-phase-stop="player:${id}">${icons[id]}${label}</span>${['player', 'opponent'].map(seat => {

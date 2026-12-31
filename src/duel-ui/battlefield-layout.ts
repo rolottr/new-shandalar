@@ -20,16 +20,20 @@ function readGroups(seat: HTMLElement) {
 }
 type Group = ReturnType<typeof readGroups>[number];
 
-const auraHeight = (count: number) => count * (HIT + 3) - 3;
+const MIN_PEEK = 30;
+const FULL_FACE = Math.ceil(HIT * 7 / 5);
 
-function sizeGroup(group: Group, height: number, limit: number, fold: boolean, reserveRotation = false) {
+function sizeGroup(group: Group, height: number, limit: number, reserveRotation = false) {
   const square = reserveRotation && group.creature;
-  const face = Math.min(limit, group.tapped && !square ? Math.floor(height * 7 / 5) : height);
+  const minHost = Math.max(HIT, Math.min(FULL_FACE, height - MIN_PEEK));
+  const folded = group.count > 1 && height < minHost + group.count * MIN_PEEK;
+  const layers = folded ? 1 : group.count;
+  const peek = layers ? Math.max(0, Math.min(42, Math.floor((height - minHost) / layers))) : 0;
+  const available = height - layers * peek;
+  const face = Math.min(limit, group.tapped && !square ? Math.floor(available * 7 / 5) : available);
   const width = Math.max(HIT, group.tapped ? face : Math.ceil(face * 5 / 7));
-  const folded = fold || auraHeight(group.count) > height;
-  const edge = !group.count ? 0 : folded ? 54 : 114;
-  const inset = square ? (face - width) / 2 : 0;
-  return { ...group, face, width: width + edge + 2 * inset, folded, edge, inset };
+  const inset = square ? Math.max(0, (face - width) / 2) : 0;
+  return { ...group, face, width: width + 2 * inset, folded, peek, layers, inset };
 }
 type Tile = ReturnType<typeof sizeGroup>;
 
@@ -50,15 +54,17 @@ function wrap(tiles: Tile[], width: number, separateLands: boolean) {
 }
 
 function fitRows(groups: Group[], room: number, height: number, permLimit: number, landLimit: number) {
-  const maxRows = Math.max(1, Math.floor((height + GAP - 2 * INSET) / (HIT + GAP)));
+  const enchanted = groups.some(group => group.count);
+  const minimum = HIT + (enchanted ? MIN_PEEK : 0);
+  const maxRows = Math.max(1, Math.floor((height + GAP - 2 * INSET) / (minimum + GAP)));
   const both = groups.some(g => g.land) && groups.some(g => !g.land);
   // Try the largest faces first. On short tables let lands share the last
   // row before resorting to horizontal overflow.
   const rowHeight = (n: number) => Math.max(HIT, Math.floor((height - 2 * INSET + GAP) / n) - GAP);
-  const size = (n: number, cap = permLimit, fold = false) => groups.map(group =>
-    sizeGroup(group, rowHeight(n), Math.min(cap, group.land ? landLimit : permLimit), fold));
-  const shrinkToFit = (n: number, minFace: number, fold: boolean) => {
-    const rows = (cap: number) => wrap(size(n, cap, fold), room, false);
+  const size = (n: number, cap = permLimit) => groups.map(group =>
+    sizeGroup(group, rowHeight(n), Math.min(cap, group.land ? landLimit : permLimit)));
+  const shrinkToFit = (n: number, minFace: number) => {
+    const rows = (cap: number) => wrap(size(n, cap), room, false);
     if (rows(minFace).length > n) return null;
     let lo = minFace;
     let hi = permLimit;
@@ -69,35 +75,36 @@ function fitRows(groups: Group[], room: number, height: number, permLimit: numbe
     }
     return rows(lo);
   };
-  const fullHitFace = Math.ceil(HIT * 7 / 5);
-  for (let n = both && height >= 158 ? 2 : 1; n <= maxRows; n++) {
+  const needsSpace = groups.some(group => group.count > 1 && FULL_FACE + group.count * MIN_PEEK > rowHeight(2));
+  const split = both && !needsSpace && (enchanted ? rowHeight(2) >= FULL_FACE + MIN_PEEK : height >= 158);
+  for (let n = split ? 2 : 1; n <= maxRows; n++) {
     const tiles = size(n);
     const separate = wrap(tiles, room, true);
     if (separate.length <= n) return separate;
     // On a mixed row, leave room for creatures to turn sideways in place
     // if we can keep full touch targets and the same number of rows.
     const heightPerRow = rowHeight(n);
-    if (both && heightPerRow >= fullHitFace) {
+    if (both && heightPerRow >= FULL_FACE) {
       const reserved = groups.map(group => sizeGroup(group, heightPerRow,
-        group.land ? landLimit : permLimit, false, true));
+        group.land ? landLimit : permLimit, true));
       const stable = wrap(reserved, room, false);
       if (stable.length <= n) return stable;
     }
     const mixed = wrap(tiles, room, false);
     if (mixed.length <= n) return mixed;
     // Keep resolved art exposed if the next row would force a picker.
-    if (tiles.some(tile => !tile.folded && auraHeight(tile.count) > rowHeight(n + 1))) {
-      const expanded = shrinkToFit(n, fullHitFace, false);
+    if (tiles.some(tile => !tile.folded && tile.count > 1 && FULL_FACE + tile.count * MIN_PEEK > rowHeight(n + 1))) {
+      const expanded = shrinkToFit(n, Math.max(FULL_FACE, Math.ceil(permLimit * .85)));
       if (expanded) return expanded;
     }
   }
 
   // Smaller faces still get a full 44px slot.
-  const compact = shrinkToFit(maxRows, HIT, false) ?? shrinkToFit(maxRows, HIT, true);
+  const compact = shrinkToFit(maxRows, HIT);
   if (compact) return compact;
 
   // Minimize excess width while keeping each whole host on one row.
-  const tiles = size(maxRows, fullHitFace);
+  const tiles = size(maxRows, FULL_FACE);
   let lo = room;
   let hi = tiles.reduce((sum, tile) => sum + tile.width + GAP, 0);
   while (lo < hi) {
@@ -125,16 +132,16 @@ function packSeat(seat: HTMLElement, width: number, height: number) {
   const pitch = (height + GAP - 2 * INSET) / rows.length;
   rows.forEach((row, i) => {
     let x = INSET + Math.floor((contentWidth - widths[i]) / 2);
-    for (const { element, slot, auras, face, width, folded, edge, tapped, inset } of row) {
+    for (const { element, slot, auras, face, width, folded, peek, layers, tapped, inset } of row) {
       element.style.left = x + inset + 'px';
       element.style.top = Math.round(INSET + i * pitch + (pitch - GAP) / 2) + 'px';
       slot.style.setProperty('--face-h', face + 'px');
       const visibleH = Math.max(HIT, tapped ? face * 5 / 7 : face);
-      const caption = slot.dataset.name && (tapped || face < 110) && pitch - GAP >= visibleH + 30;
-      slot.classList.toggle('has-caption', !!caption && (width - edge - 2 * inset >= 75 || row.length === 1));
+      const caption = slot.dataset.name && (tapped || face < 110) && pitch - GAP >= visibleH + layers * peek + 30;
+      slot.classList.toggle('has-caption', !!caption && (width - 2 * inset >= 75 || row.length === 1));
       slot.style.setProperty('--caption-w', row.length === 1 ? '158px' : '100%');
       if (auras) {
-        element.style.setProperty('--edge-w', edge + 'px');
+        element.style.setProperty('--aura-peek', peek + 'px');
         if (folded !== (auras.popover != null)) {
           const focus = element.contains(document.activeElement);
           auras.popover = folded ? 'auto' : null;
