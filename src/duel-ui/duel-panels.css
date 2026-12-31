@@ -259,3 +259,38 @@
   .sh-stack-summary strong span { display: block; }
   .sh-stack-summary strong span::before { content: none; }
 }
+
+.sh-intent { max-width: 460px; line-height: 1.35; }
+.sh-intent-rules {
+  padding: 10px 12px;
+  background: #e6d6b4;
+  color: #281a10;
+  text-shadow: none;
+  border: 2px ridge #b6965f;
+}
+.sh-intent-rules p { margin: 0; }
+.sh-intent-rules p + p { margin-top: 6px; }
+.sh-repeat-count { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.sh-repeat-count input {
+  width: 90px;
+  height: 44px;
+  background: #1c130e;
+  color: #ffe2aa;
+  text-align: center;
+  font: bold 18px var(--sh-font-num);
+  border: 1px solid #bc995e;
+}
+.sh-duel-root .sh-intent button, .sh-duel-root [data-choose-copy] { min-width: 80px; min-height: 44px; }
+
+.sh-stack-entry[data-stack-legal=true], .sh-duel-panel .sh-stack-row.is-stack-target {
+  border-color: #ffe493;
+  box-shadow: inset 0 0 0 2px #edae44;
+}
+.sh-stack-row.is-stack-target [data-pick-target], .sh-target-bar [data-open-panel=stack] {
+  background: linear-gradient(#815226, #502b0d);
+  border-color: #f8d283;
+  color: #fff7db;
+  font: bold 15px var(--sh-font-num);
+}
+.sh-stack-row.is-stack-target [data-inspect-card] { color: #ffe3a2; font: bold 13px var(--sh-font-body); }
+.sh-duel-root.is-targeting-mode .sh-preview-target { outline: none; box-shadow: none; }

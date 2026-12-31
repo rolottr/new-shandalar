@@ -1,7 +1,52 @@
-import type { ObservableDuelView, ObservableStackItem, ObjectId, TargetRequirement } from '../contracts/duel-port';
+import type { DuelDecision, LegalActionOption, ObservableDuelView, ObservableStackItem, ObjectId, TargetRequirement } from '../contracts/duel-port';
 import type { DuelAnteInfo } from './duel-screen';
 import { cardArtLoader, renderCardFacePlaceholderHtml } from '../cards';
-import { escapeHtml, renderOracleTextHtml } from './card-view';
+import { escapeHtml, permanentLabel, renderOracleTextHtml } from './card-view';
+
+type NumberChoice = Extract<DuelDecision, { kind: 'choose_x_value' }>;
+
+export function isRepeatChoice(dec: DuelDecision | null): dec is NumberChoice & { sourceName: 'LoopRepeat' } {
+  return dec?.kind === 'choose_x_value' && dec.seat === 'player' && !dec.sourceId && dec.sourceName === 'LoopRepeat';
+}
+
+function abilityRules(name: string): string {
+  const lines = cardArtLoader.getOracleText(name)?.split('\n').filter(line => line.includes(':')) ?? [];
+  return renderOracleTextHtml(lines.join('\n'));
+}
+
+export function abilityPanel(name: string, actions: readonly LegalActionOption[]): string {
+  const single = actions.length === 1;
+  return `<div class="sh-modal-backdrop">
+    <div class="sh-modal stone-frame sh-intent" role="dialog" aria-modal="true" aria-labelledby="ability-title">
+      <h2 class="sh-modal-title" id="ability-title">${single ? 'Activate' : 'Choose an ability for'} ${escapeHtml(name)}?</h2>
+      <div class="sh-intent-rules">${abilityRules(actions[0].cardName ?? name)}</div>
+      <p class="sh-modal-sub">Activating can pay costs immediately.</p>
+      <div class="sh-modal-actions">
+        <button type="button" class="sh-bevel-btn" data-action="cancel-cast">Cancel</button>
+        ${actions.map(a => `<button type="button" class="sh-bevel-btn sh-bevel-btn--primary"
+          data-ability-action="${escapeHtml(a.actionId)}">${single && a.kind === 'activate_ability' ? 'Activate' : escapeHtml(a.description)}</button>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+export function repeatPanel(choice: NumberChoice, lastAbility?: string): string {
+  const min = Math.max(1, choice.minX);
+  return `<div class="sh-modal-backdrop">
+    <div class="sh-modal stone-frame sh-intent" role="dialog" aria-modal="true" aria-labelledby="repeat-title">
+      <h2 class="sh-modal-title" id="repeat-title">Repeat the sequence?</h2>
+      <p>Previous actions stand. Each repeat reuses the same choices and pays the costs again while legal.</p>
+      ${lastAbility ? `<div class="sh-intent-rules"><strong>Last activation · ${escapeHtml(lastAbility)}</strong>${abilityRules(lastAbility)}</div>` : ''}
+      ${choice.maxX >= min ? `<label class="sh-repeat-count">Additional repeats (${min}–${choice.maxX})
+        <input type="number" inputmode="numeric" min="${min}" max="${choice.maxX}" value="${min}" required data-repeat-count>
+      </label>` : ''}
+      <div class="sh-modal-actions">
+        ${choice.minX === 0 ? '<button type="button" class="sh-bevel-btn" data-action="end-repeat">Stop repeating</button>' : ''}
+        ${choice.maxX >= min ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="repeat">Repeat</button>' : ''}
+      </div>
+    </div>
+  </div>`;
+}
 
 export type DuelPanel = 'stack' | 'ante' | 'rules' | 'targets';
 
@@ -60,9 +105,7 @@ export function stackEntries(
       : cardArtLoader.getEntry(cardName)?.typeLine?.includes('Aura') ? 'Aura spell' : 'Spell';
     const number = view.stack.length - index;
     const source = kind !== 'spell' && view.battlefield.find(p => p.objectId === item.sourceId);
-    const duplicate = source && view.battlefield.some(p => p !== source && p.cardName === source.cardName);
-    const sourceLabel = duplicate ? ' #' + source.objectId.replace(/^obj_/, '') : '';
-    const name = cardName + sourceLabel + (item.xValue == null ? '' : ` (X=${item.xValue})`);
+    const name = (source ? permanentLabel(source, view.battlefield) : cardName) + (item.xValue == null ? '' : ` (X=${item.xValue})`);
     const controller = item.controller === 'player' ? 'You' : 'Foe';
     const caption = `#${number} · ${controller} · ${type}${item.isCopy ? ' · Copy' : ''}`;
     return {
@@ -96,7 +139,7 @@ export function stackDock(entries: StackEntry[]): string {
   const [top, ...rest] = entries;
   const inspect = (entry: StackEntry) => `type="button" data-inspect-card="${escapeHtml(entry.cardName)}"
     data-object-id="${escapeHtml(entry.objectId)}" aria-haspopup="dialog"
-    aria-label="Inspect ${escapeHtml(entry.caption + ' ' + entry.name)}"`;
+    data-stack-legal="${!!entry.legal}" aria-label="Inspect ${escapeHtml(entry.caption + ' ' + entry.name)}"`;
   return `<div class="sh-zoom-dock sh-stack-dock" data-stack-rail aria-label="Spell stack">
     <button type="button" class="sh-bevel-btn sh-stack-list" data-open-panel="stack" aria-haspopup="dialog">
       Stack (${entries.length}) · View all
@@ -118,12 +161,14 @@ export function stackDock(entries: StackEntry[]): string {
 }
 
 export function stackPanel(entries: StackEntry[]): string {
-  return panel(`Stack (${entries.length})`, entries.map((entry, index) => `
-    <div class="sh-stack-row stone-inset">
+  const title = entries.some(e => e.legal) ? 'Choose stack target' : `Stack (${entries.length})`;
+  return panel(title, entries.map((entry, index) => `
+    <div class="sh-stack-row stone-inset${entry.legal ? ' is-stack-target' : ''}">
       <button type="button" data-inspect-card="${escapeHtml(entry.cardName)}"
         data-choice-key="stack:${escapeHtml(entry.objectId)}" aria-haspopup="dialog"
         aria-label="Inspect #${entry.number} ${escapeHtml(entry.name)}">
         ${renderCardFacePlaceholderHtml({ cardName: entry.cardName }, 'hand')}
+        ${entry.legal ? '<span>Inspect</span>' : ''}
       </button>
       <div>
         <small>${index ? '' : 'Next · '}${escapeHtml(entry.caption)}</small>

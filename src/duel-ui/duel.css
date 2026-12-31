@@ -8,7 +8,7 @@
 .sh-duel-root {
   --sh-font-title: 'Goudy Medieval', 'Magic Medieval', 'Cinzel', Georgia, serif;
   --sh-font-body: 'MPlantin', Georgia, 'Palatino Linotype', 'Times New Roman', serif;
-  --sh-font-num: 'MPlantin', Georgia, 'Palatino Linotype', 'Times New Roman', serif;
+  --sh-font-num: 'Times New Roman', Times, serif;
 
   --sh-bevel-hi: var(--bevel-hi, #9a8868);
   --sh-bevel-lo: var(--bevel-lo, #18130d);
@@ -283,7 +283,7 @@
 .sh-bevel-btn--done {
   width: 100%;
   min-height: 34px;
-  height: 34px;
+  height: 44px;
   font-size: 0.84rem;
   letter-spacing: 0.05em;
 }
@@ -1080,7 +1080,18 @@
   font-family: var(--sh-font-body);
   font-style: italic;
   /* A fast pass replaces this node before the message becomes visible. */
-  animation: sh-show-wait 100ms linear backwards;
+  animation: sh-show-wait 100ms var(--wait-delay) linear backwards;
+}
+.sh-pass-placeholder { animation: sh-hide-pass 0s var(--wait-delay) forwards; }
+@keyframes sh-hide-pass { to { visibility: hidden; } }
+.sh-bevel-btn.is-waiting { position: relative; }
+.sh-bevel-btn.is-waiting::after {
+  content: 'Wait…';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: sh-show-wait 100ms var(--wait-delay) linear backwards;
 }
 @keyframes sh-show-wait {
   from { visibility: hidden; opacity: 0; }
@@ -2290,6 +2301,11 @@
 @media (max-height: 420px) {
   .sh-duel-root { --hand-max: 54px; }
 }
+.sh-card-slot.has-block[data-combat]::before {
+  background: #103955;
+  color: #e6f9ff;
+  border-color: #83d6ff;
+}
 .sh-card-slot[data-combat]::before {
   content: attr(data-combat);
   position: absolute;
@@ -2297,9 +2313,11 @@
   top: 0;
   left: 0;
   padding: 1px 3px;
-  background: #261b11;
+  border: 1px solid #ffc278;
+  border-radius: 2px;
+  background: #421e14;
   color: #ffe2aa;
-  font: bold 12px/1.2 var(--sh-font-num);
+  font: bold 13px/1.15 var(--sh-font-num);
   pointer-events: none;
 }
 .sh-target-bar-head .sh-bevel-btn { min-height: 36px; padding: 4px 8px; font-size: 0.8rem; }
@@ -2361,12 +2379,30 @@
   }
   .sh-zoom-rules p { margin: 0; }
 }
-@media (max-height: 480px) {
-  .sh-zoom-dock .sh-zoom-status.is-muted {
-    font-size: 0;
-  }
-  .sh-zoom-dock .sh-zoom-status.is-muted::before {
-    content: attr(data-card-name);
-    font-size: 0.74rem;
-  }
+@media (min-width: 601px) and (max-width: 1079px) and (min-height: 660px) {
+  .sh-duel-root { --perm-limit: 119px; --land-limit: 104px; }
+}
+.sh-compact-tools { display: none; }
+@media (min-width: 601px) and (max-width: 698px) {
+  .sh-felt-status-bar .sh-duel-tools { display: none; }
+  .sh-compact-tools { display: flex; flex: none; }
+  .sh-compact-tools .sh-duel-tools { margin-inline: auto; }
+}
+@container turn (min-width: 290px) and (max-width: 345px) {
+  .sh-combat-prompt [data-action="attack-all"] { width: auto; white-space: nowrap; }
+}
+.sh-duel-root :is(.sh-bevel-btn--done, .sh-phone-primary-btn, .sh-stack-list, .sh-combat-count,
+  .sh-stack-summary, .sh-phase-turn, .sh-x-display, .sh-stack-entry small, .sh-stack-row small) {
+  font-family: var(--sh-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.sh-duel-toast.is-important {
+  background: #381a10;
+  border: 1px solid #efb76e;
+  padding: 2px 5px;
+  color: #ffefbf;
+  font: bold 13px/1.15 var(--sh-font-num);
+}
+.sh-duel-root:has(.sh-battle-log, .sh-modal-backdrop, .sh-zoom-modal-backdrop:not([hidden])) .sh-duel-toast.is-important {
+  visibility: hidden;
 }

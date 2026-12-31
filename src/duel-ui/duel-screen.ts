@@ -94,7 +94,7 @@ import { SpellPreview } from './spell-preview';
 import { DUEL_SPEEDS, savedSpeed, saveSpeed, type DuelSpeedMode } from './pacing';
 import { duelTools, zoneButtons, zoneInspector, type ZonePanel } from './zones';
 import { pileTargetCards, renderCardChoices } from './card-choices';
-import { antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
+import { abilityPanel, isRepeatChoice, repeatPanel, antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
 import './feedback.css';
 import {
   changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride,
@@ -258,7 +258,7 @@ export class DuelScreen {
   private pausePanel: 'options' | 'stops' | 'combat' = 'options';
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private advancing = false;
-  private waitNotice: { label: string; since: number } | null = null;
+  private waitSince: number | null = null;
   private observing: {
     previous: ObservableDuelView | null;
     remaining: readonly ObservableDuelView[];
@@ -280,6 +280,7 @@ export class DuelScreen {
   private pendingDragTargetId: ObjectId | SeatId | null = null;
   private savedHandScrollLeft = 0;
   private handAnchorId: ObjectId | null = null;
+  private lastActivation?: string;
   private abilityPopoverObjectId: ObjectId | null = null;
   private pileModalState: ZonePanel | DuelPanel | null = null;
 
@@ -555,7 +556,9 @@ export class DuelScreen {
       if (pending.has(card.objectId)) this.stackTargetNames.set(card.objectId, card.cardName);
     }
     const events = result?.events ?? [];
-    if (this.view?.turnNumber !== nextView.turnNumber) this.root.querySelector('.sh-duel-toast')?.remove();
+    if (this.view?.turnNumber !== nextView.turnNumber) {
+      this.root.querySelector('.sh-duel-toast:not(.is-important)')?.remove();
+    }
     if (events.some(e => e.type === 'phase_changed')) {
       this.keepCurrentPriority = false;
       this.phaseProgress = 'pending';
@@ -603,6 +606,13 @@ export class DuelScreen {
       for (const card of nextView.battlefield) {
         if (card.attackingSeat || card.blockingIds?.length) this.combatants.set(card.objectId, card);
       }
+    }
+    // At attacker priority the port has not yet computed block legality. A direct
+    // transition to blocker priority with incoming attackers means no block choice.
+    if (this.view?.step === 'declare_attackers' && nextView.step === 'declare_blockers' &&
+        nextDecision?.kind === 'priority' && nextView.battlefield.some(p => p.attackingSeat === 'player')) {
+      this.showToast('No legal blockers', 'important');
+      this.battleLog.push({ seq: nextView.lastEventSeq, tone: 'damage', text: 'No legal blockers.' });
     }
     this.view = nextView;
     this.decision = nextDecision;
@@ -731,13 +741,11 @@ export class DuelScreen {
     }
     if (statusEl) {
       statusEl.dataset.cardName = target.cardName;
-      const entry = cardArtLoader.getEntry(target.cardName);
-      const fallbackType = target.typeLine ?? entry?.typeLine ?? '';
       if (target.statusLine) {
         statusEl.textContent = target.statusLine;
         statusEl.classList.remove('is-muted');
       } else {
-        statusEl.textContent = fallbackType || '\u00a0';
+        statusEl.textContent = target.cardName;
         statusEl.classList.add('is-muted');
       }
     }
@@ -791,6 +799,11 @@ export class DuelScreen {
         if (dec.canCancel && req0.legalTargetIds.includes(dragged)) {
           this.selectedTargetsByReq[0] = [dragged];
         }
+      }
+      const legal = dec.requirements[0]?.legalTargetIds;
+      if (legal?.length && !this.selectedTargetsByReq[0].length &&
+          legal.every(id => this.view?.stack.some(item => item.objectId === id))) {
+        this.pileModalState = 'stack';
       }
     } else if (!this.canCancelPlay || (dec.kind !== 'choose_x_value' && dec.kind !== 'choose_mode')) {
       this.pendingDragTargetId = null;
@@ -966,6 +979,7 @@ export class DuelScreen {
   private cancelPlay(): void {
     if (this.abilityPopoverObjectId) {
       this.abilityPopoverObjectId = null;
+      this.pendingDragTargetId = null;
       this.render();
       this.scheduleNextAutomaticStep();
     } else if (this.canCancelPlay) {
@@ -1331,7 +1345,7 @@ export class DuelScreen {
     if (!resuming || !this.battleLog.some(line => line.cardName === cardName && line.text === text)) {
       this.battleLog.push({ seq, cardName, text, tone: 'spell' });
     }
-    this.root.querySelector('.sh-duel-toast')?.remove();
+    this.root.querySelector('.sh-duel-toast:not(.is-important)')?.remove();
     if (foe) {
       this.spellPreview.enqueue({ cardName, description, targets, targetIds: item.targets, speed: this.speedMode });
     }
@@ -1345,15 +1359,30 @@ export class DuelScreen {
       if (ev.type === 'spell_cast') names.set(ev.objectId, ev.cardName);
       if (ev.type === 'stack_resolved' && ev.cardName) names.set(ev.stackObjectId, ev.cardName);
     }
-    const triggerSources = new Set(prior?.stack.filter(s => s.kind === 'triggered_ability').map(s => s.sourceId));
+    // The WASM bridge reports the source ID for ability resolutions. Other
+    // ports may report the stack entry ID. The topmost entry wins per source.
+    const byId = new Map<ObjectId, ObservableStackItem>();
+    for (const item of prior?.stack ?? []) {
+      byId.set(item.objectId, item);
+      if (item.kind !== 'spell') byId.set(item.sourceId, item);
+    }
+    const abilities = new Map<ObjectId, ObservableStackItem['kind']>();
+    for (const event of events) {
+      if (event.type === 'ability_triggered' || event.type === 'ability_activated') {
+        abilities.set(event.stackObjectId, event.type === 'ability_triggered' ? 'triggered_ability' : 'activated_ability');
+      }
+    }
     const resolutions = events.filter(e => e.type === 'stack_resolved' && !e.fizzled && !e.countered);
-    const resolved = resolutions.length === 1 && resolutions[0]?.type === 'stack_resolved' ? resolutions[0].cardName : null;
+    const resolution = resolutions.length === 1 ? resolutions[0] : null;
+    const resolved = resolution?.type === 'stack_resolved' ? resolution.cardName : null;
     const trigger = resolved && ['Venom', 'Thicket Basilisk', 'Cockatrice'].includes(resolved)
       && events.some(e => e.type === 'regenerated' || (e.type === 'zone_changed' && e.destroyed)) ? resolved : null;
+    const source = resolution?.type === 'stack_resolved' ? byId.get(resolution.stackObjectId) : undefined;
     const combat: string[] = [];
     const losses: string[] = [];
     let pause = 0;
     for (const ev of events) {
+      if (ev.type === 'turn_started' || ev.type === 'phase_changed' || ev.type === 'spell_cast') this.lastActivation = undefined;
       if (ev.type === 'spell_cast') {
         const item = nextView.stack.find(s => s.objectId === ev.objectId);
         this.recordSpell(ev.seq, item ?? {
@@ -1363,17 +1392,29 @@ export class DuelScreen {
         continue;
       }
       if (trigger && ev.type === 'stack_resolved' && ev.cardName === trigger) continue;
-      if (ev.type === 'ability_triggered') triggerSources.add(ev.sourceId);
-      const formatted = formatDuelEventLog(ev, names, trigger, triggerSources);
+      if (ev.type === 'ability_activated') this.lastActivation = names.get(ev.sourceId);
+      const ability = ev.type === 'stack_resolved'
+        ? byId.get(ev.stackObjectId)?.kind ?? abilities.get(ev.stackObjectId) : undefined;
+      const formatted = formatDuelEventLog(ev, names, trigger, ability);
       if (formatted) {
-        this.battleLog.push({ seq: ev.seq, ...formatted });
+        const entry = { seq: ev.seq, ...formatted };
+        this.battleLog.push(entry);
         if (!this.spellPreview.active && (ev.type === 'stack_resolved' || ev.type === 'regenerated' ||
             (trigger && ev.type === 'zone_changed' && ev.destroyed))) this.showToast(formatted.text, 'info');
         if (ev.type === 'combat_attackers_declared' || ev.type === 'combat_blockers_declared') {
           pause = 850;
         }
         if (ev.type === 'damage_dealt' && ev.isCombat) combat.push(formatted.text);
-        if (ev.type === 'zone_changed') losses.push(formatted.text);
+        if (ev.type === 'zone_changed') {
+          losses.push(formatted.text);
+          if (source?.controller === 'opponent' && ev.from === 'battlefield' && ev.controller === 'player' && ev.cardName) {
+            const result = ev.destroyed ? 'destroyed' : ev.to === 'exile' ? 'exiled'
+              : ev.to === 'hand' ? 'returned to hand' : 'left play';
+            const notice = `Foe’s ${source.cardName} · Your ${ev.cardName} ${result}`;
+            this.showToast(notice, 'important');
+            entry.text = `Foe’s ${source.cardName} · ${formatted.text}`;
+          }
+        }
       }
     }
     if (events.length && prior) {
@@ -1604,7 +1645,12 @@ export class DuelScreen {
     const isPlayerPriority = dec?.kind === 'priority' && dec.seat === 'player';
     const combat = combatPrompt(view, dec, this.combatants, this.selectedAttackerIds, this.selectedBlockerPairs,
       this.activeBlockerForAssign, reason);
-    const wait = this.renderWaitNotice(advancing ? 'Advancing…' : dec?.seat === 'opponent' ? 'Foe deciding…' : '');
+    const automatic = dec?.kind === 'priority' && dec.seat === 'player' && !this.fullControl && this.shouldSmartAutoPass(dec);
+    const waiting = advancing || dec?.seat === 'opponent' || automatic;
+    this.waitSince = waiting ? this.waitSince ?? performance.now() : null;
+    // Keep a continuous animation through short passes without delaying any decision.
+    const waitDelay = this.waitSince == null ? 0 : 280 - (performance.now() - this.waitSince);
+    const wait = waiting ? '<span class="sh-wait-notice">Advancing…</span>' : '';
 
     const previewCardId = this.hoveredHandCardId;
     let autoTapPlan: AutoTapPlan | null = null;
@@ -1714,21 +1760,22 @@ export class DuelScreen {
     };
 
     this.boardShell.innerHTML = `
-      <div class="sh-1997-layout">
+      <div class="sh-1997-layout" style="--wait-delay:${waitDelay}ms">
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
         <aside class="sh-stone-column stone-frame" aria-label="Card Zoom and Duel Controls">
           ${profile('opponent')}
+          <div class="sh-compact-tools">${duelTools(this.battleLogOpen, !!ante)}</div>
           ${stack.length ? stackDock(stack) : `<div class="sh-zoom-dock" data-left-zoom="true">
             <button type="button" class="sh-zoom-frame stone-inset" data-action="open-zoom" aria-label="Inspect card">
               <div class="sh-zoom-face" data-left-zoom-host="true" aria-label="${escapeHtml(this.activeZoom?.cardName ?? 'Card Preview')}"></div>
               <div class="sh-zoom-rules"></div>
             </button>
-            <div class="sh-zoom-status stone-inset${this.activeZoom?.statusLine ? '' : ' is-muted'}" data-left-zoom-status>${escapeHtml(this.activeZoom?.statusLine || this.activeZoom?.typeLine || '\u00a0')}</div>
+            <div class="sh-zoom-status stone-inset${this.activeZoom?.statusLine ? '' : ' is-muted'}" data-left-zoom-status>${escapeHtml(this.activeZoom?.statusLine || this.activeZoom?.cardName || '\u00a0')}</div>
           </div>`}
 
           ${profile('player')}
           <div class="sh-controls-dock">
-            ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
+            ${isTargeting ? '<button class="sh-bevel-btn sh-bevel-btn--done" disabled>Choose target</button>' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
           </div>
         </aside>
 
@@ -1784,7 +1831,7 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+              ${isTargeting ? '<button class="sh-bevel-btn sh-phone-primary-btn" disabled>Target</button>' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
             </div>
           </div>
 
@@ -1819,6 +1866,9 @@ export class DuelScreen {
       this.setLeftZoom(this.activeZoom);
     }
 
+    if (this.pileModalState === 'stack') {
+      this.modalHost.querySelector('.sh-stack-row:has([data-pick-target])')?.scrollIntoView({ block: 'nearest' });
+    }
     this.positionNotices();
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan, focusedHandId);
@@ -1927,31 +1977,17 @@ export class DuelScreen {
     }
   };
 
-  private renderWaitNotice(label: string): string {
-    if (!label) {
-      this.waitNotice = null;
-      return '';
-    }
-
-    // The board is rebuilt on every action. A negative CSS delay resumes a
-    // continuous wait without restarting the fade or delaying the engine.
-    const now = performance.now();
-    if (this.waitNotice?.label !== label) this.waitNotice = { label, since: now };
-    const delay = 280 - (now - this.waitNotice.since);
-    return `<span class="sh-wait-notice" style="animation-delay:${delay}ms">${escapeHtml(label)}</span>`;
-  }
-
   private priorityReason(dec: DuelDecision | null, view: ObservableDuelView): string {
     if (this.observing) return 'View only · Done to continue';
     if (dec?.seat !== 'player') return '';
     if (dec.kind === 'choose_targets') return 'Choose targets';
     if (dec.kind !== 'priority') return '';
-    if (!this.fullControl && this.shouldSmartAutoPass(dec)) return view.stack.length ? 'Auto-pass' : '';
+    if (!this.fullControl && this.shouldSmartAutoPass(dec)) return '';
     if (dec.canUndoMana) return 'Play or undo';
     const canPlay = dec.legalActions.some(a => a.kind !== 'pass' && !a.isManaAbility);
     if (view.stack.length) return canPlay ? 'Respond or pass' : 'Your priority · Pass';
     if (view.step === 'declare_attackers' && view.battlefield.some(p => p.attackingSeat)) {
-      return 'Pass to blocks';
+      return view.activeSeat === 'opponent' ? 'Pass to check blocks' : 'Pass to blocks';
     }
     if (view.activeSeat === 'player' && view.step === 'main') {
       return canPlay ? 'Your priority · Play or choose Done' : 'Your priority · Done';
@@ -1987,25 +2023,16 @@ export class DuelScreen {
     if (this.observing) {
       return `<button type="button" class="${cls}" data-action="primary">Done${kbd('Space')}</button>`;
     }
-    if (this.advancing) {
-      return `<button type="button" class="${cls} is-waiting" disabled>Wait…</button>`;
-    }
-    if (!dec || dec.seat !== 'player') {
-      const waitLabel =
-        view.activeSeat === 'player'
-          ? compact
-            ? 'Wait...'
-            : 'Opponent Priority...'
-          : compact
-            ? 'Foe Turn...'
-            : 'Opponent Turn...';
-      return `<button type="button" class="${cls} is-waiting" disabled>${waitLabel}</button>`;
+    if (this.advancing || !dec || dec.seat !== 'player') {
+      return `<button type="button" class="${cls} is-waiting" disabled aria-label="Waiting">
+        <span class="sh-pass-placeholder">Pass</span>
+      </button>`;
     }
 
     if (dec.kind === 'priority') {
       const automatic = !this.fullControl && this.shouldSmartAutoPass(dec);
       const main = !view.stack.length && view.activeSeat === 'player' && view.step === 'main';
-      const label = automatic ? 'Auto…' : main ? 'Done' : 'Pass';
+      const label = main && !automatic ? 'Done' : 'Pass';
       return `<button type="button" class="${cls}" data-action="primary">${label}${kbd('Space')}</button>`;
     }
 
@@ -2035,7 +2062,7 @@ export class DuelScreen {
       return `<button type="button" class="${cls}" data-action="primary" ${canConfirm ? '' : 'disabled'}>${label}</button>`;
     }
 
-    return `<button type="button" class="${cls}" disabled>Choose...</button>`;
+    return `<button type="button" class="${cls}" disabled>Choose…</button>`;
   }
 
   private renderDirectTargetBarHtml(
@@ -2087,7 +2114,21 @@ export class DuelScreen {
   }
 
   private renderBattleLogHtml(): string {
-    const recent = [...this.battleLog].reverse().slice(0, 45);
+    const recent: LogEntry[] = [];
+    let turn: LogEntry[] = [];
+    for (const line of this.battleLog.slice(-45).reverse()) {
+      if (line.tone === 'turn') {
+        recent.push(line, ...turn);
+        turn = [];
+      } else {
+        turn.push(line);
+      }
+    }
+    // A truncated history may start in the middle of the oldest turn.
+    if (turn.length) {
+      const heading = this.battleLog.slice(0, -45).reverse().find(line => line.tone === 'turn');
+      recent.push(heading ?? { text: 'Earlier events', tone: 'turn', seq: 0 }, ...turn);
+    }
     return `
       <aside class="sh-battle-log stone-frame" aria-label="Duel Log">
         <div class="sh-battle-log-head">
@@ -2153,7 +2194,7 @@ export class DuelScreen {
 
     const attackers = view.battlefield.filter((p) => p.attackingSeat).map((p) => p.objectId);
     const { attachments, tucked } = groupAttachments(view.battlefield);
-    const pending = new Set(view.stack.flatMap(item => item.targets));
+    const pending = new Set(activeTargetReq ? [] : view.stack.flatMap(item => item.targets));
     const bindCopy = (btn: HTMLButtonElement, card: ObservablePermanent) => {
       btn.classList.toggle('is-activatable', activatableIds.has(card.objectId));
       btn.classList.toggle('is-legal-target', legalTargets.has(card.objectId));
@@ -2163,7 +2204,7 @@ export class DuelScreen {
     };
     const withAttachments = (host: ObservablePermanent, slot: HTMLElement) => {
       slot.classList.toggle('is-pending-target', pending.has(host.objectId));
-      return tuckAttachments(slot, host, attachments.get(host.objectId), bindCopy, this.renderedFaceHandles);
+      return tuckAttachments(slot, host, attachments.get(host.objectId), view.battlefield, bindCopy, this.renderedFaceHandles);
     };
 
     const renderSeatBoard = (
@@ -2226,7 +2267,11 @@ export class DuelScreen {
         const slot = createLandStackElement(group, this.renderedFaceHandles);
         const btn = slot.querySelector<HTMLElement>('.sh-tcard') ?? slot;
         slot.classList.toggle('is-pending-target', list.some(p => pending.has(p.objectId)));
-        landsContainer.appendChild(list.length > 1 ? landPicker(slot, list, bindCopy) : slot);
+        const quick = list.length > 1 && dec?.kind === 'priority' && dec.seat === 'player'
+          ? interchangeableManaAction(list, dec.legalActions, pending) : undefined;
+        landsContainer.appendChild(list.length > 1 ? landPicker(slot, list, view.battlefield, bindCopy, quick
+          ? () => { if (!this.gestures.consumeSuppressedClick()) this.activatePriorityAction(quick); }
+          : undefined) : slot);
         this.attachPermanentEvents(btn, first, list.length);
       }
 
@@ -2294,7 +2339,10 @@ export class DuelScreen {
         const opponents = p.attackingSeat ? [p.objectId] : assignment ? [assignment] : p.blockingIds ?? [];
         const groups = opponents.map((id) => attackers.indexOf(id) + 1).filter(Boolean);
         if (groups.length || this.activeBlockerForAssign === p.objectId) {
+          slot.classList.toggle('has-block', !p.attackingSeat || !!p.blockedByIds?.length ||
+            [...this.selectedBlockerPairs.values()].includes(p.objectId));
           slot.dataset.combat = groups.map((n) => '#' + n).join(' ') || '?';
+          if (groups.length) btn.setAttribute('aria-description', (p.attackingSeat ? 'Attacker ' : 'Blocks attacker ') + groups.join(', '));
           const pin = () => {
             this.combatFocus = p.objectId;
             this.renderSvgLines();
@@ -2547,7 +2595,7 @@ export class DuelScreen {
     el.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       this.captureModalReturnFocus(el);
-      this.mobileZoomModal.show(perm);
+      this.inspectObjectInModal(perm.objectId);
     });
 
     if (stackSize > 1) return; // The pile picker routes a tap to an individual land.
@@ -2653,9 +2701,15 @@ export class DuelScreen {
     this.showToast(`${message} ${attacker.cardName}${reason ? ' (' + reason + ')' : ''}.`, 'warn');
   }
 
-  private activatePriorityAction(action: LegalActionOption): void {
+  private activatePriorityAction(action: LegalActionOption, confirmed = false): void {
     const dec = this.displayedDecision;
     if (this.busy || dec?.kind !== 'priority' || dec.seat !== 'player' || !dec.legalActions.includes(action)) return;
+    if (!confirmed && action.kind === 'activate_ability' && !action.isManaAbility && action.sourceId) {
+      this.clearAutoPass();
+      this.abilityPopoverObjectId = action.sourceId;
+      this.render();
+      return;
+    }
     void this.submitChoice({ kind: 'priority', actionId: action.actionId });
   }
 
@@ -2882,19 +2936,8 @@ export class DuelScreen {
         a.sourceId === this.abilityPopoverObjectId &&
         (a.kind === 'activate_ability' || a.kind === 'special_action'),
       );
-      return `
-        <div class="sh-modal-backdrop">
-          <div class="sh-modal stone-frame">
-            <h2 class="sh-modal-title">Choose an ability</h2>
-            <div class="sh-choice-list">
-              ${abilities.map((a) => `<button type="button" class="sh-bevel-btn sh-choice-btn" data-ability-action="${escapeHtml(a.actionId)}">${escapeHtml(a.description)}</button>`).join('')}
-            </div>
-            <div class="sh-modal-actions">
-              <button type="button" class="sh-bevel-btn" data-action="cancel-cast">Cancel</button>
-            </div>
-          </div>
-        </div>
-      `;
+      const source = view.battlefield.find(p => p.objectId === this.abilityPopoverObjectId);
+      return abilityPanel(source ? permanentLabel(source, view.battlefield) : abilities[0].cardName ?? 'card', abilities);
     }
 
     switch (dec.kind) {
@@ -2972,6 +3015,7 @@ export class DuelScreen {
         `;
 
       case 'choose_x_value':
+        if (isRepeatChoice(dec)) return repeatPanel(dec, this.lastActivation);
         return `
           <div class="sh-modal-backdrop">
             <div class="sh-modal stone-frame">
@@ -3407,7 +3451,7 @@ export class DuelScreen {
         );
         const preferred = choice ??
           topModal.querySelector<HTMLElement>(
-            '[data-action="confirm-x"], [data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]:enabled, [data-action="retry-settlement"]',
+            '[data-action="end-repeat"], [data-action="confirm-x"], [data-close-zoom], [data-close-pile="btn"], [data-action="resume-duel"], [data-action="complete-duel"]:enabled, [data-action="retry-settlement"]',
           ) ?? this.getModalFocusables(topModal)[0];
         if (preferred) {
           preferred.focus({ preventScroll: true });
@@ -3537,9 +3581,6 @@ export class DuelScreen {
         this.clearAutoPass();
         this.pileModalState = btn.dataset.openPanel as DuelPanel;
         this.render();
-        if (btn.closest('.sh-target-bar')) {
-          this.modalHost.querySelector('.sh-stack-row:has([data-pick-target])')?.scrollIntoView({ block: 'nearest' });
-        }
       });
     });
 
@@ -3729,7 +3770,7 @@ export class DuelScreen {
         const chosen = dec.legalActions.find((a) => a.actionId === btn.dataset.abilityAction);
         if (!chosen) return;
         this.abilityPopoverObjectId = null;
-        this.activatePriorityAction(chosen);
+        this.activatePriorityAction(chosen, true);
       });
     });
 
@@ -4000,6 +4041,19 @@ export class DuelScreen {
           modeIndices: Array.from(this.selectedModeIndices),
         });
         break;
+      case 'end-repeat':
+      case 'repeat': {
+        const dec = this.displayedDecision;
+        if (!isRepeatChoice(dec)) return;
+        const input = this.modalHost.querySelector<HTMLInputElement>('[data-repeat-count]');
+        let x = 0;
+        if (act === 'repeat') {
+          if (!input?.reportValidity()) return;
+          x = input.valueAsNumber;
+        }
+        if (x >= dec.minX && x <= dec.maxX) void this.submitChoice({ kind: 'choose_x_value', x });
+        return;
+      }
       case 'confirm-x':
         void this.submitChoice({ kind: 'choose_x_value', x: this.selectedXValue });
         break;
@@ -4215,6 +4269,7 @@ export class DuelScreen {
 
     const onStack = new Set(this.view.stack.map(item => item.objectId));
     for (const item of this.view.stack) {
+      if (this.decision?.kind === 'choose_targets' && this.decision.seat === 'player') break;
       const from = resolveRect(item.objectId) ?? frame.stackOrigin;
       if (!from) continue;
       for (const tid of item.targets) {
@@ -4421,7 +4476,8 @@ export class DuelScreen {
     }
     const perm = this.view.battlefield.find((p) => p.objectId === objectId);
     if (perm) {
-      this.mobileZoomModal.show(perm);
+      const trigger = triggerEl?.closest('.sh-land-pile')?.querySelector<HTMLButtonElement>('.sh-land-card');
+      this.mobileZoomModal.show(perm, null, true, trigger ? () => trigger.click() : undefined);
       return;
     }
     const spell = this.view.stack.find((item) => item.objectId === objectId);
@@ -4486,6 +4542,10 @@ export class DuelScreen {
       }
       if (this.pauseMenuOpen) {
         this.handleNamedAction('resume-duel');
+        return;
+      }
+      if (isRepeatChoice(this.displayedDecision) && this.displayedDecision.minX === 0) {
+        this.handleNamedAction('end-repeat');
         return;
       }
       if (this.battleLogOpen) {
@@ -4620,11 +4680,7 @@ export class DuelScreen {
     if (tid === 'player') return this.options.playerMeta?.name ?? 'You';
     if (tid === 'opponent') return this.options.opponentMeta?.name ?? 'Opponent';
     const perm = view.battlefield.find((p) => p.objectId === tid);
-    if (perm) {
-      const label = permanentLabel(perm);
-      if (label !== perm.cardName || !view.battlefield.some(p => p !== perm && p.cardName === perm.cardName)) return label;
-      return `${label} #${perm.objectId.replace(/^obj_/, '')}`;
-    }
+    if (perm) return permanentLabel(perm, view.battlefield);
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);
     return this.describeTargetLabel(tid, view);
@@ -4642,7 +4698,7 @@ export class DuelScreen {
       const side = perm.controller === 'player' ? 'Your' : "Foe's";
       const pt =
         perm.power !== null && perm.toughness !== null ? ` ${perm.power}/${perm.toughness}` : '';
-      return `${side} ${permanentLabel(perm)}${pt}`;
+      return `${side} ${permanentLabel(perm, view.battlefield)}${pt}`;
     }
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);
@@ -4657,15 +4713,16 @@ export class DuelScreen {
       (formerName ? `${formerName} (gone)` : 'Target left play');
   }
 
-  private showToast(text: string, tone: 'info' | 'warn'): void {
+  private showToast(text: string, tone: 'info' | 'warn' | 'important'): void {
     if (this.duelSettled || this.view?.outcome) return;
+    if (tone === 'info' && this.root.querySelector('.sh-duel-toast.is-important')) return;
     this.root.querySelector('.sh-duel-toast')?.remove();
     const toast = document.createElement('div');
     toast.setAttribute('role', 'status');
     toast.className = `sh-duel-toast stone-frame is-${tone}`;
     toast.textContent = text;
     this.root.appendChild(toast);
-    window.setTimeout(() => toast.remove(), 2400);
+    window.setTimeout(() => toast.remove(), tone === 'important' ? 4500 : 2400);
   }
 
   destroy(): void {
@@ -4838,8 +4895,27 @@ function computeAutoManaPayment(remainingCost: string, pool: ManaPool): Partial<
   return payment;
 }
 
+function interchangeableManaAction(
+  lands: readonly ObservablePermanent[], actions: readonly LegalActionOption[], pending: ReadonlySet<ObjectId>,
+): LegalActionOption | undefined {
+  const first = lands[0];
+  const color = getBasicLandManaSymbol(first.cardName);
+  if (color === 'C') return;
+  let tap: LegalActionOption | undefined;
+  for (const land of lands) {
+    if (land.controller !== 'player' || land.owner !== 'player' || land.tapped || land.isToken ||
+        land.attachedToId || land.attachments.length || land.keywords.length || land.typeLine !== first.typeLine ||
+        land.regenerationShields || pending.has(land.objectId)) return;
+    const available = actions.filter(a => a.sourceId === land.objectId);
+    if (available.length !== 1 || !available[0].isManaAbility ||
+        available[0].description !== `Tap ${land.cardName} for {${color}}`) return;
+    tap ??= available[0];
+  }
+  return tap;
+}
+
 function formatDuelEventLog(
-  ev: DuelEvent, names: ReadonlyMap<ObjectId, string>, trigger: string | null, triggerSources: ReadonlySet<ObjectId>,
+  ev: DuelEvent, names: ReadonlyMap<ObjectId, string>, trigger: string | null, ability?: ObservableStackItem['kind'],
 ): { text: string; tone: LogEntry['tone'] } | null {
   switch (ev.type) {
     case 'turn_started':
@@ -4855,7 +4931,7 @@ function formatDuelEventLog(
     }
     case 'stack_resolved':
       return {
-        text: `${ev.cardName ?? 'Spell'}${triggerSources.has(ev.stackObjectId) ? ' trigger' : ''} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
+        text: `${ev.cardName ?? 'Spell'}${ability === 'triggered_ability' ? ' trigger' : ability === 'activated_ability' ? ' ability' : ''} ${ev.fizzled ? 'had no legal targets left' : ev.countered ? 'was countered' : 'resolved'}.`,
         tone: 'spell',
       };
     case 'regenerated':

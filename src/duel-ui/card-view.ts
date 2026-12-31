@@ -315,14 +315,14 @@ export function groupAttachments(battlefield: readonly ObservablePermanent[]) {
   return { attachments, tucked };
 }
 
-// Use the permanent's own number so removing a copy never renumbers the rest.
-export function permanentLabel(card: ObservablePermanent): string {
-  return card.attachedToId || isStackableBasicLand(card)
-    ? `${card.cardName} #${card.objectId.replace(/^obj_/, '')}`
-    : card.cardName;
+// Use the observable battlefield order consistently in piles, targeting and inspection.
+export function permanentLabel(card: ObservablePermanent, battlefield: readonly ObservablePermanent[]): string {
+  const copies = battlefield.filter(p => p.cardName === card.cardName);
+  const index = copies.findIndex(p => p.objectId === card.objectId);
+  return copies.length > 1 && index >= 0 ? `${card.cardName} (${index + 1}/${copies.length})` : card.cardName;
 }
 
-function bindPilePicker(trigger: HTMLButtonElement, list: HTMLElement, title: string): void {
+function bindPilePicker(trigger: HTMLButtonElement, list: HTMLElement, title: string, quickTap?: () => void): void {
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'sh-bevel-btn sh-pile-close';
@@ -335,6 +335,10 @@ function bindPilePicker(trigger: HTMLButtonElement, list: HTMLElement, title: st
   trigger.setAttribute('aria-expanded', 'false');
   trigger.addEventListener('click', (event) => {
     event.stopPropagation();
+    if (quickTap && event.detail && !event.shiftKey) {
+      quickTap();
+      return;
+    }
     list.showPopover();
     const choice = list.querySelector<HTMLButtonElement>('.is-legal-target, .is-activatable') ??
       list.querySelector<HTMLButtonElement>('.sh-tcard');
@@ -370,6 +374,7 @@ export function tuckAttachments(
   slot: HTMLElement,
   host: ObservablePermanent,
   cards: readonly Attachment[] | undefined,
+  battlefield: readonly ObservablePermanent[],
   bind: BindPermanent,
   faces: CardFaceHandle[],
 ): HTMLElement {
@@ -394,11 +399,11 @@ export function tuckAttachments(
     button.dataset.color = card.colors[0] ?? '';
     const side = card.controller === 'player' ? 'Your' : 'Foe’s';
     if (card.controller !== host.controller) button.dataset.controller = card.controller === 'player' ? 'You' : 'Foe';
-    button.title = `${side} ${permanentLabel(card)} on ${permanentLabel(parent)}`;
+    button.title = `${side} ${permanentLabel(card, battlefield)} on ${permanentLabel(parent, battlefield)}`;
     button.setAttribute('aria-label', button.title);
     const title = document.createElement('span');
     title.className = 'sh-aura-title';
-    title.textContent = permanentLabel(card) + (parent === host ? '' : ' on ' + permanentLabel(parent));
+    title.textContent = permanentLabel(card, battlefield) + (parent === host ? '' : ' on ' + permanentLabel(parent, battlefield));
     button.append(title);
     faces.push(mountCardFace(button, card, 'tile'));
     bind(button, card);
@@ -408,21 +413,29 @@ export function tuckAttachments(
   return group;
 }
 
-export function landPicker(slot: HTMLElement, cards: readonly ObservablePermanent[], bind: BindPermanent): HTMLElement {
+export function landPicker(
+  slot: HTMLElement, cards: readonly ObservablePermanent[], battlefield: readonly ObservablePermanent[],
+  bind: BindPermanent, quickTap?: () => void,
+): HTMLElement {
   const group = document.createElement('div');
   group.className = 'sh-land-pile';
   const list = document.createElement('div');
   list.popover = 'auto';
   const first = cards[0];
   const state = first.tapped ? 'Tapped' : 'Untapped';
-  bindPilePicker(slot.querySelector('button')!, list, `${state} ${first.cardName} ×${cards.length}`);
+  const trigger = slot.querySelector('button')!;
+  if (quickTap) {
+    trigger.title = 'Tap for mana · Hold to inspect or choose a copy';
+    trigger.setAttribute('aria-description', trigger.title);
+  }
+  bindPilePicker(trigger, list, `${state} ${first.cardName} ×${cards.length}`, quickTap);
   for (const card of cards) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'sh-tcard sh-land-choice';
     button.dataset.objectId = card.objectId;
     button.dataset.cardName = card.cardName;
-    button.textContent = `${permanentLabel(card)} · ${state}`;
+    button.textContent = `${permanentLabel(card, battlefield)} · ${state}`;
     bind(button, card);
     list.append(button);
   }
@@ -679,6 +692,7 @@ export class CardInspectorPopover {
         },
     _anchorRect?: DOMRect | null,
     _pinned = true,
+    chooseCopy?: () => void,
   ): void {
     const seq = ++this.showSeq;
     this.faceHandle?.dispose();
@@ -691,6 +705,8 @@ export class CardInspectorPopover {
     const oracle = cardArtLoader.getOracleText(card.cardName) ?? '';
     const perm = isPermanent(card) ? card : null;
     const statusLine = formatLivePermanentStatus(perm, entry, this.battlefield?.());
+    const power = perm?.power ?? entry?.power;
+    const toughness = perm?.toughness ?? entry?.toughness;
 
     if (!this.isOpen) {
       this.previousActiveElement =
@@ -705,6 +721,7 @@ export class CardInspectorPopover {
       <div class="sh-zoom-modal stone-frame">
         <div class="sh-zoom-modal-bar">
           <span class="sh-zoom-modal-title">${escapeHtml(card.cardName)}</span>
+          ${chooseCopy ? '<button type="button" class="sh-bevel-btn" data-choose-copy>Choose copy</button>' : ''}
           <button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-close-zoom="true" aria-label="Close">Close</button>
         </div>
         <div class="sh-zoom-modal-body">
@@ -716,7 +733,9 @@ export class CardInspectorPopover {
               <strong>${escapeHtml(card.cardName)}</strong>
               ${renderManaCostHtml(manaCost, 'sm')}
             </div>
-            <div class="sh-zoom-meta-type">${escapeHtml(typeLine)}</div>
+            <div class="sh-zoom-meta-type">${escapeHtml(typeLine)}
+              ${power != null && toughness != null ? `<strong> · ${escapeHtml(String(power))}/${escapeHtml(String(toughness))}</strong>` : ''}
+            </div>
             <div class="sh-zoom-meta-oracle" data-zoom-oracle="true"${oracle ? '' : ' hidden'}>${oracle ? renderOracleTextHtml(oracle) : ''}</div>
             ${statusLine ? `<div class="sh-zoom-meta-status">${escapeHtml(statusLine)}</div>` : ''}
           </div>
@@ -756,6 +775,10 @@ export class CardInspectorPopover {
       });
     }
 
+    this.root.querySelector('[data-choose-copy]')?.addEventListener('click', () => {
+      this.hide();
+      chooseCopy?.();
+    });
     const closeBtn = this.root.querySelector<HTMLButtonElement>('[data-close-zoom]');
     closeBtn?.addEventListener('click', () => this.hide());
     this.onVisibilityChange?.(true);
@@ -846,7 +869,6 @@ export function formatLivePermanentStatus(
   const parts: string[] = [];
   if (perm.owner !== perm.controller) parts.push(perm.owner === 'player' ? 'Owned by you' : 'Owned by foe');
   if (perm.power !== null && perm.toughness !== null) {
-    const effT = perm.toughness - perm.damageMarked;
     const baseP = entry?.power != null ? Number(entry.power) : perm.power;
     const baseT = entry?.toughness != null ? Number(entry.toughness) : perm.toughness;
     if (
@@ -854,7 +876,7 @@ export function formatLivePermanentStatus(
       (!Number.isNaN(baseP) && perm.power !== baseP) ||
       (!Number.isNaN(baseT) && perm.toughness !== baseT)
     ) {
-      parts.push(`Live P/T ${perm.power}/${effT}`);
+      parts.push(`Live P/T ${perm.power}/${perm.toughness}`);
     }
   }
   if (perm.damageMarked > 0) parts.push(`${perm.damageMarked} dmg`);
@@ -865,9 +887,10 @@ export function formatLivePermanentStatus(
     if (n !== 0) parts.push(`${ct} ×${n}`);
   }
   const host = perm.attachedToId && battlefield.find((p) => p.objectId === perm.attachedToId);
-  if (host || isStackableBasicLand(perm)) parts.unshift(permanentLabel(perm));
-  if (host) parts.push(`Attached to ${permanentLabel(host)} · ${perm.controller === 'player' ? 'Your Aura' : 'Foe’s Aura'}`);
-  const attachedNames = battlefield.filter((p) => p.attachedToId === perm.objectId).map(permanentLabel);
+  const label = permanentLabel(perm, battlefield);
+  if (label !== perm.cardName) parts.unshift(label);
+  if (host) parts.push(`Attached to ${permanentLabel(host, battlefield)} · ${perm.controller === 'player' ? 'Your Aura' : 'Foe’s Aura'}`);
+  const attachedNames = battlefield.filter((p) => p.attachedToId === perm.objectId).map(p => permanentLabel(p, battlefield));
   if (attachedNames.length > 0) {
     parts.push(`Enchanted: ${attachedNames.join(', ')}`);
   }

@@ -30,14 +30,16 @@ export function combatPrompt(
   };
   const last = [...pairs].at(-1);
   const group = last ? attackers.findIndex(p => p.objectId === last[1]) + 1 : 0;
-  let next = priority || (decision?.seat === 'opponent' ? 'Foe deciding' : '');
+  let next = priority;
   if (choosing) next = selected.size ? 'Confirm attack' : 'Pick attackers';
   if (blocking) {
-    next = activeBlocker ? 'Pick attacker' : last ? `${pairs.size} assigned · #${group}` : 'Pick blockers';
+    next = !Object.values(own.legalBlockersByAttacker).some(ids => ids.length) ? 'No legal blockers'
+      : activeBlocker ? 'Pick attacker' : last ? `${pairs.size} assigned · #${group}` : 'Pick blockers';
   }
   const pair = blocking && last && !activeBlocker ? `${name(last[0])} → ${name(last[1])}` : '';
   const summary = choosing ? count : `${count} · ${unblocked} unblocked`;
   const details = `<p>${summary}</p>
+    ${!choosing && !blocking && view.step === 'declare_attackers' ? '<p>Block choices appear after priority passes if a legal block exists.</p>' : ''}
     ${blocking && activeBlocker ? `<p>Choose an attacker for ${name(activeBlocker)}.</p>` : ''}
     <ol class="sh-combat-list">${attackers.map(p => {
       const ids = blocks.get(p.objectId)!;
