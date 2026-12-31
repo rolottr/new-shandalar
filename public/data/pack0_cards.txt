@@ -3460,7 +3460,7 @@ PT:1/1
 K:Landwalk:Swamp
 Oracle:Swampwalk
 @@@@ token c_1_1_a_insect_flying_wasp
-Name:Wasp Token
+Name:Wasp
 ManaCost:no cost
 Colors:colorless
 Types:Artifact Creature Insect
