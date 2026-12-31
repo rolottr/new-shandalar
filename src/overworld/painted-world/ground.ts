@@ -149,6 +149,7 @@ export function paintGround(
       for (let k = 0; k < weights.length; k++) {
         if (k !== 1 && (k === a || k === b || k === c || k === d)) land[count++] = k;
       }
+      const landPair = count === 2 && a !== 1 && b !== 1 && c !== 1 && d !== 1;
       do {
         const px = x + originX;
         const pos = ((wy + size + drift[x]) % size) * size + (px + offset) % size;
@@ -158,6 +159,16 @@ export function paintGround(
         weights[b] += fu * (1 - fv);
         weights[c] += (1 - fu) * fv;
         weights[d] += fu * fv;
+        // A two-material inland edge needs just one blend in ascending material order.
+        if (landPair) {
+          const low = land[0], high = land[1];
+          const lo = weights[low] * weights[low];
+          const hi = weights[high] * weights[high];
+          data[y * width + x] = mix(texels[low * area + pos], texels[high * area + pos], hi / (hi + lo));
+          weights[low] = weights[high] = 0;
+          x++;
+          continue;
+        }
         let color = 0;
         let total = 0;
         for (let j = 0; j < count; j++) {
