@@ -285,8 +285,14 @@ module.exports = ({
       name,
       { cardName: bear, tapped: true },
       { cardName: angel, tapped: true },
+      { cardName: 'Hill Giant', tapped: true },
     ]);
     await main();
+    check(
+      'exactly three power stays tapped',
+      (await perm('Hill Giant')).tapped,
+      true,
+    );
     check(
       'only small untaps',
       [(await perm(bear)).tapped, (await perm(angel)).tapped],

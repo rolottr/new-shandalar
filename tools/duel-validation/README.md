@@ -30,6 +30,6 @@ DIST=.validation/previous PORT=42194 RUN=legacy SAVE_MODE=capture node tools/due
 RUN=resume SAVE_MODE=restore node tools/duel-validation/run.cjs
 ```
 
-The save check compares the board, players, stack, active seat and phase, takes a real UI action and verifies a second save and reload. It exercises only synthetic duel histories.
+The save check includes Battering Ram banding, Blaze of Glory targeting, Gaea’s Liege and Eye for an Eye. It compares the board, players, stack, active seat and phase, takes a real UI action and verifies a second save and reload. It exercises only synthetic duel histories.
 
-Run `node tools/duel-validation/campaign.cjs` against the same production preview to play out classic wins and losses, nemesis loss and recovery, freeplay, and extra ante stakes on both outcomes. This uses synthetic decks and fresh storage. Inspect `.validation/campaign/summary.json` and the per-scenario board, collection, and roster records in that directory.
+After capturing the synthetic saves, run `LOAD_FROM=.validation/legacy node tools/duel-validation/campaign.cjs` against the candidate preview. The suite covers wins, losses, concession, freeplay, altered stakes, permanent ownership changes, old and restored saves, lair recovery and Arzakon. It uses synthetic decks and fresh storage. It compares the outcome dialog, campaign state after Continue Campaign and the persisted IndexedDB record. Omitting LOAD_FROM skips the old snapshot case. Inspect `.validation/campaign/summary.json` and the per-scenario records. Pass scenario names as arguments to replay only those cases. Use CAMPAIGN_RUN to keep separate evidence directories.

@@ -118,6 +118,12 @@ module.exports = ({
     await activate();
     if (id !== 77) await choose(t);
     await resolve();
+    check('tap cost prevents reuse', (await perm(name)).tapped, true);
+    check(
+      'paid prevention cost',
+      (await bf()).filter((c) => c.cardName === 'Island' && c.tapped).length,
+      id === 77 ? 3 : id === 7 ? 2 : 0,
+    );
     if (id === 77) check('two prevented', await life(), [19, 20]);
     else
       check(

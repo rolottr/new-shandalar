@@ -191,6 +191,26 @@ module.exports = ({
           [angel, 4, 4, ['Flying', 'Vigilance'], true],
         );
     }
+    await setup([name, ...lands(3)], [], h, {
+      seed: 2,
+      lib: [angel, bear, ...lands(23, forest)],
+      olib: lands(25, mountain),
+    });
+    await activate();
+    await resolve();
+    await shot('ordered');
+    for (const [turn, expected] of [
+      [3, angel],
+      [5, bear],
+    ]) {
+      await until((s) => s[0] === turn && s[2] === 'main', 40);
+      check(
+        'draw on turn ' + turn,
+        (await view()).self.hand.at(-1).cardName,
+        expected,
+      );
+      await shot('draw' + turn);
+    }
     const sources = new Set();
     for (let seed of [2, 3, 8, 7, 9, 21, 31]) {
       await setup([name, ...lands(3)], [], h, { seed, lib: bear, olib: angel });

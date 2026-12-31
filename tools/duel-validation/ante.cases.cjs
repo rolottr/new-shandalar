@@ -191,6 +191,68 @@ module.exports = ({
       );
     }
     await shot('after');
+    if (id === 53) {
+      let paidAfterRemoval = false;
+      for (const count of [-1, 0, 1]) {
+        const shatter = 'Shatter',
+          angel = 'Serra Angel';
+        await setup(
+          [name, ...lands(7, mountain)],
+          [angel],
+          [shatter, ...lands(Math.max(count, 0))],
+          {
+            ...opt,
+            opp: count >= 0,
+            aiPreset: 'random',
+            olife: count < 0 ? 3 : 20,
+            stake: bear,
+            ostake: 'Gray Ogre',
+          },
+        );
+        if (count >= 0) await second();
+        await main();
+        await activate();
+        await choose(angel);
+        await cast(shatter);
+        await choose(name);
+        await shot('response');
+        await resolve();
+        const state = await view();
+        const paid = state.opponent.life === 10;
+        check(
+          'payment or decline after Shatter',
+          state.opponent.life,
+          count < 0 ? 3 : paid ? 10 : 20,
+        );
+        check(
+          'destroyed Tablet stays in its graveyard',
+          state.self.graveyard.map((c) => c.cardName).sort(),
+          [shatter, name].sort(),
+        );
+        check(
+          'target owner after Shatter',
+          [state.self, state.opponent].map((s) =>
+            s.exile.map((c) => [c.cardName, c.owner]),
+          ),
+          paid ? [[], [[angel, 'opponent']]] : [[[angel, 'player']], []],
+        );
+        await shot(paid ? 'paid' : 'declined');
+        for (const action of ['toggle-menu', 'ask-concede', 'confirm-concede'])
+          await tap('[data-action=' + action + ']:visible');
+        const outcome = (await view()).outcome;
+        check(
+          'settled ownership',
+          [outcome.cardsLost, outcome.cardsGained],
+          [[bear], paid ? [] : [angel]],
+        );
+        await shot('outcome');
+        if (paid) {
+          paidAfterRemoval = true;
+          break;
+        }
+      }
+      check('payment also available after Shatter', paidAfterRemoval, true);
+    }
     let paid = false;
     for (let count = 0; count < 2 && !paid; count++) {
       await setup([name, ...lands(4)], [ring], [bear, ...lands(count)], {

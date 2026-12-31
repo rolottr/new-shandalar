@@ -96,6 +96,18 @@ module.exports = ({
     ]);
     await shot('damage');
     await second();
+    if (id === 440)
+      check(
+        'lethal to blocker before excess tramples',
+        await yard('opponent'),
+        [bear],
+      );
+    if (id === 151 || id === 355) {
+      await until((s) => s[0] === 3);
+      await atk(bear);
+      await end();
+      check('effect expires next combat', await life(), [20, 18]);
+    }
     if ([32, 27].includes(id))
       check('end death', (await yard()).includes(t), true);
     if ([264, 286].includes(id)) check('expires', await stats(t), [2, 2]);

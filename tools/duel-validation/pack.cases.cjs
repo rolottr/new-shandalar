@@ -1,6 +1,7 @@
 module.exports = ({
   add,
   setup,
+  view,
   check,
   cast,
   main,
@@ -141,6 +142,15 @@ module.exports = ({
     await choose('opponent');
     await yn();
     await resolve();
+    check(
+      'forced spell paid by opponent',
+      [
+        (await perm(mountain)).tapped,
+        (await view()).opponent.handCount,
+        await yard(),
+      ],
+      [true, 0, [name]],
+    );
     check(
       'controlled spell',
       [await life(), await yard('opponent')],

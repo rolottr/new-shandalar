@@ -1,6 +1,7 @@
 module.exports = ({
   add,
   setup,
+  yard,
   view,
   check,
   cast,
@@ -88,6 +89,10 @@ module.exports = ({
     const v = await view();
     if (id === 50)
       check('three drawn', [v.self.hand.length, v.self.libraryCount], [3, 22]);
+    if (id === 106)
+      check('one mana artifact in owner graveyard', await yard('opponent'), [
+        ring,
+      ]);
     if (id === 106)
       check(
         'artifact destroyed and deal X',
@@ -258,6 +263,32 @@ module.exports = ({
         'tap for mana value',
         [(await perm(giant)).tapped, (await mana()).C],
         [true, 4],
+      );
+    if (id === 190)
+      check(
+        'other permanents stay in play',
+        [
+          !!(await perm(angel)),
+          !!(await perm(bear)),
+          v.opponent.graveyard.length,
+        ],
+        [true, true, 0],
+      );
+    if (id === 198)
+      check(
+        'noncreatures survive',
+        [
+          !!(await perm(ring)),
+          !!(await perm(rock)),
+          v.opponent.graveyard.map((c) => c.cardName).sort(),
+        ],
+        [true, true, [angel, bear].sort()],
+      );
+    if (id === 249)
+      check(
+        'opponent has no floated mana',
+        Object.values(v.opponent.manaPool).some((n) => n > 0),
+        false,
       );
     if (id === 190)
       check(

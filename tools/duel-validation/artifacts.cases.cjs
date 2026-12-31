@@ -91,6 +91,16 @@ module.exports = ({
     await resolve();
     check('damage', await life(), [id === 54 ? 19 : 20, 19]);
     await shot('damage');
+    if (id === 54)
+      check(
+        'cost paid without tapping Brothers',
+        [
+          (await perm(name)).tapped,
+          (await bf()).filter((c) => c.cardName === mountain && c.tapped)
+            .length,
+        ],
+        [false, 3],
+      );
     if (id === 336) {
       await until((s) => s[0] === 2);
       check('destroyed', await yard(), [name]);
@@ -119,6 +129,19 @@ module.exports = ({
     await until((s) => s[2] === 'end_of_combat');
     check('evades wall', await life(), [20, id === 171 ? 19 : 18]);
     await shot('combat');
+    if (id === 171) {
+      check(
+        'granted flying',
+        (await perm(name)).keywords.includes('Flying'),
+        true,
+      );
+      await until((s) => s[0] === 2);
+      check(
+        'flying expired',
+        (await perm(name)).keywords.includes('Flying'),
+        false,
+      );
+    }
     if (id === 60) {
       await setup([name]);
       await until((s) => s[3] === 'declare_attackers');

@@ -245,29 +245,57 @@ module.exports = ({
       await shot('after');
     }
   });
-  add([133, 304], async ({ name, id }) => {
-    let t = id === 133 ? forest : aura;
-    await setup([t, ...lands(3)], [], [name]);
-    await main();
-    await spell(name, t);
-    await skip();
-    await pass();
-    await shot('cost');
-    await yn(false);
-    await mode(0);
-    await x(1);
-    await yn(id === 304);
-    await resolve();
-    if (id === 133)
+  add([133], async ({ name }) => {
+    for (const payment of ['mana', 'life', 'decline']) {
+      await setup([forest, ...lands(3)], [], [name]);
+      await main();
+      await spell(name, forest);
+      await skip();
+      await pass();
+      await shot('cost');
+      const labels = (await decision()).modes.map((m) => m.label);
+      check('payment options', labels, ['Pay {1}', 'Pay 1 life']);
+      await mode(payment === 'life' ? 1 : 0);
+      check('may decline', await kind(), 'yes_no');
+      await yn(payment !== 'decline');
+      await resolve();
+      check(payment + ' upkeep life', await life(), [
+        payment === 'life' ? 19 : 20,
+        20,
+      ]);
       check(
-        'choice charged',
-        !(await perm(t)) ||
-          (await view()).self.life === 19 ||
-          (await bf()).some((c) => c.tapped),
-        true,
+        payment + ' lands tapped',
+        (await bf()).filter((c) => c.tapped).length,
+        payment === 'mana' ? 1 : 0,
       );
-    else check('one paid', await life(), [19, 20]);
-    await shot('after');
+      check(
+        payment + ' land and Aura',
+        [!!(await perm(forest)), !!(await perm(name))],
+        Array(2).fill(payment !== 'decline'),
+      );
+      check(
+        payment + ' graveyard',
+        (await yard()).sort(),
+        payment === 'decline' ? [forest, name].sort() : [],
+      );
+      await shot('after');
+    }
+  });
+  add([304], async ({ name }) => {
+    for (const paid of [0, 1, 2]) {
+      await setup([aura, ...lands(3)], [], [name]);
+      await main();
+      await spell(name, aura);
+      await skip();
+      await pass();
+      await shot('cost');
+      await x(paid);
+      await yn(paid > 0);
+      await resolve();
+      check('damage for unpaid amount', await life(), [18 + paid, 20]);
+      check('paid mana', (await bf()).filter((c) => c.tapped).length, paid);
+      await shot('after');
+    }
   });
   add([223], async ({ name }) => {
     await setup([forest, ...lands(3, forest), island], [], [name]);

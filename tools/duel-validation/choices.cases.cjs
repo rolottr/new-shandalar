@@ -87,6 +87,24 @@ module.exports = ({
         [[bear, angel].sort(), [15, 20]],
       );
     if (id === 426)
+      check('flyer hit as well', (await perm(angel)).damageMarked, 2);
+    if (id === 455 || id === 458)
+      check(
+        'no ground damage',
+        [(await perm(bear)).damageMarked, (await perm(giant)).damageMarked],
+        [0, 0],
+      );
+    if (id === 316)
+      check(
+        'two damage to each chosen creature',
+        [
+          (await perm(angel)).damageMarked,
+          await yard('opponent'),
+          (await perm(giant)).damageMarked,
+        ],
+        [2, [bear], 0],
+      );
+    if (id === 426)
       check(
         'mountains and damage',
         [
@@ -237,6 +255,15 @@ module.exports = ({
         [true, 2],
       );
     await shot('after');
+    if (id === 83) {
+      await second();
+      check('temporary pump expires', await stats(bear), [2, 2]);
+    } else
+      check(
+        'creature left play and spell resolved',
+        [!!(await perm(bear)), await yard()],
+        [false, [bear, name]],
+      );
   });
   add([362, 211], async ({ name, id }) => {
     for (let top of [forest, bear]) {
@@ -269,6 +296,13 @@ module.exports = ({
     }
   });
   add([380], async ({ name }) => {
+    await setup([plains], [], [shock]);
+    await main();
+    check(
+      'without glasses red spell cannot be paid',
+      (await actions()).some((a) => a.cardName === shock),
+      false,
+    );
     await setup([name, plains], [], [shock]);
     await main();
     await spell(shock, 'opponent');
@@ -325,7 +359,18 @@ module.exports = ({
       await setup([bear, mountain, swamp, swamp], [], [shock, name]);
       await main();
       await spell(shock, 'player');
+      const recipient = (await perm(bear)).objectId;
       await spell(name, bear);
+      check(
+        'equal damage to the chosen creature',
+        (await events())
+          .filter((e) => e.type === 'damage_dealt')
+          .map((e) => [e.targetId, e.amount]),
+        [
+          ['player', 3],
+          [recipient, 3],
+        ],
+      );
       check(
         'restored',
         [await life(), (await yard()).includes(bear)],
@@ -398,6 +443,14 @@ module.exports = ({
       await choose(bear);
       await resolve();
       await end();
+      check(
+        'horse used and no damage dealt',
+        [
+          (await perm(name)).tapped,
+          (await events()).filter((e) => e.type === 'damage_dealt').length,
+        ],
+        [true, 0],
+      );
       check(
         'safe',
         [(await perm(bear)).tapped, await life()],

@@ -140,6 +140,16 @@ module.exports = ({
         await spell(name, 'Craw Wurm');
         await until((s) => s[0] === 2 && s[2] === 'end_of_combat');
         await resolve();
+        check(
+          'only the Aura reflects the hit',
+          (await events())
+            .filter((e) => e.type === 'damage_dealt')
+            .map((e) => [e.sourceId, e.targetId, e.amount]),
+          [
+            [(await perm('Craw Wurm')).objectId, 'player', 6],
+            [(await perm(name)).objectId, 'opponent', 6],
+          ],
+        );
         check('return damage', await life(), [14, 14]);
         await shot('damage');
         return;

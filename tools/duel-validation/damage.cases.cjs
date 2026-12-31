@@ -91,6 +91,15 @@ module.exports = ({
       await resolve();
       await end();
     }
+    if (id === 153)
+      check(
+        'one mana spent and attacker survives',
+        [
+          (await bf()).filter((c) => c.cardName === plains && c.tapped).length,
+          !!(await perm(t)),
+        ],
+        [1, true],
+      );
     check(
       'life',
       await life(),
@@ -239,6 +248,11 @@ module.exports = ({
       }
     }
     await resolve();
+    check(
+      'replaced old word, retained other abilities',
+      (await perm(t)).keywords,
+      id === 243 ? ['Forestwalk'] : ['First Strike', 'Protection from red'],
+    );
     if (id === 243) {
       await atk(t);
       await end();

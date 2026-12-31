@@ -19,6 +19,14 @@ module.exports = async ({
   view,
   decision,
   activate,
+  atk,
+  end,
+  target,
+  until,
+  mode,
+  chooseCard,
+  call,
+  spell,
   shot,
   h,
 }) => {
@@ -33,6 +41,66 @@ module.exports = async ({
     struggle = 'Power Struggle',
     contract = 'Contract from Below';
   const data = [
+    [
+      'banding',
+      ['Battering Ram', bear],
+      ['Wall of Ice'],
+      h,
+      {},
+      async () => {
+        await atk('Battering Ram', bear);
+        if ((await kind()) !== 'choose_cards')
+          throw Error('Missing band choice');
+        await pick(0);
+        await end();
+      },
+    ],
+    [
+      'defender',
+      ['Wall of Stone', 'Island', 'Plains'],
+      [bear, 'Gray Ogre'],
+      [call, 'Blaze of Glory'],
+      { opp: true },
+      async () => {
+        await spell(call);
+        await until((s) => s[2] === 'declare_attackers' && s[3] === 'priority');
+      },
+    ],
+    [
+      'liege',
+      ["Gaea's Liege", forest, forest],
+      [forest, forest, forest],
+      h,
+      {},
+      async () => {
+        await atk("Gaea's Liege");
+        await until((s) => s[2] === 'declare_blockers');
+      },
+    ],
+    [
+      'eye',
+      [...lands(3, 'Plains'), 'Island'],
+      h,
+      ['Eye for an Eye', call],
+      { opp: true },
+      async () => {
+        await spell(call);
+        await until((s) => s[2] === 'declare_blockers' && s[3] === 'priority');
+        await cast('Eye for an Eye');
+        await pass();
+        if ((await kind()) === 'choose_mode')
+          await mode(
+            (await decision()).modes.findIndex((x) => x.label.includes(h[0])),
+          );
+        if ((await kind()) === 'choose_cards')
+          await chooseCard(
+            (await view()).choiceCards.find((c) => c.cardName === h[0])
+              .objectId,
+          );
+        await resolve();
+        await end();
+      },
+    ],
     [
       'bolt',
       ['Mountain'],
@@ -121,6 +189,15 @@ module.exports = async ({
           require('node:util').isDeepStrictEqual(compare(v), compare(w));
         record.same = equal(before.view, now.view);
         record.choice = before.decision.kind === now.decision.kind;
+        if (['banding', 'defender', 'liege', 'eye'].includes(key)) {
+          const legal = (d) =>
+            (d.legalActions || []).map((x) => x.actionId).sort();
+          record.sameActions = require('node:util').isDeepStrictEqual(
+            legal(before.decision),
+            legal(now.decision),
+          );
+          if (!record.sameActions) throw Error('Changed legal actions');
+        }
         await pass();
         await shot('continued');
         const next = await capture();
