@@ -23,6 +23,7 @@ pub(crate) struct MoveOpts {
     pub face: crate::faces::EnterAs,
     /// 调用处进场后自己结附（「放进战场并结附在……上」）：灵气不用按 303.4f 再选宿主
     pub attach_planned: bool,
+    pub aura_target: Option<ObjectId>,
 }
 
 impl Game {
@@ -196,8 +197,8 @@ impl Game {
                 }
             }
             let mut attached_on_entry = None;
-            if let Some(t) = self.tail.enter_attach.take() {
-                if self.is_on_battlefield(t) {
+            if let Some(t) = opts.aura_target.or(self.tail.enter_attach.take()) {
+                if self.is_on_battlefield(t) || (opts.aura_target.is_some() && self.obj(t).zone == Zone::Graveyard) {
                     self.obj_mut(new_id).attached_to = Some(t);
                     attached_on_entry = Some(t);
                 }

@@ -275,21 +275,19 @@ impl Game {
             let def = self.obj(card).def.clone();
             if def.types.is_permanent() {
                 let carry = Some(self.obj(card).ext);
-                let opts = MoveOpts { controller: Some(item.controller), kicked: item.kicked, x: item.x, carry, face: self.enter_as_from_stack(card), ..MoveOpts::default() };
+                // An Aura must already be attached when entry triggers check their conditions.
+                let target = def.is_aura().then(|| item.targets.first()?.first().copied()).flatten();
+                let aura_target = match target {
+                    Some(Target::Object(id)) if self.is_on_battlefield(id) => Some(id),
+                    Some(Target::Object(id)) if self.obj(id).zone == Zone::Graveyard
+                        && def.enchant().is_some_and(|v| v.names_zone(Zone::Graveyard)) => Some(id),
+                    _ => None,
+                };
+                let opts = MoveOpts { controller: Some(item.controller), kicked: item.kicked, x: item.x, carry, face: self.enter_as_from_stack(card), aura_target, ..MoveOpts::default() };
                 let new_id = self.move_object(card, Zone::Battlefield, opts);
-                if let (true, Some(new_id)) = (def.is_aura(), new_id) {
-                    match item.targets.first().and_then(|ts| ts.first()).copied() {
-                        Some(Target::Object(t)) => {
-                            // 「结附坟场里的生物牌」（Animate Dead）：贴在坟场里的那张牌上
-                            let host_ok = self.is_on_battlefield(t) || self.obj(t).zone == Zone::Graveyard && def.enchant().is_some_and(|v| v.names_zone(Zone::Graveyard));
-                            if host_ok && self.is_on_battlefield(new_id) {
-                                self.obj_mut(new_id).attached_to = Some(t);
-                                self.emit(Event::Attached { card: new_id, to: t });
-                            }
-                        }
-                        // 结附牌手的灵气（诅咒）
-                        Some(Target::Player(p)) if self.is_on_battlefield(new_id) && !self.player(p).lost => self.attach_to_player(new_id, p),
-                        _ => {}
+                if let (Some(Target::Player(p)), Some(new_id)) = (target, new_id) {
+                    if self.is_on_battlefield(new_id) && !self.player(p).lost {
+                        self.attach_to_player(new_id, p);
                     }
                 }
             } else if !self.face_spell_resolved(card) && !self.spell_resolved_elsewhere(card) {
