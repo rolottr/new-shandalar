@@ -11,7 +11,7 @@
  *     - Real `5:7` full-frame classic MTG cards everywhere (Scryfall `normal` 4ED/Beta scans)
  *     - True `90°` sideways tapping inside self-spacing card slots (zero overlap)
  *     - Physical offset stacks for identical basic lands (tiny corner `×N` numeral, zero pills)
- *     - Opponent face-down card backs, Ante Card slot, LIFO Stack cascade, Player Hand
+ *     - Opponent face-down card backs, Player Hand
  *     - Subtle invisible QOL: Auto-Tapper golden glow preview, Smart Auto-Pass, `Space`/`A`/`B`/`Z`/`Ctrl`/`Esc`,
  *       London Mulligan with real `5:7` cards, drag-to-target & clean SVG combat/stack lines.
  * - Clean responsive Phone Portrait (`390×844`): full-width felt tabletop, compact beveled top/bottom bars,
@@ -93,6 +93,7 @@ import { SpellPreview } from './spell-preview';
 import { DUEL_SPEEDS, savedSpeed, saveSpeed, type DuelSpeedMode } from './pacing';
 import { duelTools, zoneButtons, zoneInspector, type ZonePanel } from './zones';
 import { pileTargetCards, renderCardChoices } from './card-choices';
+import { antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
 import './feedback.css';
 import {
   changeStopMode, hasPriorityStop, phaseId, phaseRibbon, phaseSettings, playOverride,
@@ -262,7 +263,6 @@ export class DuelScreen {
     decision: DuelDecision;
     events: readonly DuelEvent[];
   } | null = null;
-  private stackDrawerExpanded = false;
   private battleLogOpen = false;
   private pauseMenuOpen = false;
   private keepState?: 'pending' | 'menu';
@@ -277,7 +277,7 @@ export class DuelScreen {
   private pendingDragTargetId: ObjectId | SeatId | null = null;
   private savedHandScrollLeft = 0;
   private abilityPopoverObjectId: ObjectId | null = null;
-  private pileModalState: ZonePanel | null = null;
+  private pileModalState: ZonePanel | DuelPanel | null = null;
 
   // Targeting state
   private confirmingEmptyTarget = false;
@@ -448,7 +448,7 @@ export class DuelScreen {
 
   private async bootstrap(): Promise<void> {
     try {
-      void cardArtLoader.ensureManifestLoaded();
+      const manifest = cardArtLoader.ensureManifestLoaded();
       if (getCardViewMode() === 'vector') {
         void cardArtLoader.ensureDisplayRulesLoaded();
       }
@@ -460,16 +460,16 @@ export class DuelScreen {
       const portWithTexts = resolvedPort as AnyDuelPort & {
         getCardTexts?: () => Promise<Record<string, string>>;
       };
-      if (typeof portWithTexts.getCardTexts === 'function') {
-        void portWithTexts
-          .getCardTexts()
-          .then((texts) => {
-            if (!this.destroyed && texts) {
-              cardArtLoader.registerOracleTexts(texts);
-            }
-          })
-          .catch(() => {});
-      }
+      const rules = portWithTexts.getCardTexts
+        ? portWithTexts.getCardTexts()
+          .then(texts => { if (!this.destroyed && texts) cardArtLoader.registerOracleTexts(texts); })
+          .catch(() => cardArtLoader.ensureDisplayRulesLoaded())
+        : cardArtLoader.ensureDisplayRulesLoaded();
+
+      // A quick opening or restored game can have a stack before its types and effects load.
+      void Promise.all([manifest, rules]).then(() => {
+        if (!this.destroyed && this.view?.stack.length) this.render();
+      });
 
       let opening: StepResult | undefined;
       if (this.options.initialSnapshot != null) {
@@ -599,7 +599,7 @@ export class DuelScreen {
     if (nextDecision?.kind === 'yes_no' && nextDecision.sylvanPayment) {
       this.paymentReadyAt = performance.now() + 450;
     }
-    if (!nextView.stack.length) this.stackDrawerExpanded = false;
+    if (!nextView.stack.length && this.pileModalState === 'stack') this.pileModalState = null;
 
     this.resetTransientSelectionState();
     this.syncDecisionInitialState();
@@ -607,28 +607,13 @@ export class DuelScreen {
   }
 
   private ensureDefaultZoomCard(): void {
-    if (!this.view) return;
+    if (!this.view || this.view.stack.length) return;
     if (this.activeZoom?.objectId) {
       const id = this.activeZoom.objectId;
-      if (this.view.self.hand.some(c => c.objectId === id) || this.view.stack.some(c => c.objectId === id) ||
+      if (this.view.self.hand.some(c => c.objectId === id) ||
           this.view.battlefield.some(c => c.objectId === id)) return;
     }
     this.activeZoom = null;
-    const topStack = this.view.stack[this.view.stack.length - 1];
-    if (topStack) {
-      const entry = cardArtLoader.getEntry(topStack.cardName);
-      this.activeZoom = {
-        objectId: topStack.objectId,
-        cardName: topStack.cardName,
-        colors: entry?.colors,
-        typeLine: entry?.typeLine,
-        manaCost: entry?.manaCost,
-        power: entry?.power ?? null,
-        toughness: entry?.toughness ?? null,
-        statusLine: topStack.controller === 'opponent' ? 'Cast by opponent' : 'Cast by you',
-      };
-      return;
-    }
     const firstHand = this.view.self.hand[0];
     if (firstHand) {
       const entry = cardArtLoader.getEntry(firstHand.cardName);
@@ -690,15 +675,6 @@ export class DuelScreen {
       return;
     }
 
-    const liveStack = view.stack.find((s) => s.objectId === z.objectId);
-    if (liveStack) {
-      this.activeZoom = {
-        ...z,
-        statusLine: liveStack.controller === 'opponent' ? 'Cast by opponent' : 'Cast by you',
-      };
-      return;
-    }
-
     // Object moved off battlefield/stack (e.g. resolved to graveyard or returned to hand): clear transient status.
     if (z.statusLine) {
       this.activeZoom = {
@@ -710,6 +686,7 @@ export class DuelScreen {
 
   /** Instantaneously updates the permanent Left-Column Card Zoom panel with ZERO full re-render! */
   private setLeftZoom(target: ZoomTarget): void {
+    if (this.view?.stack.length) return;
     this.activeZoom = target;
     const host = this.boardShell.querySelector<HTMLElement>('[data-left-zoom-host]');
     const statusEl = this.boardShell.querySelector<HTMLElement>('[data-left-zoom-status]');
@@ -896,23 +873,6 @@ export class DuelScreen {
       if (choice.kind === 'undo_mana' && this.view) {
         while (this.battleLog.length && this.battleLog[this.battleLog.length - 1].seq > this.view.lastEventSeq) {
           this.battleLog.pop();
-        }
-      }
-
-      // Auto-zoom newly cast spells in the Left Column so player sees opponent plays immediately!
-      for (const ev of result.events) {
-        if (ev.type === 'spell_cast') {
-          const entry = cardArtLoader.getEntry(ev.cardName);
-          this.activeZoom = {
-            objectId: ev.objectId,
-            cardName: ev.cardName,
-            colors: entry?.colors,
-            typeLine: entry?.typeLine,
-            manaCost: entry?.manaCost,
-            power: entry?.power ?? null,
-            toughness: entry?.toughness ?? null,
-            statusLine: ev.caster === 'opponent' ? 'Cast by opponent' : 'Cast by you',
-          };
         }
       }
 
@@ -1664,8 +1624,6 @@ export class DuelScreen {
     }
 
     const isTargeting = !this.needsRetry && dec?.kind === 'choose_targets' && dec.seat === 'player';
-    const stackTop = escapeHtml(view.stack[view.stack.length - 1]?.description ?? '');
-    const isDeclaringAttackers = dec?.kind === 'declare_attackers' && dec.seat === 'player';
     const isDeclaringBlockers = dec?.kind === 'declare_blockers' && dec.seat === 'player';
     const activeTargetReq = isTargeting ? dec.requirements[this.targetRequirementIndex] ?? null : null;
     const targetCount = this.selectedTargetsByReq[this.targetRequirementIndex]?.length ?? 0;
@@ -1686,7 +1644,6 @@ export class DuelScreen {
     this.root.classList.toggle('is-full-control', this.fullControl);
     this.root.classList.toggle('is-targeting-mode', isTargeting);
     this.root.classList.toggle('has-stack', view.stack.length > 0);
-    this.root.classList.toggle('is-stack-open', this.stackDrawerExpanded);
 
     const oppName =
       this.options.opponentMeta?.name ??
@@ -1730,15 +1687,12 @@ export class DuelScreen {
 
     const ruleSummary = this.buildPlainRuleSummary(view, arzakonYears);
 
-    const hasPlayerManaPool = (['W', 'U', 'B', 'R', 'G', 'C'] as const).some(
-      (k) => view.self.manaPool[k] > 0,
-    );
-    const hasPhoneExtraButtons =
-      view.stack.length > 0 ||
-      (isDeclaringAttackers && dec.legalAttackerIds.length > 0) ||
-      this.canUndoManaNow();
-    const phoneExtraControlsClass =
-      hasPlayerManaPool && hasPhoneExtraButtons ? ' has-extra-controls' : '';
+    const ante = wagers(view, this.options.ante);
+    const stack = stackEntries(view, item => this.describeSpellTargets(item, view),
+      activeTargetReq, this.selectedTargetsByReq[this.targetRequirementIndex] ?? []);
+    const targeting = isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq);
+    const stopOpen = this.boardShell.querySelector<HTMLDetailsElement>('.sh-stop-disclosure')?.open;
+    const stackScroll = this.boardShell.querySelector('.sh-stack-cascade')?.scrollTop;
 
     const profile = (seat: SeatId) => {
       const own = seat === 'player';
@@ -1782,13 +1736,13 @@ export class DuelScreen {
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
         <aside class="sh-stone-column stone-frame" aria-label="Card Zoom and Duel Controls">
           ${profile('opponent')}
-          <div class="sh-zoom-dock" data-left-zoom="true">
+          ${stack.length ? stackDock(stack) : `<div class="sh-zoom-dock" data-left-zoom="true">
             <button type="button" class="sh-zoom-frame stone-inset" data-action="open-zoom" aria-label="Inspect card">
               <div class="sh-zoom-face" data-left-zoom-host="true" aria-label="${escapeHtml(this.activeZoom?.cardName ?? 'Card Preview')}"></div>
               <div class="sh-zoom-rules"></div>
             </button>
             <div class="sh-zoom-status stone-inset${this.activeZoom?.statusLine ? '' : ' is-muted'}" data-left-zoom-status>${escapeHtml(this.activeZoom?.statusLine || this.activeZoom?.typeLine || '\u00a0')}</div>
-          </div>
+          </div>`}
 
           ${profile('player')}
           <div class="sh-controls-dock">
@@ -1802,11 +1756,12 @@ export class DuelScreen {
           <!-- Phone-only compact beveled marble top bar (hidden on Desktop/Fold) -->
           <header class="sh-phone-topbar stone-frame">
             ${profile('opponent')}
-            ${duelTools(this.battleLogOpen)}
+            ${duelTools(this.battleLogOpen, !!ante)}
           </header>
 
           <!-- Subtle classic tabletop turn & rule strip -->
           <div class="sh-felt-status-bar">
+            ${targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
             <div class="sh-felt-turn-info">
               <span class="sh-turn-stage">
                 <span aria-live="polite" class="sh-turn-who">Turn ${view.turnNumber} · ${view.activeSeat === 'player' ? 'You' : 'Foe'}</span>
@@ -1820,15 +1775,14 @@ export class DuelScreen {
                 ${this.renderPromptStripHtml(dec)}
               </div>
             </div>
-            ${this.renderPhoneAnteInlineHtml(view)}
-            ${view.stack.length ? `<button type="button" class="sh-bevel-btn sh-stack-summary"
-              data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}"
-              aria-label="Spell stack, top card ${stackTop}">${stackTop}</button>` : ''}
-            ${ruleSummary ? `<div class="sh-felt-rule-note">${ruleSummary}</div>` : ''}
-            ${duelTools(this.battleLogOpen)}
+            <details class="sh-stop-disclosure" ${stopOpen ? 'open' : ''}>
+              <summary class="sh-bevel-btn">Stops</summary>
+              ${phaseRibbon(view, this.editingStopsFor ?? view.activeSeat, this.phaseStops, highlight)}
+            </details>
+            ${stack.length ? stackSummary(stack) : ''}
+            ${ruleSummary ? '<button type="button" class="sh-bevel-btn sh-rule-button" data-open-panel="rules" aria-haspopup="dialog">Rules</button>' : ''}
+            ${duelTools(this.battleLogOpen, !!ante)}
           </div>
-
-          ${phaseRibbon(view, this.editingStopsFor ?? view.activeSeat, this.phaseStops, highlight)}
 
           <!-- Playmat Battlefield Grid -->
           <div class="sh-felt-arena">
@@ -1852,22 +1806,12 @@ export class DuelScreen {
                 <div class="sh-lane sh-lane--lands sh-lane--player-lands" data-zone="player-lands"></div>
               </div>
             </div>
-
-            <!-- Right Tabletop Side Rail: Ante Card Slot & LIFO Stack Cascade -->
-            <div class="sh-felt-side">
-              ${this.renderAnteSlotHtml(view)}
-              ${this.renderStackCascadeHtml(view.stack, view)}
-            </div>
           </div>
 
-          <!-- Target summary and choices outside the battlefield -->
-          ${isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq) ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
-
           <!-- Phone-only compact beveled marble player bar -->
-          <div class="sh-phone-playerbar stone-frame${phoneExtraControlsClass}">
+          <div class="sh-phone-playerbar stone-frame">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${view.stack.length > 0 ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="toggle-stack-drawer" aria-expanded="${this.stackDrawerExpanded}" aria-label="Stack (${view.stack.length}), top card ${stackTop}">Stack (${view.stack.length})</button>` : ''}
               ${isDeclaringBlockers && (this.selectedBlockerPairs.size || this.activeBlockerForAssign) ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear</button>' : ''}
               ${this.canUndoManaNow() ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="undo-mana">Undo</button>' : ''}
               ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
@@ -1892,7 +1836,11 @@ export class DuelScreen {
       ? this.renderOutcomeModalHtml(view.outcome, view, playerName, oppName, playerPortraitHtml, oppPortraitHtml)
       : `
       ${this.renderDecisionModalHtml(dec, view)}
-      ${this.pileModalState ? zoneInspector(view, this.pileModalState) : ''}
+      ${this.pileModalState === 'stack' ? stackPanel(stack)
+        : this.pileModalState === 'ante' && ante ? antePanel(ante)
+        : this.pileModalState === 'rules' ? panel('Duel rules', ruleSummary)
+        : this.pileModalState === 'targets' && activeTargetReq ? this.renderTargetList(activeTargetReq, view)
+        : this.pileModalState && typeof this.pileModalState === 'object' ? zoneInspector(view, this.pileModalState) : ''}
       ${this.pauseMenuOpen ? this.renderPauseMenuHtml() : ''}
     `;
 
@@ -1906,7 +1854,13 @@ export class DuelScreen {
     this.layoutPhaseTrack(keepScroll ? oldScroll : null);
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan);
-    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-arena')!);
+    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-status-bar')!);
+    const cascade = this.boardShell.querySelector('.sh-stack-cascade');
+    if (cascade) {
+      if (stackScroll) cascade.scrollTop = stackScroll;
+      cascade.addEventListener('scroll', () => this.renderSvgLines(), { passive: true });
+    }
+    this.boardShell.querySelector('.sh-stop-disclosure')?.addEventListener('toggle', this.refitPhaseTrack);
     if (this.spellPreview.active) this.svgOverlay.innerHTML = '';
     this.updateBoardScrollCues();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
@@ -1919,7 +1873,7 @@ export class DuelScreen {
       this.updateScrollLimits(rail);
     }
     const grid = this.modalHost.querySelector('.sh-choice-grid');
-    const context = grid ? this.pileModalState ??
+    const context = grid ? (typeof this.pileModalState === 'object' ? this.pileModalState : null) ??
       (dec?.kind === 'choose_targets' ? dec.requirements[this.targetRequirementIndex] : dec) : null;
     if (context !== this.choiceContext) {
       this.choiceContext = context;
@@ -1995,97 +1949,8 @@ export class DuelScreen {
     return parts.join('');
   }
 
-  private renderPhoneAnteInlineHtml(view: ObservableDuelView): string {
-    const playerAnte = view.self.ante[0]?.cardName ?? this.options.ante?.playerCardName;
-    const oppAnte = view.opponent.ante[0]?.cardName ?? this.options.ante?.opponentCardName;
-    const nemesis = this.options.ante?.isNemesisReclaim;
-    const featured = oppAnte ?? playerAnte ?? this.options.ante?.nemesisCardName;
-    if (!featured) return '';
-    const prefix = nemesis ? 'Nemesis Ante' : oppAnte ? 'Foe Ante' : 'Your Ante';
-    return `<div class="sh-phone-ante-readout${nemesis ? ' is-nemesis' : ''}"><span>${prefix}:</span> <button type="button" class="sh-inline-card-link" data-inspect-card="${escapeHtml(featured)}">${escapeHtml(featured)}</button></div>`;
-  }
-
-  private renderAnteSlotHtml(view: ObservableDuelView): string {
-    const playerAnte = view.self.ante[0]?.cardName ?? this.options.ante?.playerCardName;
-    const oppAnte = view.opponent.ante[0]?.cardName ?? this.options.ante?.opponentCardName;
-    const nemesis = this.options.ante?.isNemesisReclaim;
-    if (!playerAnte && !oppAnte) return '';
-
-    const featured = oppAnte ?? playerAnte!;
-    const subPrefix = nemesis
-      ? 'Reclaim:'
-      : playerAnte && oppAnte
-        ? 'Yours:'
-        : '';
-    const subValue = nemesis
-      ? (oppAnte ?? this.options.ante?.nemesisCardName ?? '')
-      : playerAnte && oppAnte
-        ? playerAnte
-        : oppAnte
-          ? 'Foe Ante'
-          : 'Your Ante';
-
-    return `
-      <div class="sh-ante-slot${nemesis ? ' is-nemesis' : ''}">
-        <div class="sh-side-heading">${nemesis ? 'NEMESIS ANTE' : oppAnte ? 'FOE ANTE' : 'YOUR ANTE'}</div>
-        <button type="button" class="sh-tcard sh-ante-card" data-inspect-card="${escapeHtml(featured)}" title="Ante: ${escapeHtml(featured)}">
-          ${renderCardFacePlaceholderHtml({ cardName: featured }, 'tile', 'sh-tcard-face')}
-        </button>
-        <div class="sh-ante-sub" ${playerAnte && oppAnte ? `data-inspect-card="${escapeHtml(playerAnte)}"` : ''}>
-          ${subPrefix ? `<span class="sh-ante-sub-label">${escapeHtml(subPrefix)}</span>` : ''}
-          <span class="sh-ante-sub-name">${escapeHtml(subValue)}</span>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderStackCascadeHtml(
-    stack: readonly ObservableStackItem[],
-    view: ObservableDuelView,
-  ): string {
-    if (stack.length === 0) {
-      return `<div class="sh-stack-cascade is-empty" data-stack-rail="true"></div>`;
-    }
-    const lifo = [...stack].reverse();
-    const picked = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
-    return `
-      <div class="sh-stack-cascade is-active stone-frame" data-stack-rail="true" aria-label="Spell Stack">
-        <div class="sh-side-heading sh-stack-head-row">
-          <span>STACK (${stack.length})</span>
-          <button type="button" class="sh-stack-close-mobile sh-bevel-btn sh-bevel-btn--xs" data-action="toggle-stack-drawer">Close</button>
-        </div>
-        <div class="sh-stack-cards">
-          ${lifo
-            .map((item, idx) => {
-              const targetSummary =
-                item.targets.length > 0
-                  ? ` -> ${this.describeSpellTargets(item, view)}`
-                  : '';
-              const xStr = item.xValue != null ? ` (X=${item.xValue})` : '';
-              return `
-                <button type="button"
-                  class="sh-stack-entry${idx === 0 ? ' is-top' : ''}${picked.includes(item.objectId) ? ' is-selected' : ''}"
-                  data-object-id="${escapeHtml(item.objectId)}"
-                  data-inspect-card="${escapeHtml(item.cardName)}">
-                  <div class="sh-stack-thumb">
-                    ${renderCardFacePlaceholderHtml({ cardName: item.cardName }, 'tile', 'sh-tcard-face')}
-                  </div>
-                  <div class="sh-stack-meta">
-                    <div class="sh-stack-name">${idx === 0 ? 'Top · ' : ''}#${stack.length - idx} ${escapeHtml(item.cardName)}${xStr}${item.isCopy ? ' [Copy]' : ''}</div>
-                    <div class="sh-stack-sub">${item.controller === 'player' ? 'You' : 'Foe'}${escapeHtml(targetSummary)}</div>
-                  </div>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>
-      </div>
-    `;
-  }
-
   private layoutPhaseTrack(offset: number | null): void {
     const track = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
-    if (!track?.clientWidth) return;
     const hand = this.boardShell.querySelector('.sh-opp-hand-strip')?.getBoundingClientRect();
     const dock = this.boardShell.querySelector('.sh-zoom-dock')?.getBoundingClientRect();
     const region = (hand && hand.height >= 40) || !dock?.width ? hand : dock;
@@ -2094,6 +1959,7 @@ export class DuelScreen {
       this.root.style.setProperty('--sh-toast-left', `${region.x + region.width / 2}px`);
       this.root.style.setProperty('--sh-toast-width', `${Math.min(region.width - 6, 560)}px`);
     }
+    if (!track?.clientWidth) return;
     const arrows = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
     const ribbon = track.parentElement!;
     ribbon.classList.remove('is-paged');
@@ -2287,18 +2153,8 @@ export class DuelScreen {
     view: ObservableDuelView,
   ): string {
     const selected = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
-    const onBoardIds = new Set<ObjectId | SeatId>([
-      'player',
-      'opponent',
-      ...view.battlefield.map((p) => p.objectId),
-    ]);
-    // Only render compact target buttons for off-board zones (Stack spells, Graveyard, Exile)
-    // On-board creatures, permanents & portraits are tapped directly on the 1997 playmat!
-    const stackTargets = [...view.stack].reverse().filter(item => req.legalTargetIds.includes(item.objectId));
-    const offBoardTargets = [
-      ...stackTargets.map(item => item.objectId),
-      ...req.legalTargetIds.filter(id => !onBoardIds.has(id) && !stackTargets.some(item => item.objectId === id)),
-    ];
+    const stackTargets = view.stack.some(item => req.legalTargetIds.includes(item.objectId));
+    const otherTargets = this.otherTargetIds(req, view);
     const names = selected.map((id) => this.describeShortTargetName(id, view)).join(', ');
     const step = dec.requirements.length > 1 ? ` (${this.targetRequirementIndex + 1}/${dec.requirements.length})` : '';
     const payment = req.paymentByCount?.[selected.length];
@@ -2315,30 +2171,28 @@ export class DuelScreen {
             ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
             ${names ? `<strong>${escapeHtml(names)}</strong>` : ''}
           </span>
+          ${stackTargets ? '<button type="button" class="sh-bevel-btn" data-open-panel="stack">Stack targets</button>' : ''}
+          ${otherTargets.length ? '<button type="button" class="sh-bevel-btn" data-open-panel="targets">Targets</button>' : ''}
           ${this.targetRequirementIndex > 0 ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="prev-target">Back</button>' : ''}
           ${this.renderPrimaryActionButtonHtml(dec, view, req, true)}
           ${this.canCancelPlay ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm sh-target-cancel-btn" data-action="cancel-cast">Cancel</button>' : ''}
         </div>
-        ${
-          offBoardTargets.length > 0
-            ? `<div class="sh-target-bar-chips${stackTargets.length ? ' sh-stack-picker' : ''}">
-                ${offBoardTargets
-                  .map((tid) => {
-                    const item = stackTargets.find(spell => spell.objectId === tid);
-                    const label = this.describeTargetLabel(tid, view);
-                    const isSel = selected.includes(tid);
-                    const details = item?.targets.length ? this.describeSpellTargets(item, view) : '';
-                    return `<button type="button" class="sh-bevel-btn sh-target-tray-btn${isSel ? ' is-selected' : ''}" data-pick-target="${escapeHtml(tid)}" aria-pressed="${isSel}">
-                      ${item && item === view.stack.at(-1) ? 'Top · ' : ''}${escapeHtml(label)}
-                      ${details ? `<small>Targets ${escapeHtml(details)}</small>` : ''}
-                    </button>`;
-                  })
-                  .join('')}
-              </div>`
-            : ''
-        }
       </div>
     `;
+  }
+
+  // Portraits and permanents are direct targets. Stack items have their own ordered picker.
+  private otherTargetIds(req: TargetRequirement, view: ObservableDuelView): ObjectId[] {
+    const direct = new Set(['player', 'opponent', ...view.battlefield.map(p => p.objectId), ...view.stack.map(s => s.objectId)]);
+    return req.legalTargetIds.filter(id => !direct.has(id));
+  }
+
+  private renderTargetList(req: TargetRequirement, view: ObservableDuelView): string {
+    const picked = this.selectedTargetsByReq[this.targetRequirementIndex] ?? [];
+    return panel('Choose target', this.otherTargetIds(req, view).map(id => `
+      <button type="button" class="sh-bevel-btn" data-pick-target="${escapeHtml(id)}"
+        aria-pressed="${picked.includes(id)}">${escapeHtml(this.describeTargetLabel(id, view))}</button>
+    `).join(''));
   }
 
   private renderBattleLogHtml(): string {
@@ -2879,7 +2733,6 @@ export class DuelScreen {
   private handlePickTarget(targetId: ObjectId | SeatId): void {
     const dec = this.decision;
     if (this.busy || dec?.seat !== 'player' || dec.kind !== 'choose_targets') return;
-    this.stackDrawerExpanded = false;
     const req = dec.requirements[this.targetRequirementIndex];
     if (!req || !req.legalTargetIds.includes(targetId)) return;
 
@@ -2901,6 +2754,7 @@ export class DuelScreen {
       return;
     }
     this.selectedTargetsByReq[this.targetRequirementIndex] = current;
+    if (this.pileModalState === 'stack' || this.pileModalState === 'targets') this.pileModalState = null;
 
     this.render();
   }
@@ -3579,6 +3433,8 @@ export class DuelScreen {
     this.modalReturnFocusEl = active;
     if (active.dataset.openPile) {
       this.modalReturnFocusSelector = `[data-open-pile="${active.dataset.openPile}"]`;
+    } else if (active.dataset.openPanel) {
+      this.modalReturnFocusSelector = `[data-open-panel="${active.dataset.openPanel}"]`;
     } else if (active.dataset.action) {
       this.modalReturnFocusSelector = `[data-action="${active.dataset.action}"]`;
     } else if (active.dataset.objectId) {
@@ -3777,6 +3633,18 @@ export class DuelScreen {
       });
     });
 
+    this.boardShell.querySelectorAll<HTMLButtonElement>('[data-open-panel]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.captureModalReturnFocus(btn);
+        this.clearAutoPass();
+        this.pileModalState = btn.dataset.openPanel as DuelPanel;
+        this.render();
+        if (btn.closest('.sh-target-bar')) {
+          this.modalHost.querySelector('.sh-stack-row:has([data-pick-target])')?.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    });
+
     // Pile inspectors
     this.boardShell.querySelectorAll<HTMLElement>('[data-open-pile]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3818,12 +3686,6 @@ export class DuelScreen {
       });
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const id = el.dataset.objectId;
-        if (id && this.decision?.kind === 'choose_targets' &&
-            this.decision.requirements[this.targetRequirementIndex]?.legalTargetIds.includes(id)) {
-          this.handlePickTarget(id);
-          return;
-        }
         const entry = cardArtLoader.getEntry(name);
         this.setLeftZoom({
           objectId: el.dataset.objectId,
@@ -3834,7 +3696,7 @@ export class DuelScreen {
           power: entry?.power ?? null,
           toughness: entry?.toughness ?? null,
         });
-        if (window.innerWidth <= 600 || el.closest('.sh-modal, .sh-battle-log')) {
+        if (window.innerWidth <= 600 || this.view?.stack.length || el.closest('.sh-modal, .sh-battle-log')) {
           this.mobileZoomModal.show({
             cardName: name,
             manaCost: entry?.manaCost,
@@ -4146,10 +4008,6 @@ export class DuelScreen {
         this.battleLogOpen = true;
         this.handleNamedAction('resume-duel');
         break;
-      case 'toggle-stack-drawer':
-        this.stackDrawerExpanded = !this.stackDrawerExpanded;
-        this.render();
-        break;
       case 'scroll-hand-left': {
         const handEl = this.boardShell.querySelector<HTMLElement>('[data-zone="player-hand"]');
         if (handEl) {
@@ -4455,7 +4313,7 @@ export class DuelScreen {
         if (onStack.has(tid)) continue;
         const to = resolveTargetPoint(tid);
         if (to) {
-          const start = edgePoint(from, to.x, to.y, 'left');
+          const start = from.cx < feltLeft ? { x: feltLeft + 2, y: from.cy } : edgePoint(from, to.x, to.y, 'bottom');
           pushCurve(start.x, start.y, to.x, to.y, 'is-stack-ribbon', 'sh-arrow-tgt', 0.12);
         }
       }
@@ -4721,8 +4579,7 @@ export class DuelScreen {
         this.handleNamedAction('resume-duel');
         return;
       }
-      if ((this.stackDrawerExpanded && window.innerWidth <= 600) || this.battleLogOpen) {
-        this.stackDrawerExpanded = false;
+      if (this.battleLogOpen) {
         this.battleLogOpen = false;
         this.render();
         return;
@@ -4776,7 +4633,7 @@ export class DuelScreen {
       return;
     }
 
-    if (ev.defaultPrevented) return;
+    if (ev.defaultPrevented || ev.target instanceof HTMLElement && ev.target.matches('summary')) return;
     if (ev.code === 'Space' || (ev.key === 'Enter' && ev.target instanceof HTMLButtonElement &&
         ev.target.dataset.action === 'primary')) {
       // Chromium can switch a clicked card to :focus-visible on this very keydown.
@@ -4856,7 +4713,12 @@ export class DuelScreen {
     if (tid === 'player') return this.options.playerMeta?.name ?? 'You';
     if (tid === 'opponent') return this.options.opponentMeta?.name ?? 'Opponent';
     const perm = view.battlefield.find((p) => p.objectId === tid);
-    if (perm) return perm.cardName;
+    if (perm) {
+      const copies = view.battlefield.filter(p => p.cardName === perm.cardName);
+      if (copies.length < 2) return perm.cardName;
+      const side = perm.controller === 'player' ? 'Your' : 'Foe’s';
+      return `${side} ${perm.cardName} (${copies.indexOf(perm) + 1}/${copies.length})`;
+    }
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);
     return this.describeTargetLabel(tid, view);

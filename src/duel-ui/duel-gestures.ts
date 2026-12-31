@@ -490,7 +490,7 @@ export class DuelGestureController {
       }
     }
 
-    const permEl = elUnder.closest<HTMLElement>('.sh-lane [data-object-id], .sh-stack-cascade [data-object-id]')
+    const permEl = elUnder.closest<HTMLElement>('.sh-lane [data-object-id], .sh-stack-dock [data-object-id]')
       ?? elUnder.closest('.sh-card-slot')?.querySelector<HTMLElement>('[data-object-id]');
     if (permEl?.dataset.objectId) {
       const oid = permEl.dataset.objectId;
@@ -518,7 +518,7 @@ export class DuelGestureController {
     const elUnder = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
     if (
       elUnder?.closest(
-        '.sh-board-scroll, .sh-battle-log, .sh-felt-side, .sh-phone-topbar, .sh-phone-playerbar, .sh-controls-dock, .sh-hand-wrap, .sh-stone-column, .sh-modal-backdrop, .sh-zoom-modal-backdrop, .sh-target-bar',
+        '.sh-board-scroll, .sh-battle-log, .sh-phone-topbar, .sh-phone-playerbar, .sh-controls-dock, .sh-hand-wrap, .sh-stone-column, .sh-modal-backdrop, .sh-zoom-modal-backdrop, .sh-target-bar',
       )
     ) {
       return false;

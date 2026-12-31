@@ -26,8 +26,11 @@ function icon(name: keyof typeof symbols): string {
   return `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="#25170d" stroke-width="1.25" stroke-linejoin="round">${symbols[name]}</svg>`;
 }
 
-export function duelTools(logOpen: boolean): string {
+export function duelTools(logOpen: boolean, hasAnte: boolean): string {
   return `<div class="sh-duel-tools">
+    ${hasAnte ? `<button type="button" class="sh-bevel-btn" data-open-panel="ante" aria-label="Ante" aria-haspopup="dialog" title="View ante">
+      <span class="sh-ante-icon" aria-hidden="true">♦</span>
+    </button>` : ''}
     <button type="button" class="sh-bevel-btn" data-action="toggle-log" aria-label="Duel Log" title="Duel Log" aria-pressed="${logOpen}">${icon('log')}</button>
     <button type="button" class="sh-bevel-btn" data-action="toggle-menu" aria-label="Duel Options" aria-haspopup="dialog" title="Options, speed and priority (Esc clears combat selections first)">${icon('menu')}</button>
   </div>`;

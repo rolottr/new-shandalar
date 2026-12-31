@@ -1,0 +1,273 @@
+.sh-duel-root .sh-duel-tools button,
+.sh-duel-root .sh-duel-panel .sh-bevel-btn,
+.sh-duel-root .sh-rule-button,
+.sh-stop-disclosure summary,
+.sh-controls-row--context .sh-bevel-btn,
+.sh-battle-log-head button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 5px;
+}
+.sh-ante-icon {
+  display: grid;
+  place-content: center;
+  width: 16px;
+  height: 22px;
+  background: linear-gradient(130deg, #fff4bb, #cf924c);
+  color: #962820;
+  font: 18px/1 Georgia, serif;
+  border: 1px solid #ffdc7f;
+  box-shadow: -3px 1px #41231a, -4px 2px #caa05a, 2px 2px 4px #000;
+  transform: rotate(12deg);
+}
+
+.sh-stop-disclosure summary { cursor: pointer; list-style: none; }
+.sh-stop-disclosure > .sh-phase-ribbon { position: absolute; inset: 100% 0 auto; }
+.sh-felt-status-bar:has(.sh-target-bar) > :is(.sh-felt-turn-info, .sh-rule-button, .sh-stop-disclosure),
+.sh-felt-status-bar:has([data-pick-target], .sh-target-bar [data-open-panel="stack"]) > .sh-stack-summary,
+.has-stack .sh-spell-preview { display: none; }
+.sh-felt-status-bar .sh-target-bar {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.sh-felt-status-bar .sh-target-bar-head { gap: 3px; }
+.sh-felt-status-bar .sh-target-bar-head button { padding: 1px 5px; min-height: 44px; }
+.sh-target-bar-prompt { min-width: 0; max-height: 42px; overflow-wrap: anywhere; }
+.sh-spell-preview {
+  max-width: 36%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  height: 44px;
+}
+.sh-duel-root .sh-stack-dock {
+  flex: 1 1 0;
+  gap: 0;
+  justify-content: center;
+  container-type: size;
+}
+.sh-stack-list { flex: none; min-height: 44px; margin-bottom: 5px; }
+.sh-stack-cascade {
+  max-height: min(30%, 158px);
+  display: flex;
+  flex-direction: column-reverse;
+  margin: 0 7px -6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.sh-stack-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 50px;
+  padding: 5px 7px;
+  background: linear-gradient(#49331d, #211710);
+  color: #fff3d4;
+  font: 13px/1.18 var(--sh-font-body);
+  border: 1px solid #c09b5f;
+  border-radius: 6px 6px 0 0;
+  box-shadow: inset 0 2px 0 #f8dda929, 0 -3px 6px #000a;
+  cursor: zoom-in;
+  text-align: left;
+}
+.sh-stack-cascade .sh-stack-entry { flex: none; padding-bottom: 11px; margin-top: -6px; }
+.sh-stack-cascade .sh-stack-entry:last-child { margin-top: 0; }
+.sh-stack-entry:hover, .sh-stack-entry:focus-visible, .sh-wager:hover { border-color: #ffe78e; }
+.sh-stack-entry:focus-visible { outline: 2px solid #8ce2f9; outline-offset: -3px; }
+.sh-stack-entry small, .sh-stack-row small { font: bold 12px/1.3 var(--sh-font-body); color: #f8ca75; }
+.sh-stack-entry strong, .sh-stack-row strong {
+  display: block;
+  font: bold 16px/1.14 var(--sh-font-title);
+  color: #fff1cd;
+}
+.sh-stack-entry > :is(strong, small), .sh-stack-cascade span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-stack-front {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  flex: 0 1 435px;
+  border: 2px ridge #edc87e;
+  border-radius: 6px;
+  background: #17120dcc;
+  gap: 3px;
+  text-align: center;
+}
+.sh-stack-art {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.sh-stack-art .sh-stack-thumb { width: min(100%, 71.76cqh); aspect-ratio: 488 / 680; }
+.sh-stack-effect, .sh-stack-targets { display: block; overflow-wrap: anywhere; }
+.sh-stack-targets { color: #ffe08d; font-weight: bold; }
+.sh-stack-effect p { margin: 0; }
+.sh-stack-front :is(.sh-stack-effect, .sh-stack-targets) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sh-duel-root .sh-duel-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  max-height: min(90dvh, 740px);
+  overflow: hidden;
+}
+.sh-duel-panel .sh-modal-title { margin: 0; }
+.sh-duel-panel .sh-modal-header-row { flex: none; margin-bottom: 6px; }
+.sh-panel-body {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  line-height: 1.3;
+}
+.sh-panel-body > p { margin: 0; text-align: center; }
+.sh-stack-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: min(26%, 92px) minmax(0, 1fr);
+  gap: 10px;
+  color: var(--sh-text);
+  padding: 6px;
+  font-size: 14px;
+}
+.sh-stack-row:first-child { border-color: var(--sh-gold); }
+.sh-stack-row > button { border: 0; background: none; cursor: zoom-in; padding: 0; }
+.sh-stack-row .sh-cface-host, .sh-wager .sh-cface-host { width: 100%; aspect-ratio: 5 / 7; }
+.sh-stack-row > div { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.sh-panel-body button[aria-pressed=true] { border-color: #ffcd72; background: #682f1f; }
+.sh-wagers { display: flex; justify-content: center; gap: 6px; }
+.sh-wager {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  flex: 1;
+  min-width: 0;
+  max-width: min(190px, 30dvh);
+  padding: 6px;
+  gap: 6px;
+  font: bold 14px/1.2 var(--sh-font-body);
+  color: var(--sh-text);
+  cursor: zoom-in;
+}
+.sh-wager strong { color: var(--sh-gold-bright); font-family: var(--sh-font-title); }
+
+@media (max-width: 600px), (max-height: 540px) {
+  .sh-duel-root .sh-profile-box {
+    align-items: center;
+    padding: 0;
+    height: 46px;
+    gap: 2px;
+    border-width: 1px;
+  }
+  .sh-profile-avatar { position: relative; display: block; }
+  .sh-profile-avatar .sh-portrait-btn {
+    display: flex;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+  }
+  .sh-portrait-btn :is(.sh-portrait-crop, .sh-portrait-img--arzakon) { width: 29px; height: 29px; }
+  .sh-profile-avatar .sh-life-globe {
+    position: absolute;
+    bottom: 0;
+    height: 18px;
+    font-size: 15px;
+    line-height: 1;
+    border-width: 1px;
+    pointer-events: none;
+  }
+  .sh-profile-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 17px 27px;
+    gap: 0;
+  }
+  .sh-profile-body .sh-profile-name {
+    display: block;
+    font-size: 14px;
+    line-height: 17px;
+    min-height: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    grid-area: 1 / 1;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .sh-profile-body .sh-zones { grid-area: 1 / 1 / 3 / -1; background: linear-gradient(transparent 17px, #100d0ac9 17px); box-shadow: none; }
+  .sh-profile-body .sh-zones button { padding-top: 17px; background: none; border: 0; }
+  .sh-profile-body .sh-zones svg { max-width: 20px; }
+  .sh-profile-body .sh-mana-pool {
+    grid-area: 1 / 2;
+    padding: 0 2px;
+    gap: 2px;
+    z-index: 1;
+    max-width: 41vw;
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .sh-profile-body .sh-arzakon-readout { display: none; }
+  .sh-duel-root .sh-duel-tools { gap: 0; }
+  .sh-duel-root .sh-duel-tools button { width: 44px; height: 44px; }
+}
+@media (max-height: 620px) {
+  .sh-stack-dock .sh-stack-cascade { display: none; }
+  .sh-stack-dock .sh-stack-front {
+    display: grid;
+    grid-template-columns: min(40%, 12dvh) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+    text-align: left;
+    flex: 0 1 200px;
+  }
+  .sh-stack-front .sh-stack-art { grid-area: 1 / 1 / 5; height: 100%; }
+  .sh-stack-front .sh-stack-effect { grid-row: 4; align-self: start; -webkit-line-clamp: 3; }
+  .sh-stack-front .sh-stack-targets { -webkit-line-clamp: 2; }
+}
+@media (max-width: 600px) {
+  .sh-felt-status-bar .sh-stack-summary {
+    display: grid;
+    flex: 0 1 37%;
+    min-width: 0;
+    height: 44px;
+    text-align: left;
+    justify-content: stretch;
+    padding: 1px 5px;
+    font: 12px/1.1 var(--sh-font-body);
+    letter-spacing: 0;
+  }
+  .sh-stack-summary > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sh-stack-summary strong { color: var(--sh-gold-bright); }
+  .sh-phone-player-actions, .sh-phone-player-actions .sh-attack-actions, .sh-phone-player-actions .sh-attack-edit {
+    display: flex;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  .sh-duel-root .sh-phone-player-actions .sh-bevel-btn {
+    min-height: 44px;
+    padding: 1px 5px;
+    white-space: normal;
+    line-height: 1.08;
+    letter-spacing: 0;
+  }
+  .sh-phone-player-actions .sh-attack-actions { max-width: min(38vw, 138px); }
+  .sh-duel-root .sh-phone-player-actions .sh-attack-actions button { min-width: 44px; flex: 1; }
+  .sh-phone-player-actions .sh-attack-edit { flex-shrink: 0; }
+}

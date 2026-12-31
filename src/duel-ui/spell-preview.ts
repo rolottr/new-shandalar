@@ -1,6 +1,4 @@
-import { cardArtLoader, mountCardFace, type CardFaceHandle } from '../cards';
 import { DUEL_SPEEDS, type DuelSpeedMode } from './pacing';
-import { escapeHtml, renderOracleTextHtml } from './card-view';
 
 interface SpellNotice {
   cardName: string;
@@ -12,7 +10,7 @@ interface SpellNotice {
 
 export class SpellPreview {
   private queue: SpellNotice[] = [];
-  private face?: CardFaceHandle;
+  private showing = false;
   private timer?: number;
   private expiresAt = 0;
   private remainingMs = 0;
@@ -23,7 +21,7 @@ export class SpellPreview {
     private readonly onFinished: () => void,
   ) {
     this.element.type = 'button';
-    this.element.className = 'sh-spell-preview stone-frame';
+    this.element.className = 'sh-spell-preview sh-bevel-btn';
     this.element.setAttribute('aria-live', 'polite');
     this.element.addEventListener('click', () => {
       if (this.queue[0]) this.inspect(this.queue[0].cardName);
@@ -38,10 +36,10 @@ export class SpellPreview {
     this.queue.push(notice);
   }
 
-  attach(arena: HTMLElement): void {
+  attach(status: HTMLElement): void {
     if (!this.active) return;
-    arena.prepend(this.element);
-    if (!this.face) this.showNext();
+    status.append(this.element);
+    if (!this.showing) this.showNext();
     else this.markTargets();
   }
 
@@ -63,19 +61,9 @@ export class SpellPreview {
       this.onFinished();
       return;
     }
-    const { cardName, description, targets, speed } = current;
-    const oracle = cardArtLoader.getOracleText(cardName);
-    const type = cardArtLoader.getEntry(cardName)?.typeLine;
-    this.element.innerHTML = `
-      <span class="sh-preview-face"></span>
-      <span class="sh-preview-copy">
-        <small>Opponent casts${type ? ' / ' + escapeHtml(type) : ''}</small>
-        <strong>${escapeHtml(description)}</strong>
-        ${targets ? `<b>Targets ${escapeHtml(targets)}</b>` : ''}
-        ${oracle ? `<span class="sh-preview-rules">${renderOracleTextHtml(oracle)}</span>` : ''}
-        <small>Inspect card</small>
-      </span>`;
-    this.face = mountCardFace(this.element.querySelector('.sh-preview-face')!, { cardName }, 'inspect');
+    const { description, targets, speed } = current;
+    this.showing = true;
+    this.element.textContent = description + (targets ? ' → ' + targets : '');
     // Let the scroll cues reserve space before measuring the target's lane.
     requestAnimationFrame(() => {
       if (this.queue[0] === current) this.revealTargets();
@@ -85,7 +73,7 @@ export class SpellPreview {
   }
 
   revealTargets(): void {
-    const arena = this.element.parentElement;
+    const arena = this.element.closest('.sh-1997-layout');
     if (!arena || !this.active) return;
     for (const target of arena.querySelectorAll('.sh-seat-board .sh-preview-target')) {
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -93,7 +81,7 @@ export class SpellPreview {
   }
 
   setPaused(paused: boolean): void {
-    if (!this.face) return;
+    if (!this.showing) return;
     if (paused) {
       if (this.timer !== undefined) {
         window.clearTimeout(this.timer);
@@ -106,8 +94,7 @@ export class SpellPreview {
     this.expiresAt = performance.now() + this.remainingMs;
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
-      this.face?.dispose();
-      this.face = undefined;
+      this.showing = false;
       this.queue.shift();
       this.showNext();
     }, this.remainingMs);
@@ -116,8 +103,7 @@ export class SpellPreview {
   clear(): void {
     window.clearTimeout(this.timer);
     this.timer = undefined;
-    this.face?.dispose();
-    this.face = undefined;
+    this.showing = false;
     this.queue = [];
     this.markTargets();
     this.element.remove();

@@ -98,7 +98,7 @@ export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot 
     return null;
   };
 
-  const stackEl = rootEl.querySelector<HTMLElement>('[data-stack-rail]');
+  const stackEl = Array.from(rootEl.querySelectorAll<HTMLElement>('[data-stack-rail]')).find(el => el.clientWidth);
   const stackRect = (stackEl?.querySelector('.sh-stack-thumb') ?? stackEl)?.getBoundingClientRect();
 
   return {

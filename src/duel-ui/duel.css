@@ -757,7 +757,6 @@
   color: #ffc9ad;
   font: bold 12px/1 var(--sh-font-body);
 }
-.sh-phone-ante-readout { display: none; }
 @media (pointer: fine) {
   .sh-phase-step { padding-inline: 3px 16px; font-size: 11.5px; gap: 3px; }
   .sh-phase-icon { width: 16px; height: 16px; }
@@ -897,11 +896,6 @@
   margin-left: 5px;
   color: #fff5df;
 }
-.sh-target-bar-chips {
-  display: flex;
-  overflow-x: auto;
-  gap: 6px;
-}
 
 .sh-hold-badge {
   display: inline-flex;
@@ -1016,8 +1010,8 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  min-height: 34px;
-  gap: 6px;
+  height: 44px;
+  gap: 5px;
   padding: 0 2px 0 8px;
   background: linear-gradient(90deg, var(--turn-dark), #100f0ce6 75%);
   box-shadow: inset 0 -2px var(--turn-light);
@@ -1131,11 +1125,7 @@
   .sh-felt-status-bar .sh-duel-tools { display: none; }
   .sh-profile-box { flex: 1 1 235px; min-width: 0; }
   .sh-duel-root .sh-phone-topbar .sh-duel-tools button { padding: 0; }
-  .sh-phone-player-actions .sh-attack-actions { width: 104px; }
   .sh-duel-root .sh-phone-player-actions .sh-attack-actions button { min-height: 44px; }
-}
-@media (max-width: 350px) {
-  .sh-phone-topbar .sh-duel-tools { flex-direction: column; }
 }
 .sh-turn-step {
   font-size: 14px;
@@ -1165,30 +1155,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
 }
-.sh-felt-rule-note {
-  /* Keep the same column width when priority, prompts and the stack change. */
-  flex: 1.12 1 0;
-  max-width: max-content;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 10px;
-  color: #dfd2b5;
-  padding: 3px 0 4px 7px;
-  border-left: 1px solid #937448;
-  font-family: var(--sh-font-body);
-  font-size: 13px;
-  line-height: 1.12;
-  text-wrap: balance;
-}
-.sh-felt-rule-note > span { min-width: 0; }
-.sh-felt-rule-note .sh-inline-card-link { max-width: 100%; }
-.sh-felt-rule-note > span + span:has(.sh-turn-rule-text) {
-  padding-inline-start: 7px;
-  border-left: 1px solid #937448;
-}
 @media (max-width: 860px) {
-  .sh-felt-rule-note { font-size: 12px; }
   .sh-turn-who { padding: 1px 3px; font-size: 14px; }
   .sh-turn-stage .sh-turn-step { font-size: 13px; }
   .sh-turn-notice { gap: 2px 4px; }
@@ -1202,9 +1169,6 @@
   .sh-turn-notice, .sh-turn-notice .sh-stop-status, .sh-turn-notice .sh-prompt-bar {
     font-size: 11px;
   }
-}
-@media (max-width: 350px) {
-  .sh-felt-status-bar:has(.sh-felt-rule-note) { min-height: 52px; }
 }
 .sh-inline-card-link {
   background: none;
@@ -1675,135 +1639,6 @@
 .sh-aura-tuck[data-color="U"] { --rim: #78b9e1; }
 .sh-aura-tuck[data-color="W"] { --rim: #fff5d5; }
 .sh-aura-tuck[data-color="B"] { --rim: #9f8cbb; }
-
-/* Right Tabletop Side Rail: Ante Card & LIFO Stack Cascade */
-.sh-felt-side {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  justify-content: safe center;
-  gap: 10px;
-  flex-shrink: 0;
-  z-index: 21;
-}
-.sh-felt-side:empty { display: none; }
-.sh-side-heading {
-  font-family: var(--sh-font-title);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--sh-gold-bright);
-  text-align: center;
-}
-
-.sh-ante-slot {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 6px;
-  background: rgba(16, 22, 17, 0.78);
-  border: 1px solid rgba(186, 152, 92, 0.55);
-}
-.sh-ante-slot.is-nemesis {
-  border-color: #d95a42;
-  background: rgba(42, 15, 12, 0.84);
-}
-.sh-ante-card {
-  width: 68px;
-  height: 95px;
-}
-.sh-ante-sub {
-  max-width: 112px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  font-size: 0.68rem;
-  line-height: 1.2;
-  color: #e6d8bc;
-  text-align: center;
-  white-space: normal;
-  overflow: visible;
-  word-break: break-word;
-}
-.sh-ante-sub-label {
-  font-size: 0.62rem;
-  color: #c9b998;
-}
-.sh-ante-sub-name {
-  font-family: var(--sh-font-title);
-  font-weight: 700;
-  color: #f6e0aa;
-}
-
-.sh-stack-cascade {
-  width: 224px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-height: 90px;
-  max-height: 62%;
-  overflow-y: auto;
-}
-.sh-stack-cascade.is-empty { display: none; }
-.sh-stack-head-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.sh-stack-close-mobile { display: none; }
-.sh-stack-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.sh-stack-entry {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 5px;
-  text-align: left;
-  background: var(--sh-stone-inset);
-  border: 1px solid #63533d;
-  color: var(--sh-text);
-  cursor: pointer;
-}
-.sh-stack-entry.is-top {
-  border-color: #f0cf78;
-  background: #2c2419;
-}
-.sh-stack-thumb {
-  width: 36px;
-  height: 50px;
-  flex-shrink: 0;
-}
-.sh-stack-meta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sh-stack-name {
-  font-family: var(--sh-font-title);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--sh-gold-bright);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.sh-stack-sub {
-  font-family: var(--sh-font-body);
-  font-size: 0.7rem;
-  line-height: 1.2;
-  color: var(--sh-text-muted);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 
 /* ==========================================================================
    PLAYER HAND ROW (Real 5:7 Classic MTG Cards along bottom of felt!)
@@ -2413,8 +2248,6 @@
   .sh-zoom-face { max-width: 220px; }
   .sh-portrait-btn { width: 44px; height: 44px; }
   .sh-profile-name { font-size: 16px; }
-  .sh-stack-cascade { width: 184px; }
-  .sh-ante-card { width: 56px; height: 78px; }
   .sh-hand-zone { padding: 6px 8px; gap: 5px; }
 }
 
@@ -2438,12 +2271,16 @@
     display: none;
   }
 
+  .sh-duel-root .sh-phone-topbar.stone-frame,
+  .sh-duel-root .sh-phone-playerbar.stone-frame {
+    height: 52px;
+    padding: 2px;
+    gap: 3px;
+  }
   .sh-duel-root .sh-phone-topbar.stone-frame {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 4px 6px;
     border-radius: 0;
     z-index: 22;
     flex-shrink: 0;
@@ -2454,48 +2291,11 @@
     background-position: center, center;
     background-repeat: no-repeat, no-repeat;
   }
-  /* Floating mana must not push the turn strip down while a spell resolves. */
-  .sh-phone-topbar .sh-profile-body {
-    display: grid;
-    grid-template-columns: minmax(4em, 1fr) auto;
-    align-items: center;
-  }
-  .sh-phone-topbar .sh-profile-name {
-    display: block;
-    line-height: 24px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sh-phone-topbar .sh-mana-pool {
-    grid-area: 1 / 2;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .sh-phone-topbar .sh-zones, .sh-phone-topbar .sh-arzakon-readout {
-    grid-column: 1 / -1;
-  }
   .sh-felt-status-bar {
     padding: 0 6px;
     font-size: 0.72rem;
     gap: 4px;
   }
-  .sh-phone-ante-readout {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    max-width: 46%;
-    color: #d8b25c;
-    font-family: var(--sh-font-title);
-    font-size: 0.7rem;
-    font-weight: 700;
-  }
-  .sh-phone-ante-readout.is-nemesis {
-    color: #f08e78;
-  }
-  .sh-duel-root.is-targeting-mode .sh-phase-ribbon { display: none; }
-  .sh-duel-root.is-targeting-mode .sh-prompt-bar.is-targeting { display: none; }
 
   .sh-felt-arena {
     padding: 2px 6px;
@@ -2506,62 +2306,10 @@
   .sh-opp-card-revealed { width: 20px; height: 28px; margin-left: -5px; }
   .sh-lane { padding-inline: 10px; }
 
-  /* Collapsible Stack drawer on Phone */
-  .sh-felt-side {
-    position: absolute;
-    right: 6px;
-    top: 40px;
-    z-index: 28;
-    pointer-events: none;
-  }
-  .sh-ante-slot { display: none; }
-  .sh-stack-cascade {
-    display: none;
-    pointer-events: auto;
-    width: 210px;
-  }
-  .sh-duel-root.is-stack-open .sh-stack-cascade.is-active {
-    display: flex;
-  }
-  .sh-stack-close-mobile { display: inline-flex; }
-
-  /* Sleek 1-line Direct-Board Targeting Bar on Phone (NO giant button wall!) */
-  .sh-target-bar {
-    display: flex;
-    padding: 5px 8px;
-  }
-  .sh-target-cancel-btn {
-    min-height: 30px;
-    padding: 3px 10px;
-    flex-shrink: 0;
-  }
-  .sh-target-bar-chips {
-    max-height: 112px;
-    overflow-y: auto;
-  }
-  .sh-target-tray-btn {
-    flex: 1 1 auto;
-    min-height: 30px;
-    max-width: 100%;
-    padding: 4px 9px;
-    font-family: var(--sh-font-body);
-    font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.2;
-    white-space: normal;
-    text-align: left;
-  }
-  .sh-target-tray-btn.is-selected {
-    background: linear-gradient(180deg, #5d1d19 0%, #360f0d 100%);
-    border-color: #cf7662;
-  }
-
   .sh-duel-root .sh-phone-playerbar.stone-frame {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 4px 6px;
     border-radius: 0;
     z-index: 22;
     flex-shrink: 0;
@@ -2588,10 +2336,10 @@
     border-color: var(--plaque-border-quiet, rgba(120, 99, 68, 0.55));
   }
   .sh-phone-playerbar .sh-bevel-btn.sh-phone-primary-btn {
-    min-width: 78px;
-    min-height: 34px;
-    height: 34px;
-    padding: 0 12px;
+    min-width: 68px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 6px;
     font-size: 0.8rem;
     letter-spacing: 0.04em;
     border-color: var(--plaque-primary-border, #b8914f);
@@ -2607,19 +2355,6 @@
     border-color: rgba(88, 75, 56, 0.36);
     background: rgba(16, 13, 11, 0.68);
     color: #776c5b;
-  }
-  .sh-phone-playerbar.has-extra-controls .sh-phone-player-actions {
-    gap: 4px;
-  }
-  .sh-phone-playerbar .sh-phone-player-actions:has(> button + button) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-  }
-  .sh-phone-playerbar.has-extra-controls .sh-bevel-btn.sh-phone-primary-btn {
-    min-width: 68px;
-    padding: 0 9px;
-    font-size: 0.76rem;
   }
 
   .sh-hand-zone {
@@ -2663,23 +2398,10 @@
 
 @media (max-height: 540px) {
   .sh-duel-root { --hand-w: 64px; --hand-h: 90px; }
-  .sh-duel-root.is-targeting-mode { --hand-w: 48px; --hand-h: 67px; }
-  .sh-duel-root.is-targeting-mode .sh-phase-ribbon { display: none; }
   .sh-stone-column { padding: 4px; gap: 4px; }
   .sh-zoom-status { min-height: 19px; padding: 1px 5px; }
-  .sh-stack-cascade { width: 164px; }
-  .has-stack .sh-ante-card { width: 30px; height: 42px; }
 }
 
-@media (max-width: 600px) {
-  .sh-phone-playerbar { flex-wrap: wrap; }
-  .sh-phone-player-actions { margin-left: auto; }
-  .sh-felt-side { max-height: 55%; }
-  .sh-felt-side .sh-stack-cascade { max-height: 46dvh; }
-  .sh-target-bar-chips .sh-target-tray-btn { flex: none; }
-}
-.sh-target-tray-btn { flex-shrink: 0; }
-.sh-target-tray-btn.is-selected { border-color: #e64632; }
 .sh-target-cancel-btn { min-height: 32px; }
 .sh-seat-board .sh-tcard.is-legal-target { outline: 3px solid #f2d488; }
 .sh-seat-board .sh-tcard.is-selected-target { outline-color: #e64632; }
@@ -2700,29 +2422,6 @@
 .sh-board-scroll:disabled { visibility: hidden; }
 .sh-stack-summary { display: none; }
 .sh-seat-board .sh-vface-pt { display: none; }
-@media (max-width: 600px) {
-  .sh-duel-root [data-action="toggle-stack-drawer"] {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  /* The player bar also has a Stack button. Keep the rule column stable. */
-  .sh-felt-status-bar:not(:has(.sh-felt-rule-note, .sh-phone-ante-readout)) .sh-stack-summary {
-    display: block;
-    margin-left: auto;
-    max-width: min(42%, 220px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 13px;
-  }
-}
-@media (max-height: 540px) and (min-width: 601px) {
-  .sh-target-bar { flex-direction: row; }
-  .sh-target-bar-head { flex: 1 0 56%; }
-  .sh-target-bar-chips { max-width: 43%; }
-  .has-stack .sh-ante-slot { flex-direction: row; justify-content: center; }
-  .has-stack .sh-ante-sub { max-width: 76px; }
-  .sh-stack-cascade { max-height: 100%; }
-}
 @media (min-width: 601px) and (max-width: 1079px) {
   .sh-zoom-dock { flex-basis: 348px; }
 }
