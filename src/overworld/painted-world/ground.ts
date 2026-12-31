@@ -116,6 +116,12 @@ export function paintGround(
     const wx = x + originX;
     drift[x] = Math.round(21 * Math.sin(wx / 139) + 7 * Math.cos(wx / 65));
   }
+  // Within constant drift, texels are consecutive until the texture wraps.
+  // Exclusive ends fit in 16 bits even for a full 5120-pixel world row.
+  const driftEnd = new Uint16Array(width);
+  for (let x = width - 1; x >= 0; x--) {
+    driftEnd[x] = x + 1 < width && drift[x] === drift[x + 1] ? driftEnd[x + 1] : x + 1;
+  }
   for (let y = 0; y < height; y++) {
     const wy = y + originY;
     const offset = size + Math.round(32 * Math.sin(wy / 113) + 31 * Math.cos(wy / 79));
@@ -137,9 +143,20 @@ export function paintGround(
       if (a === b && a === c && a === d) {
         const base = a * area;
         do {
-          const pos = ((wy + size + drift[x]) % size) * size + (x + originX + offset) % size;
-          data[y * width + x] = a === 1 ? seaColor(texels, pos, x + originX, wy) : texels[base + pos];
-          x++;
+          const col = (x + originX + offset) % size;
+          const from = ((wy + size + drift[x]) % size) * size + col - x;
+          const limit = Math.min(end, driftEnd[x], x + size - col);
+          if (a === 1) {
+            do {
+              data[y * width + x] = seaColor(texels, from + x, x + originX, wy);
+              x++;
+            } while (x < limit);
+          } else {
+            do {
+              data[y * width + x] = texels[base + from + x];
+              x++;
+            } while (x < limit);
+          }
         } while (x < end);
         continue;
       }
@@ -149,7 +166,35 @@ export function paintGround(
       for (let k = 0; k < weights.length; k++) {
         if (k !== 1 && (k === a || k === b || k === c || k === d)) land[count++] = k;
       }
-      const landPair = count === 2 && a !== 1 && b !== 1 && c !== 1 && d !== 1;
+      if (count === 2 && a !== 1 && b !== 1 && c !== 1 && d !== 1) {
+        const low = land[0], high = land[1];
+        // Bilinear weights in units of 1/80². Along x both coordinates
+        // advance by one, so the high material's weight is quadratic.
+        // Its second difference is constant. The complementary weight
+        // gives the same rounded 1/256 mix as the Float32 sums for all
+        // 6401 numerators. Recheck if the lattice or mix precision changes.
+        const u0 = wx + 2 * wy - 80 * left;
+        const v0 = wx - 2 * wy - 80 * top;
+        const A = +(a === high), B = +(b === high);
+        const C = +(c === high), D = +(d === high);
+        const bend = A - B - C + D;
+        let n = 6400 * A + 80 * ((B - A) * u0 + (C - A) * v0) + bend * u0 * v0;
+        let step = 80 * (B + C - 2 * A) + bend * (u0 + v0 + 1);
+        do {
+          const col = (x + originX + offset) % size;
+          const from = ((wy + size + drift[x]) % size) * size + col - x;
+          const limit = Math.min(end, driftEnd[x], x + size - col);
+          do {
+            const hi = n * n;
+            const lo = (6400 - n) * (6400 - n);
+            data[y * width + x] = mix(texels[low * area + from + x], texels[high * area + from + x], hi / (hi + lo));
+            n += step;
+            step += 2 * bend;
+            x++;
+          } while (x < limit);
+        } while (x < end);
+        continue;
+      }
       do {
         const px = x + originX;
         const pos = ((wy + size + drift[x]) % size) * size + (px + offset) % size;
@@ -159,16 +204,6 @@ export function paintGround(
         weights[b] += fu * (1 - fv);
         weights[c] += (1 - fu) * fv;
         weights[d] += fu * fv;
-        // A two-material inland edge needs just one blend in ascending material order.
-        if (landPair) {
-          const low = land[0], high = land[1];
-          const lo = weights[low] * weights[low];
-          const hi = weights[high] * weights[high];
-          data[y * width + x] = mix(texels[low * area + pos], texels[high * area + pos], hi / (hi + lo));
-          weights[low] = weights[high] = 0;
-          x++;
-          continue;
-        }
         let color = 0;
         let total = 0;
         for (let j = 0; j < count; j++) {
