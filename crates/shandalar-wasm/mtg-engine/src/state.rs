@@ -52,6 +52,7 @@ pub enum Zone {
     /// 相位离开（702.26）：规则上还在战场，只是当作不存在。单独一个区，凡是认「在战场」「在命令区」的地方都看不到它；
     /// 不在任何区列表里，由 `tail.phased` 记着（连同离开时的操控者），相位回来还是同一个对象。
     PhasedOut,
+    Ante,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -118,6 +119,7 @@ pub struct Obj {
     /// 实体牌本身（多面牌是正面、分割牌是合并特征）。换区时回到它（711.8、709.4）
     pub card: Arc<CardDef>,
     pub owner: PlayerId,
+    pub original_owner: PlayerId,
     pub controller: PlayerId,
     pub zone: Zone,
     pub tapped: bool,
@@ -165,6 +167,7 @@ pub struct Player {
     pub exile: Vec<ObjectId>,
     /// 游戏外的备牌（Zone::Sideboard）
     pub sideboard: Vec<ObjectId>,
+    pub ante: Vec<ObjectId>,
     pub pool: ManaPool,
     pub lands_played: u32,
     pub lost: bool,
@@ -558,6 +561,7 @@ impl Game {
                 graveyard: vec![],
                 exile: vec![],
                 sideboard: vec![],
+                ante: vec![],
                 pool: ManaPool::default(),
                 lands_played: 0,
                 lost: false,
@@ -711,6 +715,7 @@ impl Game {
             def,
             owner,
             controller: owner,
+            original_owner: owner,
             zone,
             tapped: false,
             damage: 0,
@@ -764,6 +769,7 @@ impl Game {
         // 换区后回到实体牌（400.7）：复制效果（第 1 层）不再适用，多面牌回到正面
         let new_id = self.push_object(old.owner, old.card.clone(), to, old.token);
         self.obj_mut(new_id).moved_from = Some(id);
+        self.obj_mut(new_id).original_owner = old.original_owner;
         self.obj_mut(new_id).token_card = old.token_card;
         // 「不是起始套牌里的牌」跟着牌走；从备牌进到对局里的也算（Actualize）
         if old.ext.outsider || old.zone == Zone::Sideboard {
@@ -816,6 +822,7 @@ impl Game {
             Zone::Hand => Some(&mut p.hand),
             Zone::Graveyard => Some(&mut p.graveyard),
             Zone::Exile => Some(&mut p.exile),
+            Zone::Ante => Some(&mut p.ante),
             Zone::Sideboard => Some(&mut p.sideboard),
             Zone::Battlefield => Some(&mut self.battlefield),
             Zone::Stack | Zone::Gone | Zone::Command | Zone::PhasedOut => None,

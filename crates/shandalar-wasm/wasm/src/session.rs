@@ -169,12 +169,22 @@ impl DuelSession {
                 g.per_seat_opening_hand[pid.index()] = Some(oh);
             }
 
+            // Older snapshots have no ante_card. Preserve their original deck and object IDs.
+            let mut ante = sc.ante_card.as_deref().filter(|_| cfg.rules.ante_enabled);
+            let mut deck_zone = |name: &str| {
+                if ante == Some(name) {
+                    ante = None;
+                    Zone::Ante
+                } else {
+                    Zone::Library
+                }
+            };
             // Stacked library (top = index 0; SA-engine library.last() is top, so push in reverse!)
             if let Some(stacked) = &sc.stacked_library {
                 g.no_opening_shuffle[pid.index()] = true;
                 for name in stacked.iter().rev() {
                     let def = db.get(name).map_err(|e| format!("Card '{name}': {e}"))?;
-                    g.create_card(pid, def, Zone::Library);
+                    g.create_card(pid, def, deck_zone(name));
                 }
             } else {
                 for entry in &sc.deck {
@@ -182,11 +192,14 @@ impl DuelSession {
                         .get(&entry.card_name)
                         .map_err(|e| format!("Card '{}': {e}", entry.card_name))?;
                     for _ in 0..entry.count {
-                        g.create_card(pid, def.clone(), Zone::Library);
+                        g.create_card(pid, def.clone(), deck_zone(&entry.card_name));
                     }
                 }
             }
 
+            if let Some(name) = ante {
+                return Err(format!("Ante card '{name}' is missing from the deck"));
+            }
             // Optional exact opening hand (bypasses initial 7-card draw for this seat)
             if let Some(hand_cards) = &sc.starting_hand {
                 for name in hand_cards {

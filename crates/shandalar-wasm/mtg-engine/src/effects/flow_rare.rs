@@ -378,6 +378,40 @@ impl Game {
                 }
             }
             Flow3::ReverseTurnOrder => self.flow3.reversed = !self.flow3.reversed,
+            Flow3::AnteTop { who, rebirth } => {
+                let seats = self.who_players(who, item);
+                let mut answer = answer;
+                while self.progress < seats.len() {
+                    let p = seats[self.progress];
+                    if let Some(&top) = self.player(p).library.last() {
+                        if *rebirth {
+                            match answer.take() {
+                                None => return Ok(NodeResult::Need(Decision::yes_no(p, src))),
+                                Some(Action::PickOptions { picks }) if picks == [0] => {}
+                                Some(Action::PickOptions { .. }) => { self.progress += 1; continue; }
+                                _ => return Err(EngineError::Illegal("Expected ante choice".into())),
+                            }
+                        }
+                        if self.move_object(top, Zone::Ante, MoveOpts::default()).is_some() && *rebirth {
+                            self.flow3_set_life(p, 20);
+                        }
+                    }
+                    self.progress += 1;
+                }
+            }
+            Flow3::ExchangeAnte { who } => {
+                let you = item.controller;
+                if let Some(card) = self.who_objects(who, item).first().copied() {
+                    self.flow3_set_owner(card, you);
+                    if let Some(&top) = self.player(you).library.last() {
+                        self.move_object(top, Zone::Ante, MoveOpts::default());
+                        self.move_object(card, Zone::Library, MoveOpts::default());
+                    }
+                }
+            }
+            Flow3::ExchangeStake { who, tablet } => {
+                return self.exchange_stake(item, who, *tablet);
+            }
             Flow3::GainOwnership { who, player } => {
                 let Some(to) = self.one_player(player, item) else { return Ok(NodeResult::Done) };
                 for c in self.who_objects(who, item) {
@@ -2110,6 +2144,58 @@ impl Game {
 }
 
 impl Game {
+    fn exchange_stake(&mut self, item: &StackItem, who: &crate::card::Who, tablet: bool) -> Res {
+        let src = item.source;
+        let you = item.controller;
+        let victim = if tablet { self.who_objects(who, item).first().copied() } else { None };
+        let payer = match victim {
+            Some(id) => self.obj(id).owner,
+            None if tablet => return Ok(NodeResult::Done),
+            None => match self.one_player(who, item) {
+                Some(p) => p,
+                None => return Ok(NodeResult::Done),
+            },
+        };
+        let mut from = None;
+        let mut to = None;
+        if let Some(target) = victim {
+            if self.is_on_battlefield(src) {
+                from = self.move_object(src, Zone::Exile, MoveOpts::default());
+            }
+            to = self.move_object(target, Zone::Exile, MoveOpts::default());
+        }
+        let paid = self.player(payer).life >= 10 && !self.stx_cant_pay_life(payer)
+            && self.mid_yes(payer, src);
+        if victim.is_some() {
+            if paid {
+                self.pay_life(payer, 10);
+                if let Some(card) = from {
+                    self.move_object(card, Zone::Graveyard, MoveOpts::default());
+                }
+            } else if let (Some(a), Some(b)) = (from, to) {
+                self.flow3_set_owner(a, payer);
+                self.flow3_set_owner(b, you);
+            }
+        } else if paid {
+            self.pay_life(payer, 10);
+        } else if !self.player(payer).hand.is_empty() {
+            let mut efreet = src;
+            while let Some(next) = self.obj(efreet).moved_to {
+                efreet = next;
+            }
+            let count = self.player(payer).hand.len();
+            let index = self.rng.below(count as u64) as usize;
+            let revealed = self.player(payer).hand[index];
+            self.emit(crate::events::Event::Revealed { player: payer, cards: vec![revealed] });
+            self.flow3_set_owner(revealed, you);
+            self.flow3_set_owner(efreet, payer);
+            if self.obj(efreet).zone != Zone::Graveyard {
+                self.move_object(efreet, Zone::Graveyard, MoveOpts::default());
+            }
+        }
+        Ok(NodeResult::Done)
+    }
+
     fn random_objects(&mut self, mut pool: Vec<ObjectId>, k: usize) -> Vec<ObjectId> {
         self.rng.shuffle(&mut pool);
         pool.truncate(k);
@@ -2137,10 +2223,12 @@ impl Game {
                 Zone::Graveyard => take(&mut p.graveyard),
                 Zone::Exile => take(&mut p.exile),
                 Zone::Sideboard => take(&mut p.sideboard),
+                Zone::Ante => take(&mut p.ante),
                 _ => false,
             }
         };
         if moved {
+            self.obj_mut(c).controller = to;
             let p = self.player_mut(to);
             match zone {
                 Zone::Library => p.library.push(c),
@@ -2148,6 +2236,7 @@ impl Game {
                 Zone::Graveyard => p.graveyard.push(c),
                 Zone::Exile => p.exile.push(c),
                 Zone::Sideboard => p.sideboard.push(c),
+                Zone::Ante => p.ante.push(c),
                 _ => {}
             }
         }

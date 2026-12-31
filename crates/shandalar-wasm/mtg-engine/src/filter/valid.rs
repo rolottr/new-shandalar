@@ -208,6 +208,7 @@ impl Game {
                 .flat_map(|z| match z {
                     Zone::Battlefield => self.battlefield.clone(),
                     Zone::Graveyard => self.players.iter().flat_map(|p| p.graveyard.iter().copied()).collect(),
+                    Zone::Ante => self.players.iter().flat_map(|p| p.ante.iter().copied()).collect(),
                     Zone::Exile => self.players.iter().flat_map(|p| p.exile.iter().copied()).collect(),
                     Zone::Stack => self.stack_candidates(slot, you, source),
                     _ => vec![],

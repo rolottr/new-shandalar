@@ -65,10 +65,14 @@ export function panel(title: string, contents: string): string {
 }
 
 export function wagers(view: ObservableDuelView, ante?: DuelAnteInfo) {
-  const yours = view.self.ante[0]?.cardName || ante?.playerCardName;
-  const foe = view.opponent.ante[0]?.cardName || ante?.opponentCardName;
-  const reclaim = ante?.isNemesisReclaim ? ante.nemesisCardName || foe : undefined;
-  return yours || foe || reclaim ? { yours, foe, reclaim } : null;
+  const yours = view.self.ante.map(c => c.cardName);
+  const foe = view.opponent.ante.map(c => c.cardName);
+  if (!yours.length && !foe.length) {
+    if (ante?.playerCardName) yours.push(ante.playerCardName);
+    if (ante?.opponentCardName) foe.push(ante.opponentCardName);
+  }
+  const reclaim = ante?.isNemesisReclaim ? ante.nemesisCardName || foe[0] : undefined;
+  return yours.length || foe.length || reclaim ? { yours, foe, reclaim } : null;
 }
 
 export function antePanel({ yours, foe, reclaim }: NonNullable<ReturnType<typeof wagers>>): string {
@@ -81,8 +85,9 @@ export function antePanel({ yours, foe, reclaim }: NonNullable<ReturnType<typeof
   return panel(reclaim ? 'Nemesis ante' : 'Ante', `
     ${reclaim ? `<p>Win to reclaim <strong>${escapeHtml(reclaim)}</strong>.</p>` : ''}
     <div class="sh-wagers">
-      ${card('Your ante', yours)}${card('Foe’s ante', foe)}
-      ${reclaim !== foe ? card('Reclaim', reclaim) : ''}
+      ${yours.map(name => card('Your ante', name)).join('')}
+      ${foe.map(name => card('Foe’s ante', name)).join('')}
+      ${reclaim && !foe.includes(reclaim) ? card('Reclaim', reclaim) : ''}
     </div>`);
 }
 

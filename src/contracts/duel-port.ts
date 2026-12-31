@@ -153,6 +153,7 @@ export interface SeatConfig {
   readonly stackedLibrary?: readonly string[];
   /** Optional exact opening hand (bypasses initial 7-card draw when provided). */
   readonly startingHand?: readonly string[];
+  readonly anteCard?: string;
   /** Starting hand size when drawing normally (default 7). */
   readonly openingHandSize?: number;
 }
@@ -393,6 +394,8 @@ export interface DuelOutcome {
   readonly turnsPlayed: number;
   /** Total life lost by opponent (used for 1997 Arzakon banishment score: 10 years per life lost). */
   readonly opponentLifeLost?: number;
+  readonly cardsGained?: readonly string[];
+  readonly cardsLost?: readonly string[];
 }
 
 export interface StepResult {

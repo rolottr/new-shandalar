@@ -403,6 +403,7 @@ impl Game {
                             Zone::Hand => &p.hand,
                             Zone::Library => &p.library,
                             Zone::Sideboard => &p.sideboard,
+                            Zone::Ante => &p.ante,
                             _ => &p.exile,
                         };
                         out.extend(list.iter().copied());

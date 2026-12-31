@@ -1217,6 +1217,7 @@ fn parse_zone(s: &str) -> Result<Zone, Unsupported> {
         "Stack" => Zone::Stack,
         "Command" | "AttractionDeck" | "ContraptionDeck" => Zone::Command,
         "Sideboard" => Zone::Sideboard,
+        "Ante" => Zone::Ante,
         z => return Err(Unsupported(format!("区域 {z}"))),
     })
 }
@@ -1226,8 +1227,7 @@ fn parse_zones(s: &str) -> Result<Vec<Zone>, Unsupported> {
         // Gone＝凭空（衍生物产生）；Command 含游乐／奇械副牌库与命令区
         return Ok(vec![Zone::Library, Zone::Hand, Zone::Battlefield, Zone::Graveyard, Zone::Exile, Zone::Stack, Zone::Command, Zone::Gone]);
     }
-    // 「离开战场去了别处」的清单里带着赌注区：我们的对局不赌牌，没有这个区
-    s.split(',').filter(|z| !(s.contains(',') && z.trim() == "Ante")).map(parse_zone).collect()
+    s.split(',').map(parse_zone).collect()
 }
 
 pub fn parse_zones_opt(s: Option<String>) -> Result<Option<Vec<Zone>>, Unsupported> {

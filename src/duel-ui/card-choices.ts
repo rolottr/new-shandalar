@@ -4,7 +4,7 @@ import { escapeHtml, renderManaCostHtml } from './card-view';
 
 export function pileTargetCards(view: ObservableDuelView, req: TargetRequirement): boolean {
   const ids = new Set([view.self, view.opponent].flatMap(seat =>
-    [...seat.graveyard, ...seat.exile].map(card => card.objectId)));
+    [...seat.graveyard, ...seat.exile, ...seat.ante].map(card => card.objectId)));
   return req.legalTargetIds.length > 0 && req.legalTargetIds.every(id => ids.has(id));
 }
 
@@ -38,6 +38,7 @@ export function renderCardChoices(
     const owner = seat === view.self ? 'Your' : 'Foe’s';
     add(seat.graveyard, owner + ' graveyard');
     add(seat.exile, owner + ' exile');
+    add(seat.ante, owner + ' ante');
   }
 
   return `<div class="sh-choice-grid">${ids.map((id, index) => {

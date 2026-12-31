@@ -280,6 +280,8 @@ pub struct SeatConfigDto {
     pub stacked_library: Option<Vec<String>>,
     #[serde(default)]
     pub starting_hand: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ante_card: Option<String>,
     #[serde(default)]
     pub opening_hand_size: Option<usize>,
 }
@@ -775,6 +777,10 @@ pub struct DuelOutcomeDto {
     pub turns_played: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opponent_life_lost: Option<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards_gained: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards_lost: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

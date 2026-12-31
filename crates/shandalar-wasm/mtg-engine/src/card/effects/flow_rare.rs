@@ -101,6 +101,9 @@ pub enum Flow3 {
     /// 反转回合顺序
     ReverseTurnOrder,
     /// 这些牌的拥有者改成那位牌手
+    AnteTop { who: Who, rebirth: bool },
+    ExchangeAnte { who: Who },
+    ExchangeStake { who: Who, tablet: bool },
     GainOwnership { who: Who, player: Who },
     /// 那位牌手起动他每块地的一条法术力异能
     ActivateLandMana { who: Who },
@@ -307,6 +310,7 @@ impl Flow3 {
             Flow3::Recruit { who } | Flow3::Blight { who, .. } | Flow3::AddOrRemoveCounter { who, .. } | Flow3::HealDamage { who } | Flow3::DrainMana { who, .. } | Flow3::ShuffleGraveyard { who, .. } => fix(who),
             Flow3::SetDay(_) | Flow3::SwitchDay | Flow3::EndTurn | Flow3::TimeTravel { .. } | Flow3::GameDrawn => {}
             Flow3::Subgame { .. } | Flow3::RestartGame | Flow3::Redistribute { .. } | Flow3::SetChosenType(_) | Flow3::RestoreChosenTypes(_) | Flow3::SetChosenNumber(_) | Flow3::RememberPlayers(_) | Flow3::ReverseTurnOrder | Flow3::FlipOnto => {}
+            Flow3::AnteTop { who, .. } | Flow3::ExchangeAnte { who } | Flow3::ExchangeStake { who, .. } => fix(who),
             Flow3::GainOwnership { who, player } => {
                 fix(who);
                 fix(player);
@@ -452,6 +456,7 @@ pub fn handles(api: &str) -> bool {
             | "Subgame"
             | "BidLife"
             | "ReverseTurnOrder"
+            | "AnteTop" | "ExchangeAnte" | "ExchangeStake"
             | "GainOwnership"
             | "ActivateAbility"
             | "FlipOntoBattlefield"
@@ -642,6 +647,9 @@ pub fn compile(api: &str, p: &mut Params, svars: &BTreeMap<String, String>, ab: 
             x(Flow3::RestartGame)
         }
         "ReverseTurnOrder" => x(Flow3::ReverseTurnOrder),
+        "AnteTop" => x(Flow3::AnteTop { who: who(p, None)?, rebirth: p.flag("Rebirth") }),
+        "ExchangeAnte" => x(Flow3::ExchangeAnte { who: who(p, None)? }),
+        "ExchangeStake" => x(Flow3::ExchangeStake { who: who(p, None)?, tablet: p.flag("Tablet") }),
         "GainOwnership" => {
             let player = parse_defined(&p.take("DefinedPlayer").ok_or_else(|| bad("GainOwnership 缺 DefinedPlayer"))?, own.or(last))?;
             x(Flow3::GainOwnership { who: who(p, None)?, player })

@@ -872,6 +872,7 @@ impl Game {
                                     Zone::Library => &p.library,
                                     Zone::Exile => &p.exile,
                                     Zone::Sideboard => &p.sideboard,
+                                    Zone::Ante => &p.ante,
                                     _ => continue,
                                 };
                                 ids.extend(list.iter().copied().filter(|&id| self.card_matches(valid, id, src, item.controller)));
@@ -897,6 +898,7 @@ impl Game {
                     Zone::Graveyard => self.player(chooser).graveyard.clone(),
                     Zone::Exile => self.player(chooser).exile.clone(),
                     Zone::Sideboard => self.player(chooser).sideboard.clone(),
+                    Zone::Ante => self.player(chooser).ante.clone(),
                     _ => self.permanents_of(chooser),
                 }
                 .into_iter()

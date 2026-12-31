@@ -4703,7 +4703,7 @@ export class DuelScreen {
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);
     for (const seat of [view.self, view.opponent]) {
-      for (const zone of ['graveyard', 'exile'] as const) {
+      for (const zone of ['graveyard', 'exile', 'ante'] as const) {
         const card = seat[zone].find((c) => c.objectId === tid);
         if (card) return `${card.cardName} · ${seat === view.self ? 'your' : "foe’s"} ${zone}`;
       }

@@ -76,6 +76,7 @@ pub fn map_zone(z: Zone) -> ZoneId {
         Zone::Hand => ZoneId::Hand,
         Zone::Battlefield | Zone::PhasedOut => ZoneId::Battlefield,
         Zone::Graveyard => ZoneId::Graveyard,
+        Zone::Ante => ZoneId::Ante,
         Zone::Stack => ZoneId::Stack,
         Zone::Exile | Zone::Sideboard | Zone::Gone => ZoneId::Exile,
         Zone::Command => ZoneId::Command,
@@ -353,7 +354,7 @@ pub fn build_view(
         library_count: self_p.library.len(),
         graveyard: self_p.graveyard.iter().map(|&id| observable_card(g, id)).collect(),
         exile: self_p.exile.iter().map(exile_card).collect(),
-        ante: vec![],
+        ante: self_p.ante.iter().map(|&id| observable_card(g, id)).collect(),
     };
 
     let opponent = ObservableOpponentStateDto {
@@ -366,7 +367,7 @@ pub fn build_view(
         library_count: opp_p.library.len(),
         graveyard: opp_p.graveyard.iter().map(|&id| observable_card(g, id)).collect(),
         exile: opp_p.exile.iter().map(exile_card).collect(),
-        ante: vec![],
+        ante: opp_p.ante.iter().map(|&id| observable_card(g, id)).collect(),
     };
 
     let battlefield: Vec<ObservablePermanentDto> = g
@@ -497,7 +498,24 @@ pub fn build_outcome(
     } else {
         "Game ended".to_string()
     };
+    // Count each physical card once, including exchanges that are permanent even on a draw.
+    let mut cards_gained = Vec::new();
+    let mut cards_lost = Vec::new();
+    if g.ante_enabled {
+        for obj in &g.objects {
+            if obj.token || obj.zone == Zone::Gone || obj.moved_to.is_some() {
+                continue;
+            }
+            let owner = if obj.zone == Zone::Ante && winners.len() == 1 { winners[0] } else { obj.owner };
+            if owner != obj.original_owner {
+                let into = if owner == p0.id { &mut cards_gained } else { &mut cards_lost };
+                into.push(obj.card.name.clone());
+            }
+        }
+    }
     Some(DuelOutcomeDto {
+        cards_gained,
+        cards_lost,
         winner,
         reason,
         final_life: FinalLifeDto {
@@ -1124,7 +1142,11 @@ pub fn build_decision(
                 } else if sylvan {
                     format!("{src_name} · Draw two extra cards? Then choose two drawn this turn. For each, pay 4 life or put it back on top of your library.")
                 } else {
-                    format!("{src_name}: Accept optional effect?")
+                    match src_name.as_str() {
+                        "Rebirth" => "Ante your top card to set your life total to 20?".into(),
+                        "Bronze Tablet" | "Tempest Efreet" => format!("{src_name}: Pay 10 life to prevent the exchange?"),
+                        _ => format!("{src_name}: Accept optional effect?"),
+                    }
                 };
                 return Some(DuelDecisionDto::YesNo {
                     seat: SeatId::from_player_id(player),

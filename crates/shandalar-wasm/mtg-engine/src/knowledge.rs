@@ -58,7 +58,7 @@ impl Game {
         let o = self.obj(id);
         match o.zone {
             Zone::Battlefield | Zone::Stack => !o.form.face_down,
-            Zone::Graveyard => true,
+            Zone::Graveyard | Zone::Ante => true,
             // 命令区面朝下的：身份局暗着的身份牌（crate::seat::identity），只有拥有者认得
             Zone::Command => !o.form.face_down,
             // 相位离开的永久物：面朝下的照旧是秘密（702.26b：相位离开不改变它的状态）

@@ -991,6 +991,7 @@ impl Game {
             Zone::Stack => self.stack.iter().filter_map(|s| s.card).collect(),
             Zone::Hand => self.players.iter().flat_map(|p| p.hand.iter().copied()).collect(),
             Zone::Graveyard => self.players.iter().flat_map(|p| p.graveyard.iter().copied()).collect(),
+            Zone::Ante => self.players.iter().flat_map(|p| p.ante.iter().copied()).collect(),
             Zone::Exile => self.players.iter().flat_map(|p| p.exile.iter().copied()).collect(),
             Zone::Library => self.players.iter().flat_map(|p| p.library.iter().copied()).collect(),
             Zone::Sideboard => self.players.iter().flat_map(|p| p.sideboard.iter().copied()).collect(),

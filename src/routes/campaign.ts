@@ -974,12 +974,17 @@ export class CampaignRouter {
           displayName: state.wizardName,
           startingLife: Math.max(1, state.life),
           deck: activeDeck.cards,
+          anteCard: encounter.playerAnteCard ?? undefined,
         },
         opponent: {
           seat: 'opponent',
           displayName: arch.name,
           startingLife: enemyLife,
-          deck: arch.deck,
+          // A nemesis carries the lost card separately from their normal deck.
+          deck: encounter.nemesisCards.length && encounter.enemyAnteCard
+            ? [...arch.deck, { cardName: encounter.enemyAnteCard, count: 1 }]
+            : arch.deck,
+          anteCard: encounter.enemyAnteCard ?? undefined,
         },
       },
       startingPermanents: startingPermanents.length > 0 ? startingPermanents : undefined,
@@ -1381,18 +1386,42 @@ export class CampaignRouter {
       }
     });
 
+    const stakes = state.stakes !== 'freeplay' && ctx.config.rules.anteEnabled;
+    const losses = stakes ? [...(outcome.cardsLost ?? [])] : [];
+    const gains = stakes ? [...(outcome.cardsGained ?? [])] : [];
+    // Pre-ante-zone saves only carry the original wagers in the campaign context.
+    if (stakes && lost && ctx.playerAnteCard && !ctx.config.seats.player.anteCard) losses.push(ctx.playerAnteCard);
+    if (stakes && won && ctx.enemyAnteCard && !ctx.config.seats.opponent.anteCard) gains.push(ctx.enemyAnteCard);
+    for (const cardName of losses) {
+      if (!campaignStore.removeCard(cardName, 1)) continue;
+      cardsLost.push(cardName);
+      if (state.stakes === 'nemesis' && lost) {
+        const nemId = `nem-${Date.now().toString(36)}-${cardsLost.length}`;
+        campaignStore.mutate((s) => {
+          s.nemesisCards.push({
+            id: nemId, cardName,
+            holderEnemyId: ctx.overworldEntityId ?? ctx.enemyId,
+            holderName: ctx.enemyName,
+            lostOnDay: s.day,
+            biome: arch.biome,
+          });
+          const ent = s.world?.roamers.find((r) => r.entityId === ctx.overworldEntityId);
+          if (ent) ent.nemesisCardIds.push(nemId);
+        });
+      }
+    }
+    for (const name of gains) {
+      campaignStore.addCard(name, 1, true);
+      cardsWon.push(name);
+    }
+
     if (won) {
       const reclaimedIds = new Set(ctx.nemesisCardIds ?? []);
       const reclaimedRecords =
         reclaimedIds.size > 0
           ? state.nemesisCards.filter((n) => reclaimedIds.has(n.id))
           : [];
-      const reclaimedNames = new Set(reclaimedRecords.map((r) => r.cardName));
-
-      if (ctx.enemyAnteCard && !reclaimedNames.has(ctx.enemyAnteCard)) {
-        campaignStore.addCard(ctx.enemyAnteCard, 1, true);
-        cardsWon.push(ctx.enemyAnteCard);
-      } else if (reclaimedRecords.length === 0 && ctx.cardRewardCount > 0) {
+      if (!ctx.enemyAnteCard && reclaimedRecords.length === 0 && ctx.cardRewardCount > 0) {
         const rng = campaignStore.stream('encounter');
         const pool = arch.deck.filter(
           (d) => !['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(d.cardName),
@@ -1407,9 +1436,14 @@ export class CampaignRouter {
       }
 
       if (reclaimedRecords.length > 0) {
+        let settledWager = ctx.enemyAnteCard && gains.includes(ctx.enemyAnteCard) ? ctx.enemyAnteCard : null;
         for (const rec of reclaimedRecords) {
-          campaignStore.addCard(rec.cardName, 1, true);
-          cardsWon.push(rec.cardName);
+          if (rec.cardName === settledWager) {
+            settledWager = null;
+          } else {
+            campaignStore.addCard(rec.cardName, 1, true);
+            cardsWon.push(rec.cardName);
+          }
           reclaimedCards.push(rec.cardName);
         }
         campaignStore.mutate((s) => {
@@ -1489,27 +1523,6 @@ export class CampaignRouter {
         }
       }
     } else if (lost) {
-      if (ctx.playerAnteCard && state.stakes !== 'freeplay' && campaignStore.removeCard(ctx.playerAnteCard, 1)) {
-        cardsLost.push(ctx.playerAnteCard);
-        if (state.stakes === 'nemesis') {
-          const nemId = `nem-${Date.now().toString(36)}`;
-          campaignStore.mutate((s) => {
-            s.nemesisCards.push({
-              id: nemId,
-              cardName: ctx.playerAnteCard!,
-              holderEnemyId: ctx.overworldEntityId ?? ctx.enemyId,
-              holderName: ctx.enemyName,
-              lostOnDay: s.day,
-              biome: arch.biome,
-            });
-            if (ctx.overworldEntityId && s.world) {
-              const ent = s.world.roamers.find((r) => r.entityId === ctx.overworldEntityId);
-              if (ent) ent.nemesisCardIds.push(nemId);
-            }
-          });
-        }
-      }
-
       campaignStore.mutate((s) => {
         if (s.currentDungeon) {
           s.pausedOnExit = true;

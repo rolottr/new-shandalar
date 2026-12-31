@@ -3665,44 +3665,43 @@ Types:Artifact
 K:Remove CARDNAME from your deck before playing if you're not playing for ante.
 R:Event$ Moved | ValidCard$ Card.Self | Destination$ Battlefield | ReplacementResult$ Updated | ReplaceWith$ ETBTapped | Description$ CARDNAME enters tapped.
 SVar:ETBTapped:DB$ Tap | Defined$ Self | ETB$ True
-A:AB$ GainControl | Cost$ 4 T Exile<1/CARDNAME> | ValidTgts$ Permanent.OppCtrl+nonLand | SpellDescription$ Gain control of target nonland permanent an opponent controls.
-Oracle:Remove Bronze Tablet from your deck before playing if you're not playing for ante.\nBronze Tablet enters tapped.\n{4}, {T}, Exile Bronze Tablet: Gain control of target nonland permanent an opponent controls unless that player pays 10 life.
+A:AB$ ExchangeStake | Cost$ 4 T | Tablet$ True | ValidTgts$ Permanent.OppOwn+nonToken | SpellDescription$ Exile this artifact and target nontoken permanent an opponent owns. That player may pay 10 life to prevent the exchange.
+Oracle:Remove Bronze Tablet from your deck before playing if you're not playing for ante.\nThis artifact enters tapped.\n{4}, {T}: Exile this artifact and target nontoken permanent an opponent owns. That player may pay 10 life. If they do, put this card into its owner's graveyard. Otherwise, that player owns this card and you own the other exiled card.
 @@@@ card
 Name:Contract from Below
 ManaCost:B
 Types:Sorcery
 K:Remove CARDNAME from your deck before playing if you're not playing for ante.
-A:SP$ Discard | Defined$ You | Mode$ Hand | SubAbility$ DBDraw | SpellDescription$ Discard your hand, then draw seven cards.
+A:SP$ Discard | Defined$ You | Mode$ Hand | SubAbility$ DBAnte | SpellDescription$ Discard your hand, ante your top card, then draw seven cards.
+SVar:DBAnte:DB$ AnteTop | Defined$ You | SubAbility$ DBDraw
 SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 7
-Oracle:Remove Contract from Below from your deck before playing if you're not playing for ante.\nDiscard your current hand and draw eight cards, adding the first card drawn to your ante.
+Oracle:Remove Contract from Below from your deck before playing if you're not playing for ante.\nDiscard your hand, ante the top card of your library, then draw seven cards.
 @@@@ card
 Name:Darkpact
 ManaCost:B B B
 Types:Sorcery
 K:Remove CARDNAME from your deck before playing if you're not playing for ante.
-A:SP$ Draw | Defined$ You | NumCards$ 2 | SubAbility$ DBLose | SpellDescription$ Draw two cards and lose 2 life.
-SVar:DBLose:DB$ LoseLife | Defined$ You | LifeAmount$ 2
-Oracle:Remove Darkpact from your deck before playing if you're not playing for ante.\nYou may swap the top card of your library for any card in the ante.
+A:SP$ ExchangeAnte | ValidTgts$ Card | TgtZone$ Ante | SpellDescription$ You own target card in the ante. Exchange that card with the top card of your library.
+Oracle:Remove Darkpact from your deck before playing if you're not playing for ante.\nYou own target card in the ante. Exchange that card with the top card of your library.
 @@@@ card
 Name:Demonic Attorney
 ManaCost:1 B B
 Types:Sorcery
 K:Remove CARDNAME from your deck before playing if you're not playing for ante.
-A:SP$ LoseLife | ValidTgts$ Opponent | LifeAmount$ 5 | SpellDescription$ Target opponent loses 5 life.
-Oracle:Remove Demonic Attorney from your deck before playing if you're not playing for ante.\nIf opponent doesn't concede the game immediately, each player puts the top card of their library into the ante.
+A:SP$ AnteTop | Defined$ Player | SpellDescription$ Each player antes the top card of their library.
+Oracle:Remove Demonic Attorney from your deck before playing if you're not playing for ante.\nEach player antes the top card of their library.
 @@@@ card
 Name:Rebirth
 ManaCost:3 G G G
 Types:Sorcery
 K:Remove CARDNAME from your deck before playing if you're not playing for ante.
-A:SP$ SetLife | Defined$ Player | LifeAmount$ 20 | SpellDescription$ Each player's life total becomes 20.
-Oracle:Remove Rebirth from your deck before playing if you're not playing for ante.\nEach player may ante the top card of their library. Each player who does heals to 20 life.
+A:SP$ AnteTop | Defined$ Player | Rebirth$ True | SpellDescription$ Each player may ante their top card to set their life total to 20.
+Oracle:Remove Rebirth from your deck before playing if you're not playing for ante.\nEach player may ante the top card of their library. If a player does, that player's life total becomes 20.
 @@@@ card
 Name:Tempest Efreet
 ManaCost:1 R R R
 Types:Creature Efreet
 PT:3/3
 K:Remove CARDNAME from your deck before playing if you're not playing for ante.
-A:AB$ Discard | Cost$ T | ValidTgts$ Opponent | NumCards$ 1 | Mode$ Random | SubAbility$ DBDraw | SpellDescription$ Target opponent discards a card at random and you draw a card.
-SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1
-Oracle:Remove Tempest Efreet from your deck before playing if you're not playing for ante.\n{T}: Target opponent may pay 10 life. If they don't, put a random card from their hand into your hand and bury Tempest Efreet.
+A:AB$ ExchangeStake | Cost$ T Sac<1/CARDNAME> | ValidTgts$ Opponent | SpellDescription$ Target opponent may pay 10 life to prevent exchanging ownership of a random card in their hand and Tempest Efreet.
+Oracle:Remove Tempest Efreet from your deck before playing if you're not playing for ante.\n{T}, Sacrifice this creature: Target opponent may pay 10 life. If that player doesn't, they reveal a card at random from their hand. Exchange ownership of the revealed card and Tempest Efreet. Put the revealed card into your hand and Tempest Efreet from anywhere into that player's graveyard. This change in ownership is permanent.

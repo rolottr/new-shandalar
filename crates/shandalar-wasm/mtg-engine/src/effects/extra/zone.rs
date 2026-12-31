@@ -390,6 +390,7 @@ impl Game {
             Zone::Graveyard => pl.graveyard.clone(),
             Zone::Exile => pl.exile.clone(),
             Zone::Sideboard => pl.sideboard.clone(),
+            Zone::Ante => pl.ante.clone(),
             Zone::Battlefield => self.permanents_of(p),
             // 统帅区（「把你拥有的指挥官从统帅区放进战场」：龙骑残虐者）：按主人分
             Zone::Command => self.command_zone_of(p),
