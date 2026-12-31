@@ -94,6 +94,7 @@ export interface WorldSiteState {
   advantageRevealed: boolean;
   assignedAdvantagePermanent: string;
   treasureCardNames: string[];
+  expedition?: DungeonProgressState;
 }
 
 export interface OverworldEnemyEntity {
@@ -131,6 +132,7 @@ export interface DungeonProgressState {
   readonly dungeonId: string;
   readonly siteId: string;
   readonly isCastle: boolean;
+  layoutSeed?: number;
   currentRoomId: string;
   visitedRoomIds: string[];
   clearedRoomIds: string[];
@@ -172,6 +174,7 @@ export interface ActiveDuelContext {
   readonly cardRewardCount: number;
   readonly amuletDrop?: ManaColor | null;
   readonly overworldEntityId?: string;
+  readonly lairSiteId?: string;
   readonly townId?: string;
   readonly dungeonId?: string;
   readonly roomId?: string;

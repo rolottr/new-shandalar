@@ -344,6 +344,7 @@ export interface ActiveQuest {
   readonly originTownId: string;
   readonly targetTownId?: string;
   readonly targetEnemyId?: string;
+  readonly targetEntityId?: string;
   readonly targetDungeonId?: string;
   readonly targetCount: number;
   readonly progressCount: number;

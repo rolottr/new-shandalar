@@ -18,6 +18,7 @@ import type {
   EnemyArchetype,
   WorldMagicId,
 } from '../contracts/content.ts';
+import { reconcileQuests } from '../state/quests.ts';
 import { DIFFICULTY_CONFIGS } from '../contracts/content.ts';
 import { ALL_ENEMIES, getArzakonForDifficulty } from '../content/enemies.ts';
 import {
@@ -203,6 +204,7 @@ export class OverworldSimulation {
   readonly state: CampaignState;
   readonly callbacks: OverworldSimCallbacks;
   private enemiesById = new Map<string, EnemyArchetype>();
+  readonly activeSites = new Map<string, WorldSiteState>();
   private enemyList: EnemyArchetype[] = [];
   private audio?: AudioManagerPort;
   private rng: () => number;
@@ -263,6 +265,13 @@ export class OverworldSimulation {
       this.enemiesById.set(e.id, e);
     }
 
+    // The map remounts after each duel. Retain spent lairs in the save only.
+    for (const site of state.world?.sites ?? []) {
+      if (site.kind === 'lair' && (site.cleared || state.clearedDungeons.includes(site.dungeonId))) continue;
+      this.activeSites.set(site.id, site);
+    }
+    reconcileQuests(state);
+    this.prepareBounties();
     this.dayFraction = state.day - Math.floor(state.day);
     this.nextSiegeDay = Math.floor(state.day) + this.computeNextSiegeInterval();
     this.syncSanctumUnlock();
@@ -279,7 +288,7 @@ export class OverworldSimulation {
         }
       }
       if (!this.lastExitedLandmarkId) {
-        for (const site of world.sites) {
+        for (const site of this.activeSites.values()) {
           if (Math.hypot(world.playerX - site.x, world.playerY - site.y) <= 70) {
             this.lastExitedLandmarkId = site.id;
             this.enterCooldownSec = 0.8;
@@ -288,6 +297,65 @@ export class OverworldSimulation {
         }
       }
     }
+  }
+
+  private prepareBounties(): void {
+    const world = this.state.world;
+    if (!world) return;
+    const reserved = new Set(this.state.activeQuests.map(q => q.targetEntityId));
+    this.state.activeQuests = this.state.activeQuests.map(q => {
+      if (q.completed || q.kind !== 'slay_roamer' || !q.targetEnemyId) return q;
+      const town = world.towns.find(t => t.id === q.originTownId);
+      if (!town) return q;
+      const reachable = (goal: Vec2) => {
+        const path = findSmoothPath(this.map, town, goal, this.getTravelModifiers());
+        return path && !path.clampedToShore;
+      };
+      const candidates = world.roamers.filter(r =>
+        !r.isSiegeArmy && r.archetypeId === q.targetEnemyId
+      );
+      const assigned = candidates.find(r => r.entityId === q.targetEntityId);
+      if (assigned && (assigned.respawnDay || (!assigned.defeated && reachable(assigned)))) return q;
+      const nearby = candidates.find(r =>
+        !r.defeated && !reserved.has(r.entityId) && Math.hypot(r.x - town.x, r.y - town.y) < 400 && reachable(r)
+      );
+      if (nearby) {
+        reserved.add(nearby.entityId);
+        return { ...q, targetEntityId: nearby.entityId };
+      }
+
+      // A catalogue name alone never guaranteed a living opponent in older campaigns.
+      const posts: Vec2[] = [];
+      const fallback: Vec2[] = [];
+      for (let dx = -5; dx <= 5; dx++) {
+        for (let dy = -5; dy <= 5; dy++) {
+          const x = town.x + dx * TILE_SIZE;
+          const y = town.y + dy * TILE_SIZE;
+          if (Math.hypot(dx, dy) < 3 || Math.hypot(dx, dy) > 5) continue;
+          const tileX = Math.floor(x / TILE_SIZE);
+          const tileY = Math.floor(y / TILE_SIZE);
+          if (tileX < 0 || tileY < 0 || tileX >= this.map.width || tileY >= this.map.height) continue;
+          if (!this.map.walkable[tileY * this.map.width + tileX]) continue;
+          fallback.push({ x, y });
+          if (this.map.landmarks.some(l => Math.hypot(l.worldX - x, l.worldY - y) < 140)) continue;
+          if (world.roamers.some(r => !r.defeated && Math.hypot(r.x - x, r.y - y) < 95)) continue;
+          posts.push({ x, y });
+        }
+      }
+      posts.sort((a, b) => Math.hypot(a.x - town.x, a.y - town.y) - Math.hypot(b.x - town.x, b.y - town.y));
+      const post = posts.find(reachable) ?? fallback.find(reachable);
+      if (!post) return q;
+      const entityId = `bounty-${q.id}`;
+      const foe: OverworldEnemyEntity = {
+        entityId, archetypeId: q.targetEnemyId, ...post, homeX: post.x, homeY: post.y,
+        patrolAngle: 0, chasing: false, isSiegeArmy: false, defeated: false, nemesisCardIds: [],
+      };
+      const existing = world.roamers.find(r => r.entityId === entityId);
+      if (existing) Object.assign(existing, foe, { nemesisCardIds: existing.nemesisCardIds });
+      else world.roamers.push(foe);
+      reserved.add(entityId);
+      return { ...q, targetEntityId: entityId };
+    });
   }
 
   /** Number of tapped towns by a single wizard that triggers Spell of Dominion Game Over. */
@@ -452,6 +520,11 @@ export class OverworldSimulation {
     this.hoverPreviewPath = null;
   }
 
+  bountyTarget(id: string): OverworldEnemyEntity | undefined {
+    if (!this.state.activeQuests.some(q => q.kind === 'slay_roamer' && !q.completed && q.targetEntityId === id)) return;
+    return this.state.world?.roamers.find(r => !r.defeated && r.entityId === id);
+  }
+
   /** Lookup coordinates & generous walk-in entry radius for any landmark ID. */
   getLandmarkEntryInfo(landmarkId: string): { x: number; y: number; radius: number } | null {
     const world = this.state.world;
@@ -459,11 +532,13 @@ export class OverworldSimulation {
     if (landmarkId === 'sanctum-arzakon' && world.arzakonSanctumUnlocked) {
       return { x: world.arzakonSanctumPos.x, y: world.arzakonSanctumPos.y, radius: 64 };
     }
+    const bounty = this.bountyTarget(landmarkId);
+    if (bounty) return { x: bounty.x, y: bounty.y, radius: 32 };
     const town = world.towns.find((t) => t.id === landmarkId);
     if (town) {
       return { x: town.x, y: town.y, radius: town.kind === 'city' ? 64 : 56 };
     }
-    const site = world.sites.find((s) => s.id === landmarkId);
+    const site = this.activeSites.get(landmarkId);
     if (site) {
       return { x: site.x, y: site.y, radius: site.kind === 'castle' ? 64 : 56 };
     }
@@ -477,13 +552,14 @@ export class OverworldSimulation {
 
     if (landmarkId) {
       const info = this.getLandmarkEntryInfo(landmarkId);
-      const targetX = info?.x ?? worldX;
-      const targetY = info?.y ?? worldY;
+      if (!info) return null;
+      const targetX = info.x;
+      const targetY = info.y;
       const dist = Math.hypot(targetX - world.playerX, targetY - world.playerY);
 
       // Explicit tap/click on an adjacent or close-range location enters IMMEDIATELY,
       // bypassing passive exit grace so re-entering a town/dungeon always feels instant!
-      if (dist <= 76) {
+      if (dist <= (this.bountyTarget(landmarkId) ? info.radius : 76)) {
         this.lastExitedLandmarkId = null;
         this.enterCooldownSec = 0;
         this.tryInteractWithLandmark(landmarkId);
@@ -509,7 +585,7 @@ export class OverworldSimulation {
         this.getEnemyThreats(),
       );
       if (!path || path.waypoints.length < 2) {
-        if (dist <= 96) {
+        if (dist <= 96 && !this.bountyTarget(landmarkId)) {
           this.lastExitedLandmarkId = null;
           this.enterCooldownSec = 0;
           this.tryInteractWithLandmark(landmarkId);
@@ -596,6 +672,7 @@ export class OverworldSimulation {
           town.underSiegeByColor = null;
           town.siegeDaysRemaining = null;
           town.siegeEnemyEntityId = null;
+          reconcileQuests(this.state);
         }
       }
       return;
@@ -1055,6 +1132,7 @@ export class OverworldSimulation {
     town.underSiegeByColor = color;
     town.siegeDaysRemaining = 11;
     town.siegeEnemyEntityId = entityId;
+    reconcileQuests(this.state);
 
     // Auto-pause + dramatic horn/voice alert on siege start!
     this.paused = true;
@@ -1098,6 +1176,7 @@ export class OverworldSimulation {
             if (army) army.defeated = true;
           }
           town.siegeEnemyEntityId = null;
+          reconcileQuests(this.state);
 
           // Strip player's Mana Link if held
           if (town.manaLinked) {
@@ -1295,6 +1374,12 @@ export class OverworldSimulation {
     this.activePath = null;
     this.pendingLandmarkId = null;
     if (targetId) {
+      const foe = this.bountyTarget(targetId);
+      const world = this.state.world;
+      if (foe && world && Math.hypot(foe.x - world.playerX, foe.y - world.playerY) > 32) {
+        this.commandWalkTo(foe.x, foe.y, targetId);
+        return;
+      }
       this.tryInteractWithLandmark(targetId);
     }
   }
@@ -1307,7 +1392,7 @@ export class OverworldSimulation {
     const py = world.playerY;
 
     // Discover nearby sites within vision range
-    for (const site of world.sites) {
+    for (const site of this.activeSites.values()) {
       if (!site.discovered && Math.hypot(px - site.x, py - site.y) < 280) {
         site.discovered = true;
       }
@@ -1330,7 +1415,7 @@ export class OverworldSimulation {
     }
 
     // Check Sites (Castles, Dungeons, Shrines, Lairs)
-    for (const site of world.sites) {
+    for (const site of this.activeSites.values()) {
       if (site.id === this.lastExitedLandmarkId) continue;
       const enterR = site.kind === 'castle' ? 64 : 56;
       if (Math.hypot(px - site.x, py - site.y) <= enterR) {
@@ -1351,6 +1436,11 @@ export class OverworldSimulation {
     const world = this.state.world;
     if (!world) return;
 
+    const bounty = this.bountyTarget(landmarkId);
+    if (bounty) {
+      this.triggerEnemyEncounter(bounty);
+      return;
+    }
     if (landmarkId === 'sanctum-arzakon' && world.arzakonSanctumUnlocked) {
       this.paused = true;
       this.cancelWalkPath();
@@ -1403,28 +1493,24 @@ export class OverworldSimulation {
       return;
     }
 
-    const site = world.sites.find((s) => s.id === landmarkId);
+    const site = this.activeSites.get(landmarkId);
     if (site) {
       if (site.kind === 'shrine') {
         this.activateShrine(site);
         return;
       }
       if (site.kind === 'lair') {
-        if (site.cleared) {
-          this.lastExitedLandmarkId = site.id;
-          this.callbacks.onToast?.(`${site.name} has already been cleared.`, 'info');
-          this.enterCooldownSec = 1.4;
-          return;
-        }
         this.paused = true;
         this.cancelWalkPath();
         const nonBoss = this.enemyList.filter((e) => !e.isBoss && !e.isGuildlord && !e.isArzakon);
         const matches = nonBoss.filter((e) => e.colors.includes(site.color));
         const pool = matches.length > 0 ? matches : nonBoss;
         const arch = pool[Math.floor(this.rng() * pool.length)] ?? FALLBACK_ENEMY_CATALOG[0]!;
+        const entityId = `lair-guard-${site.id}`;
+        const stolen = this.state.nemesisCards.filter(n => n.holderEnemyId === entityId);
         this.callbacks.onEncounter({
           entity: {
-            entityId: `lair-guard-${site.id}`,
+            entityId,
             archetypeId: arch.id,
             x: site.x,
             y: site.y,
@@ -1433,14 +1519,14 @@ export class OverworldSimulation {
             patrolAngle: 0,
             chasing: false,
             isSiegeArmy: false,
-            nemesisCardIds: [],
+            nemesisCardIds: stolen.map(n => n.id),
             defeated: false,
           },
           archetype: arch,
           isSiege: false,
           isLair: true,
           lairSite: site,
-          nemesisCards: [],
+          nemesisCards: stolen.map(n => n.cardName),
           playerAnteCard: this.pickRandomAnteCardFromActiveDeck(),
           enemyAnteCard: this.pickRandomEnemyAnteCard(arch),
         });

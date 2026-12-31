@@ -69,8 +69,11 @@ import type { OverworldEncounter, WorldMapData } from '../overworld/index.ts';
 import {
   campaignStore,
   createSeededStream,
+  hashSeed,
   loadCampaignById,
 } from '../state/index.ts';
+import { layoutDungeon } from '../content/dungeon-layout.ts';
+import { activeSieges, completeQuest, reconcileQuests } from '../state/quests.ts';
 import { createMusicControl } from '../audio/music-control';
 import { loadSessionPack0, type SessionPack0Data } from './session-data.ts';
 
@@ -246,7 +249,11 @@ export class CampaignRouter {
     } else {
       campaignStore.loadCampaign(imported);
       await campaignStore.commitSave();
-      await this.showOverworld();
+      if (imported.currentDungeon && imported.screen === 'dungeon') {
+        await this.showDungeon(imported.currentDungeon.dungeonId);
+      } else {
+        await this.showOverworld();
+      }
     }
   }
 
@@ -366,19 +373,29 @@ export class CampaignRouter {
 
   private buildTownQuests(state: CampaignState, town: TownState): ActiveQuest[] {
     const rng = createSeededStream(town.questSeed ^ (state.day >>> 2));
-    const templates = rng.shuffle(QUEST_TEMPLATES).slice(0, 3);
+    const templates = rng.shuffle(QUEST_TEMPLATES);
     const otherTowns = (state.world?.towns ?? []).filter((t) => t.id !== town.id);
-    const besiegedTowns = (state.world?.towns ?? []).filter((t) => t.underSiegeByColor !== null);
-    const unclearedDungeons = (state.world?.sites ?? []).filter(
-      (s) => !s.cleared && (s.kind === 'dungeon' || s.kind === 'lair'),
+    const besiegedTowns = state.world ? activeSieges(state.world).filter(
+      t => !state.activeQuests.some(q => q.kind === 'defend_siege' && !q.completed && q.targetTownId === t.id),
+    ) : [];
+    const sites = (state.world?.sites ?? []).filter(
+      s => !s.cleared && !state.clearedDungeons.includes(s.dungeonId),
     );
+    const hunted = new Set(state.activeQuests.filter(q => !q.completed).map(q => q.targetEnemyId));
     const activeIds = new Set(state.activeQuests.map((q) => q.templateId));
     const colorRares = QUEST_RARE_REWARDS_BY_COLOR[town.color];
 
     const generated: ActiveQuest[] = [];
     for (let i = 0; i < templates.length; i += 1) {
       const tpl = templates[i]!;
-      if (activeIds.has(tpl.id)) continue;
+      if (generated.length === 3) break;
+      const id = `q-${town.id}-${tpl.id}-${town.questSeed}-${i}`;
+      if (activeIds.has(tpl.id) || state.completedQuestIds.includes(id)) continue;
+      if (tpl.kind === 'defend_siege' && !besiegedTowns.length) continue;
+      if (tpl.kind === 'deliver_scroll' && !otherTowns.length) continue;
+      const type = tpl.kind === 'clear_lair' ? 'lair' : tpl.kind === 'clear_dungeon' ? 'dungeon' : null;
+      const candidates = sites.filter(s => s.kind === type);
+      if (type && !candidates.length) continue;
 
       const rewardCardName = rng.chance(0.75)
         ? rng.pick(colorRares)
@@ -387,15 +404,16 @@ export class CampaignRouter {
       let targetTown = otherTowns.length > 0 ? rng.pick(otherTowns) : town;
       if (tpl.kind === 'defend_siege' && besiegedTowns.length > 0) {
         targetTown = rng.pick(besiegedTowns);
+        besiegedTowns.splice(besiegedTowns.indexOf(targetTown), 1);
       }
 
-      const targetEnemy = rng.pick(ROAMING_ENEMIES);
-      const targetSite =
-        unclearedDungeons.length > 0 ? rng.pick(unclearedDungeons) : undefined;
+      const targetEnemy = rng.pick(ROAMING_ENEMIES.filter(e => !hunted.has(e.id)));
+      if (tpl.kind === 'slay_roamer') hunted.add(targetEnemy.id);
+      const targetSite = candidates.length ? rng.pick(candidates) : undefined;
 
       generated.push(
         instantiateQuest({
-          id: `q-${town.id}-${tpl.id}-${town.questSeed}-${i}`,
+          id,
           template: tpl,
           originTownId: town.id,
           originTownName: town.name,
@@ -411,14 +429,8 @@ export class CampaignRouter {
               : undefined,
           targetEnemyId: tpl.kind === 'slay_roamer' ? targetEnemy.id : undefined,
           targetEnemyName: tpl.kind === 'slay_roamer' ? targetEnemy.name : undefined,
-          targetDungeonId:
-            tpl.kind === 'clear_dungeon' || tpl.kind === 'clear_lair'
-              ? targetSite?.dungeonId
-              : undefined,
-          targetDungeonName:
-            tpl.kind === 'clear_dungeon' || tpl.kind === 'clear_lair'
-              ? targetSite?.name
-              : undefined,
+          targetDungeonId: targetSite?.dungeonId,
+          targetDungeonName: targetSite?.name,
           rewardCardName,
         }),
       );
@@ -442,11 +454,13 @@ export class CampaignRouter {
         state.activeTownId = townId;
         this.host.audio.playMusic('town');
 
+        reconcileQuests(state);
         state.activeQuests = state.activeQuests.map((q) =>
           q.kind === 'deliver_scroll' && q.targetTownId === town.id && !q.completed
-            ? { ...q, progressCount: q.targetCount, completed: true }
+            ? completeQuest(q)
             : q,
         );
+        void campaignStore.commitSave();
 
         const shopRng = createSeededStream(
           town.shopSeed ^ (state.worldMagics.includes('hagglers_coin') ? 0x51a7 : 0),
@@ -531,7 +545,7 @@ export class CampaignRouter {
           },
           onAcceptQuest: async (quest) => {
             campaignStore.mutate((s) => {
-              if (!s.activeQuests.some((q) => q.id === quest.id)) {
+              if (!s.completedQuestIds.includes(quest.id) && !s.activeQuests.some(q => q.id === quest.id)) {
                 s.activeQuests.push({ ...quest });
               }
             });
@@ -540,7 +554,8 @@ export class CampaignRouter {
           onTurnInQuest: async (questId) => {
             const s = campaignStore.requireState();
             const quest = s.activeQuests.find((q) => q.id === questId && q.completed);
-            if (!quest) return;
+            if (!quest || s.completedQuestIds.includes(questId)) return;
+            if (quest.originTownId !== town.id && quest.targetTownId !== town.id) return;
             campaignStore.mutate((st) => {
               st.activeQuests = st.activeQuests.filter((q) => q.id !== questId);
               st.completedQuestIds.push(questId);
@@ -675,22 +690,24 @@ export class CampaignRouter {
     const entranceRoom =
       dungeon.rooms.find((r) => r.kind === 'entrance') ?? dungeon.rooms[0]!;
 
-    const progress: DungeonProgressState =
-      state.currentDungeon && state.currentDungeon.dungeonId === dungeon.id
-        ? state.currentDungeon
-        : {
-            dungeonId: dungeon.id,
-            siteId: site?.id ?? dungeon.id,
-            isCastle: dungeon.category === 'castle',
-            currentRoomId: entranceRoom.id,
-            visitedRoomIds: [entranceRoom.id],
-            clearedRoomIds: [entranceRoom.id],
-            carryOverLife: Math.max(1, state.life),
-            advantagePermanent,
-            advantageRevealed: true,
-            vaultOpened: false,
-            bossDefeated: false,
-          };
+    const saved = site?.expedition;
+    const previouslyCleared = site?.cleared || state.clearedDungeons.includes(dungeon.id);
+    const progress: DungeonProgressState = saved
+      ? { ...saved, currentRoomId: entranceRoom.id, carryOverLife: Math.max(1, state.life) }
+      : {
+          layoutSeed: hashSeed(state.seed) + dungeon.index,
+          dungeonId: dungeon.id,
+          siteId: site?.id ?? dungeon.id,
+          isCastle: dungeon.category === 'castle',
+          currentRoomId: entranceRoom.id,
+          visitedRoomIds: previouslyCleared ? dungeon.rooms.map(r => r.id) : [entranceRoom.id],
+          clearedRoomIds: previouslyCleared ? dungeon.rooms.map(r => r.id) : [entranceRoom.id],
+          carryOverLife: Math.max(1, state.life),
+          advantagePermanent,
+          advantageRevealed: true,
+          vaultOpened: Boolean(previouslyCleared),
+          bossDefeated: dungeon.category === 'castle' && Boolean(previouslyCleared),
+        };
 
     campaignStore.mutate((s) => {
       s.currentDungeon = progress;
@@ -709,13 +726,16 @@ export class CampaignRouter {
       () => Promise.all([import('../screens/dungeon-screen.ts'), loadSessionPack0()]),
       ([{ mountDungeonScreen }, pack0]) => {
         const state = campaignStore.requireState();
-        const dungeon: DungeonDef | undefined = getDungeonById(dungeonId);
+        const definition = getDungeonById(dungeonId);
         const progress = state.currentDungeon;
-        if (!dungeon || !progress) {
+        if (!definition || !progress) {
           void this.showOverworld();
           return;
         }
 
+        const dungeon = progress.layoutSeed === undefined
+          ? definition
+          : layoutDungeon(definition, progress.layoutSeed);
         this.unmountCurrent();
         state.screen = 'dungeon';
         this.host.audio.playMusic(dungeon.category === 'castle' ? 'boss' : 'dungeon');
@@ -752,39 +772,36 @@ export class CampaignRouter {
           },
           onClaimShrineHeal: async (room, healAmount) => {
             campaignStore.mutate((s) => {
-              if (!s.currentDungeon) return;
+              if (!s.currentDungeon || s.currentDungeon.clearedRoomIds.includes(room.id)) return;
               const cap = campaignStore.getMaxLife(s);
               s.currentDungeon.carryOverLife = Math.min(
                 cap,
                 s.currentDungeon.carryOverLife + healAmount,
               );
               s.life = s.currentDungeon.carryOverLife;
-              if (!s.currentDungeon.clearedRoomIds.includes(room.id)) {
-                s.currentDungeon.clearedRoomIds.push(room.id);
-              }
+              s.currentDungeon.clearedRoomIds.push(room.id);
             });
             await campaignStore.commitSave();
           },
           onClaimAmulet: async (room, color) => {
             campaignStore.mutate((s) => {
+              if (!s.currentDungeon || s.currentDungeon.clearedRoomIds.includes(room.id)) return;
               s.amulets[color] += 1;
-              if (s.currentDungeon && !s.currentDungeon.clearedRoomIds.includes(room.id)) {
-                s.currentDungeon.clearedRoomIds.push(room.id);
-              }
+              s.currentDungeon.clearedRoomIds.push(room.id);
             });
             await campaignStore.commitSave();
           },
           onClaimCorridorGold: async (room, gold) => {
             campaignStore.mutate((s) => {
+              if (!s.currentDungeon || s.currentDungeon.clearedRoomIds.includes(room.id)) return;
               s.gold += gold;
               s.stats.goldEarned += gold;
-              if (s.currentDungeon && !s.currentDungeon.clearedRoomIds.includes(room.id)) {
-                s.currentDungeon.clearedRoomIds.push(room.id);
-              }
+              s.currentDungeon.clearedRoomIds.push(room.id);
             });
             await campaignStore.commitSave();
           },
           onOpenVault: async (room, treasureCards) => {
+            if (state.currentDungeon !== progress || progress.vaultOpened) return;
             for (const cardName of treasureCards) {
               campaignStore.addCard(cardName, 1, true);
             }
@@ -801,19 +818,14 @@ export class CampaignRouter {
               }
               const stSite = s.world?.sites.find((x) => x.dungeonId === dungeon.id);
               if (stSite) stSite.cleared = true;
-              s.activeQuests = s.activeQuests.map((q) =>
-                (q.kind === 'clear_dungeon' || q.kind === 'clear_lair') &&
-                (!q.targetDungeonId || q.targetDungeonId === dungeon.id) &&
-                !q.completed
-                  ? { ...q, progressCount: q.targetCount, completed: true }
-                  : q,
-              );
+              reconcileQuests(s);
             });
             await campaignStore.commitSave();
           },
           onRetreat: async () => {
             campaignStore.mutate((s) => {
               if (s.currentDungeon) {
+                if (site) site.expedition = s.currentDungeon;
                 s.life = Math.max(1, s.currentDungeon.carryOverLife);
               }
               s.pausedOnExit = true;
@@ -1017,6 +1029,7 @@ export class CampaignRouter {
       amuletDrop: arch.amuletDrop,
       overworldEntityId: encounter.entity.entityId,
       townId: encounter.siegeTown?.id,
+      lairSiteId: encounter.lairSite?.id,
       isArzakon,
       snapshot: null,
     };
@@ -1453,28 +1466,32 @@ export class CampaignRouter {
       }
 
       campaignStore.mutate((s) => {
-        if (ctx.overworldEntityId && s.world) {
-          const ent = s.world.roamers.find((r) => r.entityId === ctx.overworldEntityId);
-          if (ent) {
-            ent.defeated = true;
-            ent.nemesisCardIds = [];
-          }
+        // Pre-upgrade mid-duel saves identify lairs only by their synthetic guardian ID.
+        const lairId = ctx.lairSiteId ?? ctx.overworldEntityId?.match(/^lair-guard-(.+)$/)?.[1];
+        const lair = s.world?.sites.find(site => site.kind === 'lair' && site.id === lairId);
+        if (lair) lair.cleared = true;
+        const foe = s.world?.roamers.find(r => r.entityId === ctx.overworldEntityId);
+        if (foe) {
+          foe.defeated = true;
+          foe.nemesisCardIds = [];
         }
         if (ctx.source === 'siege' && ctx.townId && s.world) {
           const t = s.world.towns.find((x) => x.id === ctx.townId);
-          if (t) {
+          if (t && t.siegeEnemyEntityId === ctx.overworldEntityId) {
             t.underSiegeByColor = null;
             t.siegeDaysRemaining = null;
             t.siegeEnemyEntityId = null;
           }
         }
-        s.activeQuests = s.activeQuests.map((q) =>
-          !q.completed &&
-          ((q.kind === 'slay_roamer' && (!q.targetEnemyId || q.targetEnemyId === ctx.enemyId)) ||
-            (q.kind === 'defend_siege' && ctx.source === 'siege'))
-            ? { ...q, progressCount: q.targetCount, completed: true }
-            : q,
-        );
+        s.activeQuests = s.activeQuests.map(q => {
+          if (q.completed || (q.targetEntityId && q.targetEntityId !== ctx.overworldEntityId)) return q;
+          if (q.kind === 'slay_roamer' && ctx.source === 'overworld' && foe && !foe.isSiegeArmy &&
+              q.targetEnemyId === ctx.enemyId) return completeQuest(q);
+          if (q.kind === 'defend_siege' && ctx.source === 'siege' && ctx.townId &&
+              q.targetTownId === ctx.townId) return completeQuest(q);
+          return q;
+        });
+        reconcileQuests(s);
       });
 
       if (ctx.source === 'siege' && ctx.townId) {
@@ -1507,11 +1524,15 @@ export class CampaignRouter {
                 for (const t of s.world.towns) {
                   if (t.tappedByColor === bossColor) t.tappedByColor = null;
                   if (t.underSiegeByColor === bossColor) {
+                    const army = s.world.roamers.find(r => r.entityId === t.siegeEnemyEntityId);
+                    if (army) army.defeated = true;
+                    t.siegeEnemyEntityId = null;
                     t.underSiegeByColor = null;
                     t.siegeDaysRemaining = null;
                   }
                 }
               }
+              reconcileQuests(s);
               if (s.stats.castlesCleared >= 5 && s.world) {
                 s.world.arzakonSanctumUnlocked = true;
               }
@@ -1525,6 +1546,8 @@ export class CampaignRouter {
     } else if (lost) {
       campaignStore.mutate((s) => {
         if (s.currentDungeon) {
+          const site = s.world?.sites.find(x => x.id === s.currentDungeon?.siteId);
+          if (site) site.expedition = s.currentDungeon;
           s.pausedOnExit = true;
           s.currentDungeon = null;
         }
