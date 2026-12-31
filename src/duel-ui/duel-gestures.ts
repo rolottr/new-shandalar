@@ -157,9 +157,7 @@ export class DuelGestureController {
 
     const handRail = target.closest<HTMLElement>('.sh-hand-zone');
     const inHand = Boolean(handRail) && this.callbacks.isInHand(objectId);
-    const handOverflows = Boolean(
-      inHand && handRail && handRail.scrollWidth > handRail.clientWidth + 4,
-    );
+    const handOverflows = Boolean(inHand && handRail?.classList.contains('is-scrollable'));
 
     this.press = {
       startX: ev.clientX,

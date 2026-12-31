@@ -26,8 +26,7 @@
   /* Classic 5:7 MTG Card Dimensions (Desktop 1440×900) */
   --perm-limit: 118px;
   --land-limit: 106px;
-  --hand-w: 102px;
-  --hand-h: 142px;
+  --hand-max: 102px;
 
   position: relative;
   width: 100%;
@@ -1645,7 +1644,10 @@
    ========================================================================== */
 
 .sh-hand-wrap {
+  --hand-pad: 6px;
+  --hand-cue: 44px;
   position: relative;
+  container-type: inline-size;
   display: flex;
   align-items: stretch;
   flex-shrink: 0;
@@ -1655,11 +1657,9 @@
 }
 
 .sh-hand-scroll-cue {
-  position: relative;
-  flex: 0 0 20px;
-  width: 20px;
-  min-width: 20px;
-  align-self: stretch;
+  position: absolute;
+  inset-block: 0;
+  width: var(--hand-cue);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -1682,10 +1682,12 @@
   display: none;
 }
 .sh-hand-scroll-cue--left {
+  left: 0;
   border-right: 1px solid #4c3e2b;
   box-shadow: inset -1px 0 0 rgba(235, 208, 150, 0.08);
 }
 .sh-hand-scroll-cue--right {
+  right: 0;
   border-left: 1px solid #4c3e2b;
   box-shadow: inset 1px 0 0 rgba(235, 208, 150, 0.08);
 }
@@ -1696,6 +1698,15 @@
 }
 
 .sh-hand-zone {
+  /* Reserve the same row through plays and draws up to seven. Measure the
+     tabletop here so the portrait rail and safe areas are already excluded. */
+  --hand-room: calc(100cqi - 2 * var(--hand-pad));
+  --hand-gaps: calc(var(--hand-slots) - 1);
+  --gap-room: calc((var(--hand-room) - 44px * var(--hand-slots)) / var(--hand-gaps));
+  --hand-gap: clamp(1px, round(down, var(--gap-room), 1px), 4px);
+  --hand-fit: calc((var(--hand-room) - var(--hand-gap) * var(--hand-gaps)) / var(--hand-slots));
+  --hand-w: clamp(44px, round(down, var(--hand-fit), 1px), var(--hand-max));
+  --hand-h: calc(var(--hand-w) * 7 / 5);
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
@@ -1703,15 +1714,22 @@
   display: flex;
   align-items: flex-end;
   justify-content: safe center;
-  gap: 6px;
-  min-height: calc(var(--hand-h) + 16px);
-  padding: 8px 14px 8px;
-  background: transparent;
-  border-top: none;
+  gap: var(--hand-gap);
+  min-height: calc(var(--hand-h) + 2 * var(--hand-pad));
+  padding: var(--hand-pad);
+  overflow: clip;
+}
+@supports not (width: round(down, 1px, 1px)) {
+  .sh-hand-zone {
+    --hand-gap: clamp(1px, var(--gap-room), 4px);
+    --hand-w: clamp(44px, var(--hand-fit), var(--hand-max));
+  }
+}
+.sh-hand-zone:has(> :nth-child(8)) {
   overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(186, 158, 102, 0.6) rgba(10, 20, 14, 0.5);
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: calc(var(--hand-cue) + var(--hand-pad));
 }
 
 .sh-hand-card {
@@ -2234,8 +2252,7 @@
   .sh-duel-root {
     --perm-limit: 90px;
     --land-limit: 81px;
-    --hand-w: 84px;
-    --hand-h: 118px;
+    --hand-max: 84px;
   }
   .sh-1997-layout {
     grid-template-columns: 248px minmax(0, 1fr);
@@ -2248,7 +2265,6 @@
   .sh-zoom-face { max-width: 220px; }
   .sh-portrait-btn { width: 44px; height: 44px; }
   .sh-profile-name { font-size: 16px; }
-  .sh-hand-zone { padding: 6px 8px; gap: 5px; }
 }
 
 /* ==========================================================================
@@ -2261,8 +2277,7 @@
   .sh-duel-root {
     --perm-limit: 76px;
     --land-limit: 70px;
-    --hand-w: 76px;
-    --hand-h: 106px;
+    --hand-max: 76px;
   }
   .sh-1997-layout {
     grid-template-columns: 1fr;
@@ -2357,28 +2372,6 @@
     color: #776c5b;
   }
 
-  .sh-hand-zone {
-    min-height: calc(var(--hand-h) + 14px);
-    justify-content: flex-start;
-    padding: 7px 6px 6px 6px;
-    gap: 6px;
-    mask-image: none;
-    -webkit-mask-image: none;
-  }
-  .sh-hand-zone.can-scroll-right:not(.can-scroll-left) {
-    mask-image: linear-gradient(90deg, #000 0%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
-    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
-  }
-  .sh-hand-zone.can-scroll-left:not(.can-scroll-right) {
-    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 100%);
-    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 100%);
-  }
-  .sh-hand-zone.can-scroll-left.can-scroll-right {
-    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
-    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, #000 9%, #000 91%, rgba(0, 0, 0, 0.35) 100%);
-  }
-
-
   .sh-zoom-modal-body {
     grid-template-columns: 1fr;
   }
@@ -2393,11 +2386,10 @@
 
 @media (hover: none) {
   .sh-hand-card:hover { transform: none; }
-  .sh-hand-scroll-cue { min-width: 30px; }
 }
 
 @media (max-height: 540px) {
-  .sh-duel-root { --hand-w: 64px; --hand-h: 90px; }
+  .sh-duel-root { --hand-max: 64px; }
   .sh-stone-column { padding: 4px; gap: 4px; }
   .sh-zoom-status { min-height: 19px; padding: 1px 5px; }
 }
@@ -2405,7 +2397,6 @@
 .sh-target-cancel-btn { min-height: 32px; }
 .sh-seat-board .sh-tcard.is-legal-target { outline: 3px solid #f2d488; }
 .sh-seat-board .sh-tcard.is-selected-target { outline-color: #e64632; }
-.sh-hand-scroll-cue:disabled { visibility: hidden; }
 .sh-seat-board.has-overflow, .sh-lane.has-overflow { margin-inline: 28px; }
 .sh-board-scroll {
   position: absolute;
@@ -2507,8 +2498,7 @@
   }
 }
 @media (max-height: 420px) {
-  .sh-duel-root { --hand-w: 54px; --hand-h: 76px; }
-  .sh-duel-root:has(.is-crowded) { --hand-w: 48px; --hand-h: 67px; }
+  .sh-duel-root { --hand-max: 54px; }
 }
 .sh-card-slot[data-combat]::before {
   content: attr(data-combat);

@@ -276,6 +276,7 @@ export class DuelScreen {
   private hoveredHandCardId: ObjectId | null = null;
   private pendingDragTargetId: ObjectId | SeatId | null = null;
   private savedHandScrollLeft = 0;
+  private handAnchorId: ObjectId | null = null;
   private abilityPopoverObjectId: ObjectId | null = null;
   private pileModalState: ZonePanel | DuelPanel | null = null;
 
@@ -1573,9 +1574,7 @@ export class DuelScreen {
     if (this.destroyed || !this.view) return;
 
     const existingHandEl = this.boardShell.querySelector<HTMLElement>('[data-zone="player-hand"]');
-    if (existingHandEl) {
-      this.savedHandScrollLeft = existingHandEl.scrollLeft;
-    }
+    const focusedHandId = existingHandEl?.querySelector<HTMLElement>('.sh-hand-card:focus')?.dataset.objectId;
 
     const oldGrid = this.modalHost.querySelector('.sh-choice-grid');
     const choiceScroll = oldGrid?.scrollTop;
@@ -1823,7 +1822,7 @@ export class DuelScreen {
             <button type="button" class="sh-hand-scroll-cue sh-hand-scroll-cue--left" data-action="scroll-hand-left" aria-label="Scroll hand left" title="Scroll hand left" hidden>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.2 L5.2 8 L10.5 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <div class="sh-hand-zone" data-zone="player-hand" aria-label="Your Hand"></div>
+            <div class="sh-hand-zone" data-zone="player-hand" aria-label="Your Hand" style="--hand-slots:${Math.max(7, view.self.hand.length)}"></div>
             <button type="button" class="sh-hand-scroll-cue sh-hand-scroll-cue--right" data-action="scroll-hand-right" aria-label="Scroll hand right" title="Scroll hand right" hidden>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.2 L10.8 8 L5.5 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
@@ -1853,7 +1852,7 @@ export class DuelScreen {
     const keepScroll = advancing || (!returningLive && (oldPhase === highlight || alreadyVisible));
     this.layoutPhaseTrack(keepScroll ? oldScroll : null);
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
-    this.populatePlayerHand(view, dec, autoTapPlan);
+    this.populatePlayerHand(view, dec, autoTapPlan, focusedHandId);
     this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-status-bar')!);
     const cascade = this.boardShell.querySelector('.sh-stack-cascade');
     if (cascade) {
@@ -2410,6 +2409,7 @@ export class DuelScreen {
     view: ObservableDuelView,
     dec: DuelDecision | null,
     autoTapPlan: AutoTapPlan | null,
+    focusedId?: ObjectId,
   ): void {
     const handEl = this.boardShell.querySelector<HTMLElement>('[data-zone="player-hand"]');
     if (!handEl) return;
@@ -2449,15 +2449,20 @@ export class DuelScreen {
     });
 
     this.updateHandScrollCue();
-    const maxScroll = Math.max(0, handEl.scrollWidth - handEl.clientWidth);
-    handEl.scrollLeft = Math.min(this.savedHandScrollLeft, maxScroll);
-    this.savedHandScrollLeft = handEl.scrollLeft;
-
+    if (focusedId) {
+      handEl.querySelector<HTMLElement>(`[data-object-id="${focusedId}"]`)?.focus({ preventScroll: true });
+    }
     handEl.addEventListener(
       'scroll',
       () => {
-        this.savedHandScrollLeft = handEl.scrollLeft;
-        this.updateHandScrollCue();
+        if (!handEl.isConnected || !handEl.classList.contains('is-scrollable')) return;
+        // A wider viewport may temporarily clamp scrollLeft. Remember the
+        // requested position until the player actually scrolls somewhere else.
+        const max = handEl.scrollWidth - handEl.clientWidth;
+        if (handEl.scrollLeft !== Math.min(this.savedHandScrollLeft, max)) {
+          this.savedHandScrollLeft = handEl.scrollLeft;
+        }
+        this.updateHandScrollCue(true);
       },
       { passive: true },
     );
@@ -2502,20 +2507,32 @@ export class DuelScreen {
     }
   }
 
-  private updateHandScrollCue(): void {
+  private updateHandScrollCue(scrolling = false): void {
     const handEl = this.boardShell.querySelector<HTMLElement>('[data-zone="player-hand"]');
     if (!handEl) return;
     const leftCue = this.boardShell.querySelector<HTMLElement>('.sh-hand-scroll-cue--left');
     const rightCue = this.boardShell.querySelector<HTMLElement>('.sh-hand-scroll-cue--right');
-    const overflow = handEl.scrollWidth > (handEl.parentElement?.clientWidth ?? handEl.clientWidth) + 1;
-    if (leftCue) leftCue.hidden = !overflow;
-    if (rightCue) rightCue.hidden = !overflow;
-    const hasMoreLeft = handEl.scrollLeft > 4;
-    const hasMoreRight = handEl.scrollWidth - handEl.clientWidth - handEl.scrollLeft > 6;
-    if (leftCue) leftCue.toggleAttribute('disabled', !hasMoreLeft);
-    if (rightCue) rightCue.toggleAttribute('disabled', !hasMoreRight);
-    handEl.classList.toggle('can-scroll-left', hasMoreLeft);
-    handEl.classList.toggle('can-scroll-right', hasMoreRight);
+    const width = handEl.clientWidth;
+    const overflow = handEl.childElementCount > 7 && handEl.scrollWidth > width;
+    handEl.classList.toggle('is-scrollable', overflow);
+    if (overflow) {
+      // Keep the last browsed position while a wider orientation fits the whole
+      // hand. A tap, hold or keyboard focus takes precedence after a resize.
+      if (!scrolling) handEl.scrollLeft = this.savedHandScrollLeft;
+      const anchor = this.handAnchorId && handEl.querySelector<HTMLElement>(
+        `[data-object-id="${this.handAnchorId}"]`,
+      );
+      if (anchor) {
+        if (scrolling) {
+          const left = anchor.offsetLeft - handEl.scrollLeft;
+          if (left < 0 || left + anchor.offsetWidth > width) this.handAnchorId = null;
+        } else {
+          anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }
+    }
+    if (leftCue) leftCue.hidden = !overflow || handEl.scrollLeft <= 0;
+    if (rightCue) rightCue.hidden = !overflow || handEl.scrollLeft + width >= handEl.scrollWidth;
   }
 
   // -------------------------------------------------------------------------
@@ -2527,6 +2544,13 @@ export class DuelScreen {
     card: ObservableCard,
     action: LegalActionOption | undefined,
   ): void {
+    el.addEventListener('pointerdown', () => { this.handAnchorId = card.objectId; });
+    el.addEventListener('focus', () => {
+      this.handAnchorId = card.objectId;
+      if (el.parentElement?.classList.contains('is-scrollable')) {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
     el.addEventListener('pointerenter', () => {
       const entry = cardArtLoader.getEntry(card.cardName);
       this.setLeftZoom({
