@@ -529,7 +529,17 @@ impl Game {
 
     /// 阻挡宣告完（费用都付了）：发事件，问下一位防御牌手。
     pub(crate) fn finish_blockers(&mut self, player: PlayerId, blocks: Vec<(ObjectId, ObjectId)>) {
-        self.emit(Event::BlockersDeclared { player, blocks });
+        // Banding adds combat pairs after declaration. Triggers must see the
+        // whole band, but only the declared blocks incur blocking costs.
+        let mut expanded = blocks.clone();
+        if let Some(combat) = &self.combat {
+            for &(blocker, attacker) in &combat.blocks {
+                if blocks.iter().any(|&(b, _)| b == blocker) && !expanded.contains(&(blocker, attacker)) {
+                    expanded.push((blocker, attacker));
+                }
+            }
+        }
+        self.emit(Event::BlockersDeclared { player, blocks: expanded });
         self.ask_next_defender();
     }
 

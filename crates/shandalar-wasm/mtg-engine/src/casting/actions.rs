@@ -1470,7 +1470,7 @@ impl Game {
             _ => return Err(err("产出的颜色不对")),
         };
         let needs_pick = ma.cost.parts.iter().any(|p| crate::casting::costs::pick_spec(p).is_some());
-        let choices = match picks {
+        let mut choices = match picks {
             Some(p) => crate::casting::costs::picks_into_choices(&ma.cost.parts, p, Choices::default()),
             None if needs_pick => {
                 if !self.mana_usable_any(source, &ma) {
@@ -1480,6 +1480,21 @@ impl Game {
             }
             None => Choices::default(),
         };
+        // A variable counter cost is a choice even though mana abilities do
+        // not use the stack. Automatic payment still uses the zero-counter rate.
+        let counter_limit = ma.cost.parts.iter().filter_map(|part| match part {
+            CostPart::SubCounterX { kind } => Some(o.counters.get(kind).copied().unwrap_or(0)),
+            _ => None,
+        }).min().unwrap_or(0);
+        if counter_limit > 0 {
+            let question = Decision::PickNumber {
+                player, source: Some(source), purpose: crate::decision::Purpose::ChooseNumber,
+                min: 0, max: counter_limit,
+            };
+            if let Some(Action::PickNumber { n }) = self.mid_ask(question) {
+                choices.x = n as u32;
+            }
+        }
         if !self.can_pay_non_mana(player, source, &ma.cost, &choices) {
             return Err(err("费用付不起"));
         }
@@ -1498,6 +1513,11 @@ impl Game {
         self.note_mana_use(source, index);
         // 产量按付费挑的牌算的（食物链：被放逐那张的法术力值＋1）：付完费用再定（法术力异能结算时才数，605.3b）
         let mut ma = ma;
+        if choices.x > 0 {
+            if let Some(amount) = self.obj(source).def.mana_abilities.get(index).and_then(|m| m.ext.amount.as_ref()) {
+                ma.amount = self.eval_amount(amount, source, player, choices.x, &TriggerCtx::default()).max(0) as u32;
+            }
+        }
         if needs_pick && self.obj(source).def.mana_abilities.iter().any(|m| m.ext.amount.is_some()) {
             if let Some(after) = self.mana_abilities_of(source).into_iter().nth(index) {
                 ma.amount = after.amount;
