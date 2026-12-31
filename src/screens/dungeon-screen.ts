@@ -7,7 +7,7 @@
  *   pathfinding around walls & corridors, guardian barrier enforcement, and `[1]-[4]` chamber hotkeys.
  */
 
-import { interiorArt } from './depths/interior-art.ts';
+import { interiorArt, type RegisterDetail } from './depths/interior-art.ts';
 import {
   getCompactShandalarManifest,
   shandalar1997FrameRect,
@@ -27,6 +27,7 @@ import {
   type ManaColor,
   type Pack0CardEntry,
 } from '../contracts/index.ts';
+import { Footing, heroHeight, heroStride, poseStrip } from '../cast/motion';
 import { castUrl, drawActor, drawGuardian, drawGuildlord } from '../cast/atlas.ts';
 import { namedOpponents } from '../cast/opponents.ts';
 import { campaignStore } from '../state/index.ts';
@@ -267,7 +268,14 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   let lastStandingTileKey = tileKey(Math.round(playerX), Math.round(playerY));
   let wizardDir = 7; // Facing SE down the dungeon corridor initially
   let isWalking = false;
-  let walkCycleAccum = 0;
+  const footing = new Footing(heroStride);
+  const strips = new Map<number, HTMLCanvasElement>();
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let lastTravel = -Infinity;
+  let sceneTime = 0;
+  let registerDetail: RegisterDetail | undefined;
+  let paintDetails: (() => void) | undefined;
+  const foreground = document.createElement('canvas');
   let footstepDistAccum = 0;
   let lastGuardianToastMs = 0;
 
@@ -414,7 +422,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     diamondCenterY: number,
     scale: number,
   ) => {
-    if (art.drawFrame(ctx, frameIdx, centerX, diamondCenterY, scale)) return;
+    if (art.drawFrame(ctx, frameIdx, centerX, diamondCenterY, scale, sceneTime, registerDetail)) return;
     const rect = shandalar1997FrameRect(
       {
         cellW: dungeonTileW,
@@ -501,8 +509,17 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     screenEl.dataset.pathLength = String(Math.max(0, walkPath.length - walkPathIdx));
   };
 
+  const updatePose = () => {
+    const now = performance.now();
+    sceneTime = motion.matches ? 0 : now / 1000;
+    footing.rest = (now - lastTravel) / 1000;
+    if (footing.rest > 0.38) footing.phase = 0;
+  };
+
   const drawCanvas = () => {
     if (destroyed) return;
+    updatePose();
+    paintDetails = undefined;
     const canvas = props.container.querySelector<HTMLCanvasElement>('#s97-dungeon-canvas');
     if (!canvas) return;
     const parent = canvas.parentElement;
@@ -516,8 +533,13 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       canvas.height = Math.round(height * dpr);
     }
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const stage = canvas.getContext('2d');
+    if (!stage) return;
+    let ctx = stage;
+    // At rest save only small rectangles beneath animated details. Walls
+    // and captions above the hero are composited back in their original order.
+    const details: Array<Parameters<RegisterDetail>> = [];
+    registerDetail = !motion.matches && !isWalking ? (...args) => details.push(args) : undefined;
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.imageSmoothingEnabled = false;
@@ -683,6 +705,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       }
     }
 
+    const collect = registerDetail;
+    registerDetail = undefined;
     // 4. PASS 2: Depth-banded entities, wizard, foreground tall-wall occlusion, and front cutaway walls
     const wizardTileX = Math.round(playerX);
     const wizardTileY = Math.round(playerY);
@@ -700,8 +724,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     const drawWizardSprite = (targetCtx: CanvasRenderingContext2D) => {
       const { sx: baseWx, sy: wy } = project(playerX, playerY);
       const wx = currentTileHasActiveFoe && !isWalking ? baseWx - 10 * scale : baseWx;
-      const walkFrame = isWalking ? Math.floor(walkCycleAccum * 12) % 5 : 0;
-      const frameIdx = wizardDir * 5 + walkFrame;
+      const frameIdx = wizardDir * 5;
       const dw = Math.round(40 * scale * 0.92);
       const dh = Math.round(56 * scale * 0.92);
       const dx = Math.round(wx - dw / 2);
@@ -715,7 +738,19 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         targetCtx.restore();
       }
       if (egoImg) {
-        drawActor(targetCtx, egoImg, egoSheetName, frameIdx, dx, dy, dw, dh);
+        const row = Math.min(wizardDir, 8 - wizardDir);
+        let strip = strips.get(row);
+        if (!strip) {
+          strip = poseStrip(egoImg, egoSheetName, row);
+          strips.set(row, strip);
+        }
+        const pose = footing.frame(sceneTime, motion.matches);
+        targetCtx.save();
+        targetCtx.imageSmoothingEnabled = true;
+        targetCtx.translate(wx, wy);
+        targetCtx.scale((wizardDir > 4 ? -1 : 1) * scale * 0.92, scale * 0.92);
+        targetCtx.drawImage(strip, pose * 88, 0, 88, heroHeight * 2, -22, -51, 44, heroHeight);
+        targetCtx.restore();
       }
     };
 
@@ -912,7 +947,19 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       if (d === wizardBand) {
         entities.push({
           depth: wizardExactDepth,
-          draw: drawWizardSprite,
+          draw: collect ? () => {
+            const { sx, sy } = project(playerX, playerY);
+            collect(sx - 35 * scale, sy - 53 * scale, 65 * scale, 68 * scale, drawWizardSprite);
+            if (foreground.width !== canvas.width || foreground.height !== canvas.height) {
+              foreground.width = canvas.width;
+              foreground.height = canvas.height;
+            }
+            ctx = foreground.getContext('2d')!;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            ctx.imageSmoothingEnabled = false;
+          } : drawWizardSprite,
         });
       }
 
@@ -989,6 +1036,35 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     }
 
     ctx.restore();
+    if (collect && ctx !== stage) {
+      stage.restore();
+      const patches = details.map(([x, y, w, h]) => {
+        const left = Math.floor(x * dpr);
+        const top = Math.floor(y * dpr);
+        const under = document.createElement('canvas');
+        under.width = Math.ceil(w * dpr) + 2;
+        under.height = Math.ceil(h * dpr) + 2;
+        under.getContext('2d')!.drawImage(canvas, -left, -top);
+        return { left, top, under };
+      });
+      stage.drawImage(foreground, 0, 0);
+      paintDetails = () => {
+        updatePose();
+        stage.save();
+        stage.beginPath();
+        for (const { left, top, under } of patches) {
+          stage.drawImage(under, left, top);
+          stage.rect(left, top, under.width, under.height);
+        }
+        stage.clip();
+        stage.scale(dpr, dpr);
+        for (const [, , , , paint] of details) paint(stage, sceneTime);
+        stage.resetTransform();
+        stage.drawImage(foreground, 0, 0);
+        stage.restore();
+      };
+      paintDetails();
+    }
     syncDomTelemetry(prog);
   };
 
@@ -1025,6 +1101,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     if (keysDown.has('ArrowLeft') || keysDown.has('a') || keysDown.has('A')) ix -= 1;
     if (keysDown.has('ArrowRight') || keysDown.has('d') || keysDown.has('D')) ix += 1;
 
+    const startX = playerX;
+    const startY = playerY;
     let movedDist = 0;
 
     if (ix !== 0 || iy !== 0) {
@@ -1145,7 +1223,11 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
 
     isWalking = movedDist > 1e-4;
     if (isWalking) {
-      walkCycleAccum += dtSec;
+      const dx = playerX - startX;
+      const dy = playerY - startY;
+      if (performance.now() - lastTravel > 380) footing.phase = 0;
+      footing.advance(Math.hypot((dx - dy) * 32, (dx + dy) * 16) / 0.92, dtSec);
+      lastTravel = performance.now();
       footstepDistAccum += movedDist;
       if (footstepDistAccum >= 1.15) {
         footstepDistAccum = 0;
@@ -1182,8 +1264,9 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
       lastFrameMs = now;
+      const wasWalking = isWalking;
       stepSimulation(dt);
-      drawCanvas();
+      if (isWalking || wasWalking) drawCanvas();
       if (hasActiveMotion()) {
         rafId = window.requestAnimationFrame(tick);
       } else {
@@ -1816,6 +1899,20 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     }
   };
 
+  // Idle art never advances navigation or the save clock. A new input starts
+  // the normal frame loop immediately, independent of this low-rate repaint.
+  let ambientTimer = 0;
+  const refreshMotion = () => {
+    window.clearInterval(ambientTimer);
+    if (!motion.matches) {
+      ambientTimer = window.setInterval(() => {
+        if (!document.hidden && !revealedVaultCards && !activeInspectorClose) paintDetails?.();
+      }, 100);
+    }
+    drawCanvas();
+  };
+  motion.addEventListener('change', refreshMotion);
+  refreshMotion();
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
@@ -1844,6 +1941,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       destroyed = true;
       keysDown.clear();
       if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearInterval(ambientTimer);
+      motion.removeEventListener('change', refreshMotion);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);

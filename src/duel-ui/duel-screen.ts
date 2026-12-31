@@ -315,6 +315,7 @@ export class DuelScreen {
     return dec?.seat === 'player' && 'canCancel' in dec && dec.canCancel === true;
   }
 
+  private readonly pendingLife = new Map<SeatId, number>();
   private prevLife: Record<SeatId, number> = { player: 20, opponent: 20 };
   private opponentStartingLife = 20;
 
@@ -402,7 +403,7 @@ export class DuelScreen {
     options.container.innerHTML = '';
     options.container.appendChild(this.root);
 
-    this.vfx = new DuelVfxLayer(this.root, this.boardShell);
+    this.vfx = new DuelVfxLayer(this.root);
     this.vfx.setSpeedMode(this.speedMode);
     this.mobileZoomModal = new CardInspectorPopover(this.root, {
       onVisibilityChange: () => {
@@ -862,8 +863,9 @@ export class DuelScreen {
 
     if (choice.kind === 'mulligan' && choice.keep) this.keepState = 'pending';
     const frameBefore = frameBattlefield(this.root);
+    const priorStack = this.view?.stack ?? [];
     const prevPermIds = new Set(this.view?.battlefield.map((p) => p.objectId) ?? []);
-    const prevHandSourceId =
+    const prevHandSourceId = this.decision?.kind === 'choose_targets' ? this.decision.sourceId :
       choice.kind === 'priority' && this.decision?.kind === 'priority'
         ? this.decision.legalActions.find((a) => a.actionId === choice.actionId)?.sourceId ?? null
         : null;
@@ -904,9 +906,27 @@ export class DuelScreen {
         this.pauseMenuOpen = true;
         this.menuOpenedAt = performance.now();
       }
+      // renderStep disposes the old face handles, including their loaded images.
+      // Capture only the departing artwork before the board is rebuilt.
+      const casualties = new Map<ObjectId, { face: HTMLElement; tapped: boolean }>();
+      for (const ev of result.events) {
+        if (ev.type !== 'damage_dealt' || !prevPermIds.has(ev.targetId) ||
+            this.view?.battlefield.some(card => card.objectId === ev.targetId)) continue;
+        const card = this.boardShell.querySelector<HTMLElement>(`.sh-lane [data-object-id="${CSS.escape(ev.targetId)}"]`);
+        const face = card?.querySelector<HTMLElement>('.sh-cface-root');
+        if (card && face) casualties.set(ev.targetId, {
+          face: face.cloneNode(true) as HTMLElement, tapped: card.classList.contains('is-tapped'),
+        });
+      }
       this.renderStep(result.events);
       const frameAfter = frameBattlefield(this.root);
-      this.triggerEventJuice(result.events, frameBefore, frameAfter);
+      this.vfx.frame(frameAfter);
+      const positions = new Map(frameBefore.byObjectId);
+      for (const [id, { face, tapped }] of casualties) {
+        const old = positions.get(id);
+        if (old) positions.set(id, this.vfx.depart(face, tapped, old));
+      }
+      this.triggerEventJuice(result.events, { ...frameBefore, byObjectId: positions }, frameAfter, priorStack, prevHandRect);
 
       // Juicy card flight from hand -> newly entered battlefield slot
       if (this.view) {
@@ -915,6 +935,7 @@ export class DuelScreen {
           const toRect = frameAfter.byObjectId.get(p.objectId);
           const fromRect =
             frameBefore.byObjectId.get(p.objectId) ??
+            (priorStack.some(item => item.cardName === p.cardName && item.controller === p.controller) ? frameBefore.stackOrigin : null) ??
             (p.controller === 'player' ? prevHandRect : frameBefore.opponentAvatar);
           if (fromRect && toRect) {
             const el = this.boardShell.querySelector<HTMLElement>(
@@ -1195,11 +1216,21 @@ export class DuelScreen {
     events: readonly DuelEvent[],
     before: ReturnType<typeof frameBattlefield>,
     after: ReturnType<typeof frameBattlefield>,
+    priorStack: readonly ObservableStackItem[],
+    handSource: LocalRect | null,
   ): void {
     const resolveRect = (id: ObjectId | SeatId): LocalRect | null => {
       if (id === 'player') return after.playerAvatar ?? before.playerAvatar;
       if (id === 'opponent') return after.opponentAvatar ?? before.opponentAvatar;
       return after.byObjectId.get(id) ?? before.byObjectId.get(id) ?? null;
+    };
+
+    // A drain's damage and gain are separate events in one resolution.
+    // Bind both displays to the same contact even if the gain arrives first.
+    const gains = events.filter(ev => ev.type === 'life_changed').filter(ev => ev.delta > 0);
+    const showGain = (gain: typeof gains[number]) => {
+      const rect = resolveRect(gain.seat);
+      if (rect) this.vfx.playFloatingNumber(rect, gain.delta, 'heal');
     };
 
     for (const ev of events) {
@@ -1219,11 +1250,11 @@ export class DuelScreen {
         case 'spell_cast': {
           const entry = cardArtLoader.getEntry(ev.cardName);
           const color: ManaSymbol = entry?.colors[0] ?? 'C';
-          const from = resolveRect(ev.objectId) ?? resolveRect(ev.caster);
-          const to = ev.targets[0]
-            ? resolveRect(ev.targets[0])
-            : after.stackOrigin ?? resolveRect(ev.caster === 'player' ? 'opponent' : 'player');
-          if (from && to) this.vfx.playSpellProjectile(from, to, color);
+          const from = before.byObjectId.get(ev.objectId)
+            ?? (ev.caster === 'player' ? handSource : null) ?? resolveRect(ev.caster);
+          const to = after.byObjectId.get(ev.objectId) ?? after.stackOrigin ??
+            (ev.targets[0] ? resolveRect(ev.targets[0]) : null);
+          if (from && to) this.vfx.playCast(ev.objectId, from, to, color);
           this.playSpellSfx(color);
           break;
         }
@@ -1232,28 +1263,58 @@ export class DuelScreen {
             const rect = resolveRect(ev.stackObjectId) ?? before.stackOrigin;
             if (rect) this.vfx.playCounterspellShatter(rect);
             this.playSfx('counterspell');
+          } else if (!ev.fizzled) {
+            const item = priorStack.find(s => s.objectId === ev.stackObjectId);
+            const from = before.byObjectId.get(ev.stackObjectId) ?? before.stackOrigin;
+            if (from && item) {
+              const color = cardArtLoader.getEntry(item.cardName)?.colors[0] ?? 'C';
+              for (const id of item.targets) {
+                if (events.some(e => e.type === 'damage_dealt' && e.targetId === id)) continue;
+                const to = resolveRect(id);
+                if (to) this.vfx.playStrike(from, to, color, false, item.objectId);
+              }
+            }
           }
           break;
         }
         case 'damage_dealt': {
           const to = resolveRect(ev.targetId);
-          const from = resolveRect(ev.sourceId);
-          if (ev.isCombat && from && to) {
-            this.vfx.playCombatClash(from, to);
-            const atkPerm = this.view?.battlefield.find((p) => p.objectId === ev.sourceId);
-            const atkEl = this.boardShell.querySelector<HTMLElement>(
-              `.sh-lane [data-object-id="${ev.sourceId}"]`,
-            );
-            if (atkEl) {
-              this.vfx.playCombatLunge(atkEl, atkPerm ? atkPerm.controller === 'player' : true);
+          const source = priorStack.find(s => s.objectId === ev.sourceId || s.sourceId === ev.sourceId);
+          const from = resolveRect(ev.sourceId) ?? (source ? before.stackOrigin : null);
+          const strike = !!from && !!to && ev.sourceId !== ev.targetId;
+          if (strike) {
+            const perm = this.view?.battlefield.find(p => p.objectId === ev.sourceId);
+            const color = source ? cardArtLoader.getEntry(source.cardName)?.colors[0] : perm?.colors[0];
+            const seat = ev.targetId === 'player' || ev.targetId === 'opponent' ? ev.targetId : null;
+            const linked = ev.isCombat ? [] : gains.splice(0);
+            const seats = new Set(linked.map(gain => gain.seat));
+            if (seat) seats.add(seat);
+            for (const id of seats) {
+              if (this.pendingLife.has(id)) continue;
+              this.pendingLife.set(id, this.prevLife[id]);
+              this.showLife(id, this.prevLife[id]);
             }
-            this.playSfx('swordClash');
-          } else if (from && to && ev.sourceId !== ev.targetId) {
-            const perm = this.view?.battlefield.find((p) => p.objectId === ev.sourceId);
-            const col: ManaSymbol = perm?.colors[0] ?? 'R';
-            this.vfx.playSpellProjectile(from, to, col);
+            this.vfx.playStrike(from, to, ev.isCombat ? 'R' : color ?? 'C', ev.isCombat, source?.objectId, skipped => {
+              for (const id of seats) {
+                const previous = this.pendingLife.get(id);
+                if (previous === undefined || !this.view) continue;
+                const life = id === 'player' ? this.view.self.life : this.view.opponent.life;
+                this.pendingLife.delete(id);
+                this.showLife(id, life);
+                if (!skipped) this.animateLifeDelta(id, life - previous);
+              }
+              this.vfx.playFloatingNumber(to, ev.amount, 'damage');
+              linked.forEach(showGain);
+            });
+            if (ev.isCombat) {
+              const attacker = this.boardShell.querySelector<HTMLElement>(
+                `.sh-lane [data-object-id="${ev.sourceId}"]`,
+              );
+              if (attacker) this.vfx.playCombatLunge(attacker, from, to);
+              this.playSfx('swordClash');
+            }
           }
-          if (to) this.vfx.playFloatingNumber(to, ev.amount, 'damage');
+          if (to && !strike) this.vfx.playFloatingNumber(to, ev.amount, 'damage');
           if (ev.targetId === 'player' || ev.targetId === 'opponent') {
             this.playSfx('playerHurt');
           }
@@ -1265,11 +1326,7 @@ export class DuelScreen {
           break;
         }
         case 'life_changed': {
-          if (ev.delta > 0) {
-            const rect = resolveRect(ev.seat);
-            if (rect) this.vfx.playFloatingNumber(rect, ev.delta, 'heal');
-            this.playSfx('heal');
-          }
+          if (ev.delta > 0) this.playSfx('heal');
           break;
         }
         case 'zone_changed': {
@@ -1282,6 +1339,7 @@ export class DuelScreen {
       }
     }
 
+    gains.forEach(showGain);
     if (this.view) {
       this.animateLifeDelta('player', this.view.self.life - this.prevLife.player);
       this.animateLifeDelta('opponent', this.view.opponent.life - this.prevLife.opponent);
@@ -1292,8 +1350,16 @@ export class DuelScreen {
     }
   }
 
+  private showLife(seat: SeatId, value: number): void {
+    this.root.querySelectorAll<HTMLElement>(`[data-life-value="${seat}"]`).forEach(el => {
+      el.textContent = String(value);
+      el.classList.toggle('is-critical', value <= 5);
+    });
+  }
+
   private animateLifeDelta(seat: SeatId, delta: number): void {
-    if (delta === 0) return;
+    if (delta === 0 || this.pendingLife.has(seat) || this.speedMode === 'instant' ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     this.root.querySelectorAll<HTMLElement>(`[data-life-value="${seat}"]`).forEach((el) => {
       el.classList.remove('is-life-up', 'is-life-down');
       void el.offsetWidth;
@@ -1750,6 +1816,7 @@ export class DuelScreen {
     const profile = (seat: SeatId) => {
       const own = seat === 'player';
       const side = own ? view.self : view.opponent;
+      const life = this.pendingLife.get(seat) ?? side.life;
       const name = escapeHtml(own ? playerName : oppName);
       const legal = own ? playerLegalTarget : oppLegalTarget;
       const selected = own ? playerSelectedTarget : oppSelectedTarget;
@@ -1761,8 +1828,8 @@ export class DuelScreen {
             aria-label="${name}, ${side.life} life${active ? ', active turn' : ''}">
             ${own ? playerPortraitHtml : oppPortraitHtml}
           </button>
-          <span class="sh-life-globe${side.life <= 5 ? ' is-critical' : ''}${target}"
-            data-life-value="${seat}" data-seat-target="${seat}">${side.life}</span>
+          <span class="sh-life-globe${life <= 5 ? ' is-critical' : ''}${target}"
+            data-life-value="${seat}" data-seat-target="${seat}">${life}</span>
         </div>
         <div class="sh-profile-body">
           <span class="sh-profile-name" title="${name}">${name}</span>
@@ -4156,6 +4223,7 @@ export class DuelScreen {
       return;
     }
     const frame = frameBattlefield(this.root);
+    this.vfx.frame(frame);
     const w = Math.max(1, Math.round(frame.rootRect.width));
     const h = Math.max(1, Math.round(frame.rootRect.height));
     this.svgOverlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
