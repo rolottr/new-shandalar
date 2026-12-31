@@ -410,6 +410,8 @@ pub fn build_view(
                 } else {
                     src_name.clone()
                 }
+            } else if let Some(label) = item.ability.as_deref().and_then(|a| upkeep_label(&src_name, a)) {
+                format!("{src_name} — {label}")
             } else {
                 format!("{src_name} ability")
             };
@@ -1162,7 +1164,13 @@ pub fn build_decision(
                 } else {
                     None
                 };
-                let prompt = if let Some(payment) = &sylvan_payment {
+                let upkeep = g.resolving.as_ref()
+                    .filter(|r| Some(r.item.source) == source)
+                    .and_then(|r| r.item.ability.as_deref())
+                    .and_then(|a| upkeep_label(&src_name, a));
+                let prompt = if let Some(label) = upkeep {
+                    format!("{src_name} — {label}?")
+                } else if let Some(payment) = &sylvan_payment {
                     format!("{src_name} · Pay {} life or return the card to the top of your library.", payment.life_cost)
                 } else if sylvan {
                     format!("{src_name} · Draw two extra cards? Then choose two drawn this turn. For each, pay 4 life or put it back on top of your library.")
@@ -1197,12 +1205,24 @@ pub fn build_decision(
                     legal_colors,
                 });
             }
+            let order = (purpose == Purpose::TriggerOrder).then(|| g.trigger_order_candidates(player));
             let modes: Vec<ModalOptionDto> = options
                 .iter()
                 .enumerate()
                 .map(|(i, o)| ModalOptionDto {
                     mode_index: i,
                     label: match purpose {
+                        Purpose::TriggerMode if src_name == "Relic Bind" => match o {
+                            Opt::Mode(0) => "Deal 1 damage".into(),
+                            Opt::Mode(1) => "Gain 1 life".into(),
+                            _ => format_opt(g, o),
+                        },
+                        Purpose::TriggerOrder => {
+                            let name = format_opt(g, o);
+                            let effect = order.as_ref().and_then(|triggers| triggers.get(i))
+                                .and_then(|trigger| upkeep_label(&name, &trigger.ability));
+                            effect.map_or_else(|| name.clone(), |label| format!("{name} — {label}"))
+                        }
                         Purpose::TapOrUntap => if i == 0 { "Tap" } else { "Untap" }.into(),
                         Purpose::CoinCall => if i == 0 { "Heads" } else { "Tails" }.into(),
                         Purpose::CoinKeep => if i == 0 { "Keep win" } else { "Keep loss" }.into(),
@@ -1317,6 +1337,18 @@ pub fn build_decision(
             })
         }
     }
+}
+
+fn upkeep_label(name: &str, ability: &mtg_engine::card::ability::Ability) -> Option<&'static str> {
+    use mtg_engine::card::ability::Effect;
+    if name != "Tetravus" {
+        return None;
+    }
+    ability.nodes.iter().find_map(|node| match &node.effect {
+        Effect::Token { .. } => Some("Remove counters to create Tetravites"),
+        Effect::PutCounter { .. } => Some("Exile Tetravites to add counters"),
+        _ => None,
+    })
 }
 
 fn format_opt(g: &Game, o: &Opt) -> String {

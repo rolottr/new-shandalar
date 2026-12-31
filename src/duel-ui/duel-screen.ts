@@ -3022,14 +3022,17 @@ export class DuelScreen {
         return `
           <div class="sh-modal-backdrop">
             <div class="sh-modal stone-frame">
-              <h2 class="sh-modal-title">${escapeHtml(dec.sourceName)}</h2>
-              <p class="sh-modal-sub">Choose ${dec.minModes === dec.maxModes ? dec.minModes : `${dec.minModes}-${dec.maxModes}`} mode${dec.maxModes > 1 ? 's' : ''}:</p>
+              <h2 class="sh-modal-title">${dec.sourceName === 'TriggerOrder' ? 'Order triggers' : escapeHtml(dec.sourceName)}</h2>
+              <p class="sh-modal-sub">${dec.sourceName === 'TriggerOrder'
+                ? 'Select each trigger in stack order. The last one you select resolves first.'
+                : `Choose ${dec.minModes === dec.maxModes ? dec.minModes : `${dec.minModes}-${dec.maxModes}`} mode${dec.maxModes > 1 ? 's' : ''}:`}</p>
               <div class="sh-choice-list">
                 ${dec.modes
                   .map(
                     (m) => `
                   <button type="button" class="sh-bevel-btn sh-choice-btn${this.selectedModeIndices.has(m.modeIndex) ? ' is-active' : ''}" data-mode-index="${m.modeIndex}">
-                    ${escapeHtml(m.label)}
+                    ${dec.sourceName === 'TriggerOrder' && this.selectedModeIndices.has(m.modeIndex)
+                      ? `${[...this.selectedModeIndices].indexOf(m.modeIndex) + 1}. ` : ''}${escapeHtml(m.label)}
                   </button>
                 `,
                   )
