@@ -134,3 +134,132 @@
   background-position: center, center, center 40%;
   background-size: cover;
 }
+
+/* A gust sheds leaves from the framing branches onto the market paving. */
+@media (prefers-reduced-motion: no-preference) {
+  .s97-town-viewport-vignette {
+    overflow: hidden;
+    container-type: size;
+  }
+
+  .s97-town-viewport-vignette i {
+    position: absolute;
+    top: 3%;
+    left: 3%;
+    width: clamp(15px, 2.45cqw, 25px);
+    aspect-ratio: 1.85;
+    background: linear-gradient(165deg, #edc368 40%, #aa6527 51%, #734116);
+    border-radius: 95% 0 95% 0;
+    box-shadow: inset 1px 1px #fff3ac, 0 1px 2px #351906;
+    animation: market-leaf 6s linear infinite -3s;
+  }
+
+  .s97-town-viewport-vignette i:nth-child(2) { left: 14%; animation-delay: -7.3s; }
+  .s97-town-viewport-vignette i:nth-child(3) { left: 76%; animation-delay: -5.8s; }
+  .s97-town-viewport-vignette i:nth-child(4) { left: 65%; animation-delay: -1s; }
+  .s97-town-viewport-vignette i:nth-child(5) { left: 7%; animation-delay: -2.2s; }
+  .s97-town-viewport-vignette i:nth-child(even) {
+    background: linear-gradient(160deg, #d6dd70 40%, #798532 50%, #43502b);
+    animation-duration: 7.7s;
+  }
+
+  [data-town-color="B"] .s97-town-viewport-vignette i {
+    top: 87%;
+    background: transparent;
+    border-radius: 50%;
+    border: 1px solid #f1d8ae;
+    animation-name: market-rain;
+    animation-duration: 2.9s;
+  }
+}
+
+@keyframes market-leaf {
+  0% { opacity: 0; transform: translate(0, 0) rotate(25deg); }
+  8% { opacity: 1; }
+  18% { transform: translate(8cqw, 18cqh) rotate(138deg) scaleY(.42); }
+  32% { transform: translate(4cqw, 39cqh) rotate(270deg); }
+  45% { transform: translate(12cqw, 48cqh) rotate(370deg) scaleY(.25); }
+  61% { transform: translate(10cqw, 72cqh) rotate(570deg); }
+  72% { transform: translate(15cqw, 87cqh) rotate(690deg) scaleY(.45); }
+  75% { transform: translate(16cqw, 85cqh) rotate(725deg); }
+  80% { opacity: .9; transform: translate(17cqw, 88cqh) rotate(750deg) scaleY(.6); }
+  95%, 100% { opacity: 0; transform: translate(17cqw, 88cqh) rotate(750deg) scaleY(.6); }
+}
+
+@keyframes market-rain {
+  0% { opacity: 0; transform: scale(.2, .15); }
+  8% { opacity: .85; }
+  37%, 100% { opacity: 0; transform: scale(2.8, 1.2); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .market-flock {
+    position: absolute;
+    top: 16%;
+    width: clamp(29px, 4.65cqw, 49px);
+    aspect-ratio: 3;
+    color: #2a1e2b;
+    animation: cross-rooftops 12s linear infinite -2.4s;
+    filter: drop-shadow(0 1px 0 #f7dfb0ae);
+  }
+  .market-flock b {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    --wing: 660ms;
+  }
+  .market-flock b:nth-child(2) { left: -132%; top: -150%; scale: .76; --wing: 585ms; }
+  .market-flock b:nth-child(3) { left: -242%; top: 90%; scale: .62; --wing: 510ms; }
+  .market-flock b::before, .market-flock b::after {
+    content: "";
+    position: absolute;
+    width: 58%;
+    height: 170%;
+    background: currentColor;
+    clip-path: polygon(0 0, 60% 15%, 100% 78%, 93% 100%, 46% 41%);
+    transform-origin: 95% 92%;
+    animation: beat-wing var(--wing) ease-in-out infinite;
+  }
+  .market-flock b::after { left: 36%; scale: -1 1; }
+  [data-town-color="U"] .market-flock {
+    color: #fffae4;
+    filter: drop-shadow(0 1px 1px #143349);
+  }
+  /* Two staggered curtains of sunshower, clipped to the open market. */
+  [data-town-color="B"] .s97-town-viewport-vignette:has(.market-flock)::before,
+  [data-town-color="B"] .s97-town-viewport-vignette:has(.market-flock)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2px;
+    height: clamp(18px, 4cqh, 40px);
+    border-radius: 100%;
+    color: #ebf5ffbd;
+    box-shadow: 12cqw 29cqh, 33cqw 11cqh, 42cqw 31cqh, 78cqw 7cqh,
+      67cqw 46cqh, 58cqw 23cqh, 85cqw 32cqh, 20cqw 2cqh, 97cqw 17cqh;
+    animation: market-shower 1.4s linear infinite;
+  }
+  [data-town-color="B"] .s97-town-viewport-vignette:has(.market-flock)::after {
+    left: -7%;
+    opacity: .73;
+    animation-duration: 1.15s;
+    animation-delay: -.6s;
+  }
+}
+@keyframes cross-rooftops {
+  0% { transform: translate(-12cqw, 6cqh) rotate(-12deg); }
+  21% { transform: translate(22cqw, -6cqh) rotate(4deg); }
+  35% { transform: translate(45cqw, 1cqh) rotate(8deg); }
+  53% { transform: translate(76cqw, -8cqh) rotate(-11deg); }
+  79%, 100% { transform: translate(140cqw, 2cqh); }
+}
+@keyframes beat-wing {
+  0%, 100% { transform: scaleY(.95); }
+  32% { transform: scaleY(-.46); }
+  76% { transform: scaleY(.74); }
+}
+@keyframes market-shower {
+  from { transform: translate(15cqw, -51cqh) skewX(-10deg); }
+  to { transform: translate(-11cqw, 102cqh) skewX(-10deg); }
+}

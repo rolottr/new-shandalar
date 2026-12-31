@@ -1,24 +1,3 @@
-/**
- * New Shandalar — PixiJS 8 Spell VFX Overlay Layer.
- *
- * Explicit WebGL2 (`preference: 'webgl'`) transparent overlay driven by
- * `frameBattlefield()` DOM bounding rects — zero card text baked in WebGL so
- * DOM cards remain razor-sharp at every HiDPI scale.
- *
- * Effects:
- * - Color-coded spell projectiles (Fireball/Bolt embers, Blue arcane rings,
- *   Black necrotic wisps, White radiant beams, Green thorn surges, Colorless bolts)
- * - Glowing Auto-Tap land rings
- * - Animated floating damage/heal/mana-burn numbers (`tabular-nums` DOM overlay)
- * - 35ms hit-stop + subtle damped screen-shake on big hits (>= 3 dmg)
- * - Counterspell crystalline shatter burst
- * - Synchronized combat clash sparks
- * - Victory/Defeat Ante card transfer shimmer burst
- *
- * Respects `0.5x / 1x / 2x / Instant` speed multiplier and `prefers-reduced-motion`.
- */
-
-import { Application, Container, Graphics } from 'pixi.js';
 import { DUEL_SPEEDS, type DuelSpeedMode } from './pacing';
 import type { ManaSymbol } from '../contracts/duel-port';
 
@@ -34,15 +13,17 @@ export interface LocalRect {
 export interface BattlefieldFrameSnapshot {
   readonly rootRect: DOMRect;
   readonly byObjectId: ReadonlyMap<string, LocalRect>;
+  readonly faces: readonly LocalRect[];
   readonly playerAvatar: LocalRect | null;
   readonly opponentAvatar: LocalRect | null;
   readonly stackOrigin: LocalRect | null;
 }
 
 interface ActiveEffect {
-  elapsed: number;
+  start: number;
   duration: number;
-  update: (t: number, dt: number, g: Graphics) => void;
+  impact?: { at: number; deliver: (skipped: boolean) => void };
+  update: (t: number, pen: CanvasRenderingContext2D) => void;
 }
 
 const COLOR_HEX: Record<ManaSymbol, { primary: number; secondary: number; glow: number }> = {
@@ -56,7 +37,7 @@ const COLOR_HEX: Record<ManaSymbol, { primary: number; secondary: number; glow: 
 
 /**
  * Computes DOM bounding rects relative to the duel container for all cards,
- * avatars, and the stack anchor — driving the PixiJS overlay without WebGL text.
+ * avatars, and the stack anchor — in the same coordinate system as the effects canvas.
  */
 export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot {
   const rootRect = rootEl.getBoundingClientRect();
@@ -104,450 +85,397 @@ export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot 
   return {
     rootRect,
     byObjectId,
+    faces: [...byObjectId.values(), ...Array.from(rootEl.querySelectorAll('.sh-zoom-face'),
+      el => toLocal(el.getBoundingClientRect()))],
     playerAvatar: findVisibleSeatRect('player'),
     opponentAvatar: findVisibleSeatRect('opponent'),
     stackOrigin: stackRect && stackRect.width > 0 ? toLocal(stackRect) : null,
   };
 }
 
+const ink = (color: number) => '#' + color.toString(16).padStart(6, '0');
+const clamp = (t: number) => Math.max(0, Math.min(1, t));
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const hitTime = 255;
+const strikeTime = 570;
+
+function edge(from: LocalRect, to: LocalRect) {
+  const x = to.cx - from.cx;
+  const y = to.cy - from.cy;
+  const scale = 1 / Math.max(2 * Math.abs(x) / from.width, 2 * Math.abs(y) / from.height, 1);
+  return { x: from.cx + x * scale, y: from.cy + y * scale };
+}
+
+function corners(c: CanvasRenderingContext2D, rect: LocalRect, t: number, color: number) {
+  const pad = 2 + 7 * t;
+  const length = Math.min(18, rect.width * 0.32) * (1 - 0.6 * t);
+  c.beginPath();
+  for (const x of [-1, 1]) for (const y of [-1, 1]) {
+    const a = rect.cx + x * (rect.width / 2 + pad);
+    const b = rect.cy + y * (rect.height / 2 + pad);
+    c.moveTo(a - x * length, b);
+    c.lineTo(a, b);
+    c.lineTo(a, b - y * length);
+  }
+  c.strokeStyle = ink(color);
+  c.globalAlpha = 1 - t;
+  c.lineWidth = 2.6;
+  c.stroke();
+}
+
+function shards(c: CanvasRenderingContext2D, t: number, color: number, count: number) {
+  c.save();
+  c.globalAlpha = 1 - t ** 1.4;
+  for (let i = 0; i < count; i++) {
+    c.rotate(2 * Math.PI / count);
+    const r = 5 + easeOut(t) * (22 + (i % 3) * 13);
+    const length = (1 - t) * (18 + i % 4 * 4);
+    c.fillStyle = i % 2 ? '#fff4ce' : ink(color);
+    c.beginPath();
+    c.moveTo(r, 0);
+    c.lineTo(r + 3, -3.5 * (1 - t));
+    c.lineTo(r + length, 0);
+    c.lineTo(r + 3, 1.4 * (1 - t));
+    c.fill();
+  }
+  c.restore();
+}
+
+// One demand-driven overlay. No extra WebGL context,
+// simulation timers or input locks. All coordinates are CSS pixels.
 export class DuelVfxLayer {
-  private readonly hostEl: HTMLElement;
-  private readonly shakeTargetEl: HTMLElement;
-  private readonly canvasWrap: HTMLElement;
-  private readonly floaterLayer: HTMLElement;
-
-  private app: Application | null = null;
-  private stageLayer: Container | null = null;
-  private gfx: Graphics | null = null;
+  private readonly canvas = document.createElement('canvas');
+  private readonly departing = document.createElement('div');
+  private readonly floaters = document.createElement('div');
+  private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly observer = new ResizeObserver(() => this.resize());
+  private readonly animations = new Set<Animation>();
   private effects: ActiveEffect[] = [];
-  private resizeObserver: ResizeObserver | null = null;
-  private destroyed = false;
-  private hitStopTimer: number | null = null;
-  private speedScale = 1; // 1 = 1x, 0.5 = 2x, 0 = instant
+  private masks: readonly LocalRect[] = [];
+  private raf = 0;
+  private speedScale = 1;
+  private cast?: { id: string; from: LocalRect; effect: ActiveEffect };
 
-  constructor(hostEl: HTMLElement, shakeTargetEl: HTMLElement) {
-    this.hostEl = hostEl;
-    this.shakeTargetEl = shakeTargetEl;
-
-    this.canvasWrap = document.createElement('div');
-    this.canvasWrap.className = 'sh-vfx-canvas-wrap';
-    this.canvasWrap.setAttribute('aria-hidden', 'true');
-
-    this.floaterLayer = document.createElement('div');
-    this.floaterLayer.className = 'sh-vfx-floater-layer';
-    this.floaterLayer.setAttribute('aria-hidden', 'true');
-
-    this.hostEl.appendChild(this.canvasWrap);
-    this.hostEl.appendChild(this.floaterLayer);
-
-    void this.initPixi();
+  constructor(private readonly host: HTMLElement) {
+    this.canvas.className = 'sh-vfx-canvas-wrap';
+    this.floaters.className = 'sh-vfx-floater-layer';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    this.floaters.setAttribute('aria-hidden', 'true');
+    this.departing.className = 'sh-vfx-departures';
+    this.departing.inert = true;
+    host.append(this.departing, this.canvas, this.floaters);
+    this.motion.addEventListener('change', this.clear);
+    this.observer.observe(host);
+    this.resize();
   }
 
-  setSpeedMode(mode: DuelSpeedMode): void {
+  setSpeedMode(mode: DuelSpeedMode) {
     this.speedScale = DUEL_SPEEDS[mode].effectScale;
+    if (!this.speedScale) this.clear();
   }
 
-  private get reducedMotion(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
+  frame(snapshot: BattlefieldFrameSnapshot) {
+    this.masks = snapshot.faces;
   }
 
-  private effectiveDuration(baseMs: number): number {
-    if (this.speedScale <= 0 || this.reducedMotion) return 0;
-    return Math.max(40, Math.round(baseMs * this.speedScale));
+  private resize() {
+    const density = Math.min(devicePixelRatio, 1.5);
+    const w = Math.round(this.host.clientWidth * density);
+    const h = Math.round(this.host.clientHeight * density);
+    if (w === this.canvas.width && h === this.canvas.height) return;
+    this.clear();
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.canvas.getContext('2d')?.scale(density, density);
   }
 
-  private async initPixi(): Promise<void> {
-    try {
-      const app = new Application();
-      const rect = this.hostEl.getBoundingClientRect();
-      await app.init({
-        preference: 'webgl',
-        backgroundAlpha: 0,
-        antialias: true,
-        autoDensity: true,
-        resolution: Math.min(window.devicePixelRatio || 1, 2),
-        width: Math.max(1, Math.round(rect.width)),
-        height: Math.max(1, Math.round(rect.height)),
-      });
+  private readonly clear = () => {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    for (const effect of this.effects) effect.impact?.deliver(true);
+    this.effects.length = 0;
+    this.departing.replaceChildren();
+    this.cast = undefined;
+    for (const a of this.animations) a.cancel();
+    this.animations.clear();
+    this.floaters.replaceChildren();
+    this.canvas.getContext('2d')?.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  };
 
-      if (this.destroyed) {
-        app.destroy(true, { children: true });
-        return;
+  private get scale() {
+    return this.motion.matches ? 0 : this.speedScale;
+  }
+
+  private readonly tick = (now: number) => {
+    this.raf = 0;
+    const c = this.canvas.getContext('2d');
+    if (!c) return;
+    c.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.effects = this.effects.filter(fx => {
+      const t = clamp((now - fx.start) / fx.duration);
+      if (fx.impact && now >= fx.impact.at) {
+        fx.impact.deliver(false);
+        fx.impact = undefined;
       }
-
-      this.app = app;
-      app.canvas.className = 'sh-vfx-canvas';
-      this.canvasWrap.appendChild(app.canvas);
-
-      this.stageLayer = new Container();
-      this.gfx = new Graphics();
-      this.stageLayer.addChild(this.gfx);
-      app.stage.addChild(this.stageLayer);
-
-      app.ticker.add((ticker) => {
-        this.tick(ticker.deltaMS);
-      });
-      // Stay idle (0% CPU/GPU) until an effect actually spawns!
-      app.ticker.stop();
-
-      this.resizeObserver = new ResizeObserver(() => {
-        this.resize();
-      });
-      this.resizeObserver.observe(this.hostEl);
-    } catch {
-      // Graceful fallback if WebGL is disabled in a constrained environment:
-      // floating DOM damage numbers and CSS micro-animations continue cleanly.
-      this.app = null;
+      if (t >= 1) return false;
+      c.save();
+      fx.update(t, c);
+      c.restore();
+      return true;
+    });
+    if (this.effects.length) {
+      for (const r of this.masks) c.clearRect(r.x, r.y, r.width, r.height);
+      this.raf = requestAnimationFrame(this.tick);
     }
+  };
+
+  private add(ms: number, update: ActiveEffect['update']) {
+    if (!this.scale) return;
+    const effect: ActiveEffect = { start: performance.now(), duration: ms * this.scale, update };
+    this.effects.push(effect);
+    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+    return effect;
   }
 
-  resize(): void {
-    if (!this.app || this.destroyed) return;
-    const rect = this.hostEl.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width));
-    const h = Math.max(1, Math.round(rect.height));
-    this.app.renderer.resize(w, h);
+  private animate(el: Element, frames: Keyframe[], ms: number) {
+    if (!this.scale) return;
+    const animation = el.animate(frames, { duration: ms * this.scale, easing: 'linear' });
+    this.animations.add(animation);
+    animation.onfinish = animation.oncancel = () => this.animations.delete(animation);
+    return animation;
   }
 
-  private tick(dtMs: number): void {
-    if (!this.gfx) return;
-    this.gfx.clear();
-    if (this.effects.length === 0) {
-      this.app?.render();
-      this.app?.ticker.stop();
-      return;
+  // Keep only the rendered face of a casualty through contact.
+  // The actual slot and all its interaction targets leave with the engine step.
+  depart(face: HTMLElement, tapped: boolean, rect: LocalRect) {
+    if (!this.scale) return rect;
+    // The remaining lane can recenter horizontally, or the lands can
+    // expand vertically when the last creature dies. Reserve a clear slot.
+    const old = rect;
+    const column = this.masks.filter(r => r.x < rect.x + rect.width && r.x + r.width > rect.x);
+    const top = Math.max(0, ...column.filter(r => r.cy < rect.cy).map(r => r.y + r.height + 16));
+    const bottom = Math.min(this.host.clientHeight, ...column.filter(r => r.cy >= rect.cy).map(r => r.y - 16));
+    if (bottom - top >= rect.height * 0.68) {
+      const height = Math.min(rect.height, bottom - top);
+      const width = rect.width * height / rect.height;
+      const y = Math.max(top, Math.min(bottom - height, rect.cy - height / 2));
+      rect = { ...rect, x: rect.cx - width / 2, y, cy: y + height / 2, width, height };
+    } else {
+      const lane = this.masks.filter(r => r.y < rect.y + rect.height && r.y + r.height > rect.y);
+      const gaps = lane.flatMap(r => [r.x - rect.width - 10, r.x + r.width + 10]);
+      const x = gaps.sort((a, b) => Math.abs(a - rect.x) - Math.abs(b - rect.x)).find(u =>
+        Math.abs(u - rect.x) < 2 * rect.width && u >= 0 && u + rect.width <= this.host.clientWidth &&
+        lane.every(r => u + rect.width <= r.x || u >= r.x + r.width));
+      if (x != null) rect = { ...rect, x, cx: x + rect.width / 2 };
     }
+    this.masks = [...this.masks, rect];
+    const shell = document.createElement('div');
+    shell.className = 'sh-fallen';
+    shell.style.cssText = `left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
+    if (tapped) {
+      face.style.cssText = `width:${rect.height}px;height:${rect.width}px;transform-origin:top left;transform:translateX(${rect.width}px) rotate(90deg)`;
+    }
+    shell.append(face);
+    this.departing.append(shell);
+    const animation = this.animate(shell, [
+      { offset: 0, opacity: 1, transform:
+        `translate(${old.cx - rect.cx}px, ${old.cy - rect.cy}px) scale(${old.width / rect.width})` },
+      { offset: 0.18, opacity: 1, transform: 'none' },
+      { offset: hitTime / strikeTime, opacity: 1, transform: 'none' },
+      { offset: 0.53, opacity: 1, transform: 'scale(.94) rotate(-4deg)' },
+      { offset: 0.65, opacity: 1, transform: 'scale(1) rotate(2deg)' },
+      { offset: 1, opacity: 0, transform: 'translateY(14px) rotate(9deg) scale(.73)' },
+    ], strikeTime);
+    animation?.addEventListener('finish', () => shell.remove(), { once: true });
+    return rect;
+  }
 
-    const remaining: ActiveEffect[] = [];
-    for (const fx of this.effects) {
-      fx.elapsed += dtMs;
-      const t = Math.min(1, fx.elapsed / Math.max(1, fx.duration));
-      fx.update(t, dtMs, this.gfx);
-      if (t < 1) {
-        remaining.push(fx);
+  playAutoTapPulse(rects: readonly LocalRect[], color: ManaSymbol) {
+    for (const r of rects) this.add(250, (t, c) => corners(c, r, t, COLOR_HEX[color].primary));
+  }
+
+  playCounterspellShatter(rect: LocalRect) {
+    this.add(340, (t, c) => {
+      for (const x of [rect.x, rect.x + rect.width]) {
+        c.save();
+        c.translate(x, rect.cy);
+        shards(c, t, 0x7ad4ff, 9);
+        c.restore();
       }
-    }
-    this.effects = remaining;
-    if (remaining.length === 0) {
-      this.gfx.clear();
-      this.app?.render();
-      this.app?.ticker.stop();
-    }
+    });
   }
 
-  private addEffect(durationMs: number, update: ActiveEffect['update']): void {
-    const dur = this.effectiveDuration(durationMs);
-    if (dur <= 0 || !this.gfx) return;
-    this.effects.push({ elapsed: 0, duration: dur, update });
-    if (this.app && !this.app.ticker.started) {
-      this.app.ticker.start();
-    }
+  playCast(id: string, from: LocalRect, to: LocalRect, color: ManaSymbol) {
+    this.add(290, (t, c) => corners(c, from, easeOut(t), COLOR_HEX[color].primary));
+    const effect = this.travel(from, to, color, 'cast');
+    if (effect) this.cast = { id, from, effect };
   }
 
-  /** Color-coded spell projectile traveling from source rect to target rect. */
-  playSpellProjectile(
-    from: LocalRect,
-    to: LocalRect,
-    color: ManaSymbol = 'R',
-  ): void {
-    const pal = COLOR_HEX[color] ?? COLOR_HEX.C;
+  playStrike(from: LocalRect, to: LocalRect, color: ManaSymbol, combat: boolean,
+    spellId: string | undefined, contact?: (skipped: boolean) => void) {
+    // Auto-pass may have already removed the stack. Redirect an unfinished
+    // cast from the played card instead of firing two overlapping shots.
+    const cast = this.cast;
+    if (cast && cast.id === spellId && performance.now() - cast.effect.start < hitTime * this.scale) {
+      this.effects = this.effects.filter(effect => effect !== cast.effect);
+      from = cast.from;
+    }
+    const effect = this.travel(from, to, color, combat ? 'combat' : 'spell');
+    if (!contact) return;
+    if (!effect) return contact(true);
+    effect.impact = { at: effect.start + hitTime * this.scale, deliver: contact };
+  }
+
+  private travel(from: LocalRect, to: LocalRect, color: ManaSymbol, kind: 'cast' | 'combat' | 'spell') {
+    const start = edge(from, to);
+    const end = edge(to, from);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const length = Math.hypot(dx, dy);
+    const combat = kind === 'combat';
+    const pal = COLOR_HEX[color];
+    // Curve towards the open felt, away from the inspection column.
+    const arc = (combat ? 0.045 : 0.14) * length * (dy > 0 ? -1 : 1);
+    const bend = (p: number) => arc * 4 * p * (1 - p);
+    const duration = kind === 'cast' ? 370 : strikeTime;
+    return this.add(duration, (t, c) => {
+      const ms = t * duration;
+      const anticipation = combat ? 106 : 45;
+      const progress = clamp((ms - anticipation) / (hitTime - anticipation));
+      const head = combat ? progress ** 1.65 : progress * (0.63 + 0.37 * progress);
+      const recovery = clamp((ms - hitTime) / (duration - hitTime));
+      if (ms < anticipation + 65) corners(c, from, ms / (anticipation + 65), combat ? 0xffbd82 : pal.primary);
+      c.globalAlpha = 1;
+      c.save();
+      c.translate(start.x, start.y);
+      c.rotate(Math.atan2(dy, dx));
+      if (length > 5 && recovery < 0.6 && ms >= anticipation) {
+        const tail = Math.max(0, head - Math.min(0.88, 192 / length) * (1 - recovery / 0.6));
+        c.beginPath();
+        c.moveTo(length * tail, bend(tail));
+        c.quadraticCurveTo(length * (head + tail) / 2, bend(tail) + 2 * arc * (head - tail) * (1 - 2 * tail),
+          length * head, bend(head));
+        c.lineCap = 'round';
+        c.globalAlpha = 1 - recovery / 0.6;
+        c.lineWidth = combat ? 10 : 8;
+        c.strokeStyle = ink(pal.glow);
+        c.stroke();
+        c.lineWidth = combat ? 4 : 3;
+        c.strokeStyle = ink(pal.secondary);
+        c.stroke();
+        c.save();
+        c.translate(length * head, bend(head));
+        c.rotate(Math.atan2(4 * arc * (1 - 2 * head), length));
+        const size = Math.min(1.65, Math.max(1.08, from.width / 58));
+        c.scale(size, size);
+        c.fillStyle = ink(pal.primary);
+        c.strokeStyle = '#fff4d8';
+        c.beginPath();
+        if (combat) {
+          c.moveTo(-26, -10); c.lineTo(3, 0); c.lineTo(-26, 10); c.lineTo(-16, 0);
+          c.closePath();
+          c.moveTo(-37, -8); c.lineTo(-26, 0); c.lineTo(-37, 8);
+        } else {
+          c.moveTo(-18, 0); c.lineTo(-4, -5); c.lineTo(4, 0); c.lineTo(-4, 5);
+          c.moveTo(-15, -6); c.quadraticCurveTo(-25, -10, -38, -3);
+          c.moveTo(-15, 6); c.quadraticCurveTo(-25, 10, -38, 3);
+        }
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+      if (ms >= hitTime) {
+        c.translate(length, 0);
+        c.globalAlpha = 1;
+        if (kind !== 'cast') {
+          shards(c, recovery, pal.primary, combat ? 13 : 9);
+          c.globalAlpha = (1 - recovery) ** 2;
+          c.strokeStyle = ink(pal.secondary);
+          c.lineWidth = 4 * (1 - recovery);
+          c.beginPath();
+          c.arc(0, 0, 6 + 37 * easeOut(recovery), 0, Math.PI * 2);
+          c.stroke();
+        }
+      }
+      c.restore();
+      if (ms >= hitTime) corners(c, to, recovery, pal.secondary);
+    });
+  }
+
+  playFloatingNumber(
+    target: LocalRect, amount: number, kind: 'damage' | 'heal' | 'mana_burn' | 'prevented',
+  ) {
+    const badge = document.createElement('div');
+    badge.className = `sh-dmg-floater sh-dmg-floater--${kind}${amount >= 3 ? ' is-heavy' : ''}`;
+    badge.textContent = kind === 'heal' ? `+${amount}` : kind === 'prevented' ? `Blocked ${amount}`
+      : kind === 'mana_burn' ? `-${amount} BURN` : `-${amount}`;
+    const pad = kind === 'prevented' || kind === 'mana_burn' ? 58 : 26;
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    const x = target.cx;
+    const y = target.cy;
+    const options = [
+      [x, target.y - 28], [x, target.y + target.height + 35],
+      [x, target.y + target.height + 73], [x, target.y - 73],
+      [target.x + target.width + pad + 7, y], [target.x - pad - 7, y],
+    ];
+    // A compact avatar can border the zoom dock, life globe and hand.
+    // Search outwards into the vacant felt before falling back to its edge.
+    for (let d = 72; d < 340; d += 36) {
+      options.push([x, y + d], [x + d, y + 80], [x + d, y - 70]);
+    }
+    const origin = this.host.getBoundingClientRect();
+    const blocked = [...this.masks, ...Array.from(
+      this.host.querySelectorAll('.sh-profile-box, .sh-felt-status-bar, .sh-controls-dock, .sh-fallen, .sh-dmg-floater'), el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x - origin.x, y: r.y - origin.y, width: r.width, height: r.height };
+      })];
+    const [left, top] = options.find(([u, v]) => u > pad && u < w - pad && v > 32 && v < h - 24 &&
+      !blocked.some(r => r.width && u + pad > r.x && u - pad < r.x + r.width &&
+        v + 22 > r.y && v - 32 < r.y + r.height)) ?? options[1];
+    badge.style.left = `${Math.max(pad, Math.min(w - pad, left))}px`;
+    badge.style.top = `${Math.max(32, Math.min(h - 24, top))}px`;
+    if (this.scale) {
+      badge.style.animationDuration = `${720 * this.scale}ms`;
+      badge.addEventListener('animationend', () => badge.remove(), { once: true });
+    } else {
+      badge.style.animation = 'none';
+      window.setTimeout(() => badge.remove(), 480);
+    }
+    this.floaters.append(badge);
+  }
+
+  playCardFlight(from: LocalRect, to: LocalRect, target: HTMLElement | null) {
+    const face = target?.querySelector('.sh-cface-root');
+    if (!face || !this.scale) return;
+    this.travel(from, to, 'C', 'cast');
+    this.animate(face, [
+      { scale: '0.91', offset: 0 }, { scale: '0.96', offset: 0.45 },
+      { scale: '1.035', offset: 0.72 }, { scale: '1' },
+    ], 325);
+  }
+
+  playCombatLunge(attacker: HTMLElement, from: LocalRect, to: LocalRect) {
+    const face = attacker.querySelector('.sh-cface-root');
+    if (!face || !this.scale) return;
     const dx = to.cx - from.cx;
     const dy = to.cy - from.cy;
-    const midX = (from.cx + to.cx) * 0.5 - dy * 0.14;
-    const midY = (from.cy + to.cy) * 0.5 + dx * 0.14;
-
-    // Seeded deterministic sparks along flight path
-    const sparkOffsets = [
-      { a: 0.2, r: 9 },
-      { a: 1.4, r: 14 },
-      { a: 2.6, r: 11 },
-      { a: 3.9, r: 16 },
-      { a: 5.1, r: 10 },
-    ];
-
-    this.addEffect(260, (t, _dt, g) => {
-      const ease = 1 - Math.pow(1 - t, 2.2);
-      const inv = 1 - ease;
-      const x = inv * inv * from.cx + 2 * inv * ease * midX + ease * ease * to.cx;
-      const y = inv * inv * from.cy + 2 * inv * ease * midY + ease * ease * to.cy;
-
-      // Trailing ribbon
-      const trailT = Math.max(0, ease - 0.24);
-      const tInv = 1 - trailT;
-      const tx = tInv * tInv * from.cx + 2 * tInv * trailT * midX + trailT * trailT * to.cx;
-      const ty = tInv * tInv * from.cy + 2 * tInv * trailT * midY + trailT * trailT * to.cy;
-
-      if (color === 'W') {
-        // Radiant beam + golden halo
-        g.moveTo(from.cx, from.cy)
-          .lineTo(x, y)
-          .stroke({ color: pal.primary, width: 6 * (1 - t * 0.4), alpha: 0.78 });
-        g.moveTo(from.cx, from.cy)
-          .lineTo(x, y)
-          .stroke({ color: pal.secondary, width: 2.5, alpha: 0.95 });
-        g.circle(x, y, 12 + t * 10).stroke({ color: pal.primary, width: 2, alpha: 1 - t });
-      } else if (color === 'U') {
-        // Blue arcane concentric rings
-        g.moveTo(tx, ty)
-          .lineTo(x, y)
-          .stroke({ color: pal.primary, width: 4, alpha: 0.8 });
-        g.circle(x, y, 10 + Math.sin(t * Math.PI) * 14).stroke({
-          color: pal.primary,
-          width: 2.5,
-          alpha: 0.9 - t * 0.4,
-        });
-        g.circle(x, y, 5 + t * 18).stroke({
-          color: pal.secondary,
-          width: 1.5,
-          alpha: 0.7 * (1 - t),
-        });
-      } else if (color === 'B') {
-        // Black necrotic spiraling wisps
-        for (const s of sparkOffsets) {
-          const angle = s.a + t * 7.5;
-          const sx = x + Math.cos(angle) * s.r * (1 - t * 0.3);
-          const sy = y + Math.sin(angle) * s.r * (1 - t * 0.3);
-          g.circle(sx, sy, 4.5 * (1 - t * 0.35)).fill({ color: pal.primary, alpha: 0.75 });
-        }
-        g.circle(x, y, 9).fill({ color: pal.secondary, alpha: 0.9 });
-      } else if (color === 'G') {
-        // Green thorn surge
-        g.moveTo(tx, ty)
-          .lineTo(x, y)
-          .stroke({ color: pal.glow, width: 7, alpha: 0.55 });
-        g.moveTo(tx, ty)
-          .lineTo(x, y)
-          .stroke({ color: pal.primary, width: 3.5, alpha: 0.95 });
-        for (const s of sparkOffsets) {
-          const sx = x + Math.cos(s.a + t * 4) * (s.r * 1.1);
-          const sy = y + Math.sin(s.a + t * 4) * (s.r * 1.1);
-          g.circle(sx, sy, 3.2).fill({ color: pal.secondary, alpha: 0.85 * (1 - t * 0.4) });
-        }
-      } else {
-        // Red Fireball/Bolt ember streak (and default colorless bolt)
-        g.moveTo(tx, ty)
-          .lineTo(x, y)
-          .stroke({ color: pal.glow, width: 8, alpha: 0.5 });
-        g.moveTo(tx, ty)
-          .lineTo(x, y)
-          .stroke({ color: pal.primary, width: 4, alpha: 0.92 });
-        g.circle(x, y, 8).fill({ color: pal.secondary, alpha: 0.95 });
-        for (const s of sparkOffsets) {
-          const sx = tx + (x - tx) * 0.5 + Math.cos(s.a + t * 9) * s.r;
-          const sy = ty + (y - ty) * 0.5 + Math.sin(s.a + t * 9) * s.r;
-          g.circle(sx, sy, 2.8).fill({ color: pal.secondary, alpha: 0.9 * (1 - t) });
-        }
-      }
-
-      // Impact shockwave on arrival
-      if (t > 0.72) {
-        const impT = (t - 0.72) / 0.28;
-        g.circle(to.cx, to.cy, 10 + impT * 38).stroke({
-          color: pal.primary,
-          width: 3.5 * (1 - impT),
-          alpha: 1 - impT,
-        });
-      }
+    const k = Math.min(20, from.width * 0.24) / Math.max(1, Math.hypot(dx, dy));
+    const tapped = attacker.classList.contains('is-tapped');
+    const pose = (offset: number, distance: number) => ({
+      offset, translate: `${(tapped ? dy : dx) * k * distance}px ${(tapped ? -dx : dy) * k * distance}px`,
     });
+    this.animate(face, [
+      pose(0, 0), pose(0.18, -0.55), pose(0.38, 1), pose(0.49, 1), pose(0.73, -0.16), pose(1, 0),
+    ], strikeTime);
   }
 
-  /** Glowing Auto-Tap land ring burst when mana is tapped. */
-  playAutoTapPulse(rects: readonly LocalRect[], color: ManaSymbol = 'W'): void {
-    const pal = COLOR_HEX[color] ?? COLOR_HEX.C;
-    for (const r of rects) {
-      this.addEffect(240, (t, _dt, g) => {
-        const pad = 3 + t * 10;
-        g.roundRect(r.x - pad, r.y - pad, r.width + pad * 2, r.height + pad * 2, 10).stroke({
-          color: pal.primary,
-          width: 3 * (1 - t * 0.5),
-          alpha: (1 - t) * 0.9,
-        });
-      });
-    }
-  }
-
-  /** Counterspell glass-shatter radial burst over the countered spell. */
-  playCounterspellShatter(rect: LocalRect): void {
-    const shardAngles = [0.2, 0.9, 1.6, 2.4, 3.1, 3.9, 4.7, 5.5];
-    this.addEffect(280, (t, _dt, g) => {
-      const ease = 1 - Math.pow(1 - t, 3);
-      g.circle(rect.cx, rect.cy, 8 + ease * 46).stroke({
-        color: 0x80d4ff,
-        width: 3 * (1 - t),
-        alpha: 1 - t,
-      });
-      for (let i = 0; i < shardAngles.length; i++) {
-        const ang = shardAngles[i];
-        const dist = 8 + ease * (32 + (i % 3) * 14);
-        const sx = rect.cx + Math.cos(ang) * dist;
-        const sy = rect.cy + Math.sin(ang) * dist;
-        const sz = (1 - t) * 7;
-        g.moveTo(sx, sy - sz)
-          .lineTo(sx + sz * 0.7, sy)
-          .lineTo(sx, sy + sz)
-          .lineTo(sx - sz * 0.7, sy)
-          .closePath()
-          .fill({ color: i % 2 === 0 ? 0xe0f7ff : 0x56b8ff, alpha: 1 - t });
-      }
-    });
-  }
-
-  /** Synchronized combat clash burst between attacker and defender/target. */
-  playCombatClash(from: LocalRect, to: LocalRect): void {
-    const mx = from.cx + (to.cx - from.cx) * 0.65;
-    const my = from.cy + (to.cy - from.cy) * 0.65;
-    this.addEffect(240, (t, _dt, g) => {
-      const ease = 1 - Math.pow(1 - t, 2);
-      g.moveTo(from.cx, from.cy)
-        .lineTo(mx, my)
-        .stroke({ color: 0xff9a52, width: 4 * (1 - t), alpha: 0.7 * (1 - t) });
-      for (let i = 0; i < 6; i++) {
-        const ang = (Math.PI * 2 * i) / 6 + 0.35;
-        const len = 10 + ease * 24;
-        g.moveTo(mx, my)
-          .lineTo(mx + Math.cos(ang) * len, my + Math.sin(ang) * len)
-          .stroke({ color: i % 2 === 0 ? 0xffe49e : 0xff6238, width: 2.5 * (1 - t), alpha: 1 - t });
-      }
-    });
-  }
-
-  /** Victory / Defeat Ante card shimmer arc. */
-  playAnteTransfer(rect: LocalRect, won: boolean): void {
-    const color = won ? 0xf5cc62 : 0xc44b4b;
-    this.addEffect(450, (t, _dt, g) => {
-      const ease = 1 - Math.pow(1 - t, 2.4);
-      g.circle(rect.cx, rect.cy, 16 + ease * 72).stroke({
-        color,
-        width: 4 * (1 - t),
-        alpha: 1 - t,
-      });
-      for (let i = 0; i < 10; i++) {
-        const ang = (Math.PI * 2 * i) / 10 + t * 2.2;
-        const dist = 14 + ease * 62;
-        g.circle(
-          rect.cx + Math.cos(ang) * dist,
-          rect.cy + Math.sin(ang) * dist,
-          4 * (1 - t * 0.6),
-        ).fill({ color: i % 2 === 0 ? 0xfff0b8 : color, alpha: 1 - t });
-      }
-    });
-  }
-
-  /**
-   * Animated crisp `tabular-nums` floating damage / heal / mana-burn badge.
-   * For heavy damage (>= 3), adds 35ms hit-stop feel + subtle damped screen-shake.
-   */
-  playFloatingNumber(
-    target: LocalRect,
-    amount: number,
-    kind: 'damage' | 'heal' | 'mana_burn' | 'prevented' = 'damage',
-  ): void {
-    const label =
-      kind === 'heal'
-        ? `+${Math.abs(amount)}`
-        : kind === 'prevented'
-          ? `Blocked ${Math.abs(amount)}`
-          : kind === 'mana_burn'
-            ? `-${Math.abs(amount)} BURN`
-            : `-${Math.abs(amount)}`;
-
-    if (kind === 'damage' && Math.abs(amount) >= 3) {
-      this.triggerBigHitJuice();
-    }
-
-    const dur = this.effectiveDuration(680);
-    if (dur <= 0) return;
-
-    const badge = document.createElement('div');
-    badge.className = `sh-dmg-floater sh-dmg-floater--${kind}${Math.abs(amount) >= 3 ? ' is-heavy' : ''}`;
-    badge.textContent = label;
-    badge.style.left = `${Math.round(target.cx)}px`;
-    badge.style.top = `${Math.round(target.cy)}px`;
-    badge.style.animationDuration = `${dur}ms`;
-    this.floaterLayer.appendChild(badge);
-
-    window.setTimeout(() => {
-      badge.remove();
-    }, dur + 60);
-  }
-
-  /** Crisp physical flight of a newly entered permanent from its hand position to its battlefield slot. */
-  playCardFlight(from: LocalRect, to: LocalRect, targetEl: HTMLElement | null): void {
-    const dur = this.effectiveDuration(220);
-    if (dur <= 0 || !targetEl || typeof targetEl.animate !== 'function') return;
-    const dx = from.cx - to.cx;
-    const dy = from.cy - to.cy;
-    if (Math.hypot(dx, dy) < 12) return;
-    targetEl.animate(
-      [
-        {
-          transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1.12)`,
-          opacity: 0.78,
-        },
-        {
-          transform: 'translate3d(0, 0, 0) scale(1)',
-          opacity: 1,
-        },
-      ],
-      { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    );
-  }
-
-  /** Crisp physical creature lunge when dealing combat damage (Emberturn impact feel). */
-  playCombatLunge(attackerEl: HTMLElement | null, towardTop: boolean): void {
-    const dur = this.effectiveDuration(210);
-    if (dur <= 0 || !attackerEl || typeof attackerEl.animate !== 'function') return;
-    const slot = attackerEl.closest<HTMLElement>('.sh-card-slot') ?? attackerEl;
-    const dy = towardTop ? -18 : 18;
-    slot.animate(
-      [
-        { transform: 'translate3d(0, 0, 0) scale(1)' },
-        { transform: `translate3d(0, ${dy}px, 0) scale(1.06)`, offset: 0.38 },
-        { transform: 'translate3d(0, 0, 0) scale(1)' },
-      ],
-      { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    );
-  }
-
-  /** 35ms hit-stop micro-freeze + 3px damped screen-shake on big hits (>= 3 dmg). */
-  triggerBigHitJuice(): void {
-    if (this.speedScale <= 0 || this.reducedMotion) return;
-    if (this.hitStopTimer !== null) {
-      window.clearTimeout(this.hitStopTimer);
-    }
-    this.shakeTargetEl.classList.remove('sh-hit-shake');
-    this.shakeTargetEl.classList.add('sh-hit-stop');
-    this.hitStopTimer = window.setTimeout(() => {
-      this.shakeTargetEl.classList.remove('sh-hit-stop');
-      void this.shakeTargetEl.offsetWidth;
-      this.shakeTargetEl.classList.add('sh-hit-shake');
-      this.hitStopTimer = window.setTimeout(() => {
-        this.shakeTargetEl.classList.remove('sh-hit-shake');
-        this.hitStopTimer = null;
-      }, 210);
-    }, 35);
-  }
-
-  destroy(): void {
-    this.destroyed = true;
-    if (this.hitStopTimer !== null) {
-      window.clearTimeout(this.hitStopTimer);
-      this.hitStopTimer = null;
-    }
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-    this.effects = [];
-    if (this.app) {
-      this.app.destroy(true, { children: true });
-      this.app = null;
-    }
-    this.stageLayer = null;
-    this.gfx = null;
-    this.canvasWrap.remove();
-    this.floaterLayer.remove();
+  destroy() {
+    this.clear();
+    this.observer.disconnect();
+    this.motion.removeEventListener('change', this.clear);
+    this.departing.remove();
+    this.canvas.remove();
+    this.floaters.remove();
   }
 }
