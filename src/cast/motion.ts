@@ -61,8 +61,12 @@ function bone(c: Pen, img: HTMLImageElement, row: number,
   c.restore();
 }
 
-// The two painted hero sheets share a 132 x 168 master. Project the boots
-// along the facing vector in master pixels, with a five-interval support phase.
+// Sole height relative to the standing line, in the 3x painted master.
+// At this camera angle a runner rolls onto the toe sooner in depth. Three
+// intervals at 12 px each cancel the ground speed, then the heel folds up.
+// Reverse this arc around the support interval for northbound travel.
+const depthArc = [2, -10, -22, -34, -35, -32, -26, -18, -11, -5, -2, -1, -2, -4, -4, -1];
+
 function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number) {
   const idle = frame >= travelFrames && frame < travelFrames + idleFrames;
   const stopping = frame >= travelFrames + idleFrames;
@@ -74,31 +78,39 @@ function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number) {
   const depth = Math.cos(row * Math.PI / 4);
   const swing = Math.cos(TAU * (phase + 0.045)) * strength;
   const load = Math.sin(2 * TAU * phase);
-  const hipY = 91 + strength * (2 + 4.5 * load);
+  const hipY = 91 + strength * (2 + (4.5 - 6.5 * Math.abs(depth)) * load);
   const hipX = 66 + depth * swing * 2 + 3 * breath;
   const lean = -side * strength * 3 - 6 * look;
   const y = row * 168;
 
   function leg(sign: number) {
     const t = (phase + (sign < 0 ? 0.5 : 0)) % 1;
-    // Five intervals of support, then toe-off, fold, pass and heel strike.
+    // The full profile holds for five intervals before toe-off.
     const flight = Math.max(0, (t - 5 / 16) / (11 / 16));
     const lift = strength * Math.sin(Math.PI * flight);
     const reach = strength * (t <= 5 / 16 ? 30 - heroStride * 3 * t
       : -30 * Math.cos(Math.PI * flight) - (10 - 8 * Math.abs(depth)) * Math.sin(TAU * flight));
     const rootX = hipX + sign * (9 - 5 * side * strength);
     const footX = 66 + sign * (17 - 14 * side * strength) - side * reach;
-    // A planted foot must move opposite the full projected displacement.
-    // The extra clearance below the original cell accommodates downhill toes.
-    const footY = 153 + depth * reach - Math.abs(depth) * strength * 3
-      - lift * (15 + 8 * Math.cos(Math.PI * flight)) * (1 - 0.74 * Math.abs(depth));
-    const kneeX = (rootX + footX) / 2 - side * (3 + 13 * lift + 4 * strength * load);
-    const kneeY = (hipY + footY) / 2 - lift * 5;
-    const sx = sign === 1 ? 78 : 54;
-    bone(c, img, row, sx, 104, sx, 125, 21, 0, rootX, hipY - 1, kneeX, kneeY + 3);
-    // Keep soles flat and fixed in length as the shin changes angle.
+    const key = Math.round(t * travelFrames) % travelFrames;
+    const depthY = depthArc[depth < 0 ? (travelFrames + 3 - key) % travelFrames : key];
+    const footY = 153 + strength * Math.abs(depth) * depthY
+      - lift * (15 + 8 * Math.cos(Math.PI * flight)) * (1 - Math.abs(depth));
     const ankleY = footY - 11;
     const ankleX = footX + side * 2;
+
+    // Solve two equal 31px links. Project the knee bend onto the screen
+    // normal to the hip-to-ankle line. In a front view the flexion is
+    // mostly into the picture, with a small outward track over the toes.
+    const dx = ankleX - rootX;
+    const dy = ankleY - hipY;
+    const length = Math.hypot(dx, dy);
+    const bend = Math.sqrt(Math.max(0, 31 ** 2 - (length / 2) ** 2));
+    const plane = -0.78 * side + sign * (1 - side) * 0.19;
+    const kneeX = rootX + dx / 2 + plane * bend * dy / length;
+    const kneeY = hipY + dy / 2 - plane * bend * dx / length;
+    const sx = sign === 1 ? 78 : 54;
+    bone(c, img, row, sx, 104, sx, 125, 21, 0, rootX, hipY - 1, kneeX, kneeY + 3);
     bone(c, img, row, sx + sign * 2, 123, sx + sign * 4, 144, 26, 3,
       kneeX, kneeY, ankleX, ankleY + 2);
     c.drawImage(img, sx + sign * 5 - 13, y + 142, 26, 12, footX - 13, ankleY, 26, 12);
@@ -158,11 +170,11 @@ function creaturePose(c: Pen, img: HTMLImageElement, row: number, frame: number,
   const serpentine = name.endsWith('_wrm') || name.endsWith('_djn');
   const dragon = name.startsWith('dg_');
   const mounted = name.endsWith('_kht');
-  const bend = serpentine ? 6 : dragon ? 4 : mounted ? 2 : 2.7;
-  const rise = breath * (idle ? 2.2 : mounted ? 4.1 : 3.1);
+  const bend = serpentine ? 6 : dragon ? 4 : mounted ? 2.4 : 3.8;
+  const rise = breath * (idle ? 2.7 : mounted ? 4.5 : 3.9);
   const reach = idle ? Math.max(0, -breath) ** 2 : 0;
   const tilt = Math.sin(t - 0.55) * bend - reach * 2;
-  const lag = Math.sin(t - 1.3) * (serpentine ? 4 : mounted ? 1.4 : 1.8);
+  const lag = Math.sin(t - 1.3) * (serpentine ? 4 : mounted ? 1.7 : 2.7);
   const step = !idle && !stop && !serpentine ? (frame % 4 - 1.5) * strideFor(name) / 16 : 0;
   const push = Math.sin(row * Math.PI / 4) * step;
   const hinge = Math.floor(h * 0.46);
@@ -176,7 +188,7 @@ function creaturePose(c: Pen, img: HTMLImageElement, row: number, frame: number,
   const neck = Math.floor(h * 0.28);
   // A watching creature dips its head before it looks aside. Mounted
   // riders settle into the saddle while the mount reaches extension.
-  const dip = 2.6 * reach + (mounted ? Math.cos(2 * t - 0.7) * 1.5 : 0);
+  const dip = 3.4 * reach + (mounted ? Math.cos(2 * t - 0.7) * 1.5 : 0);
   // The head and shoulders carry a second painted gesture: the rider
   // shifts rein, the wizard raises a hand, the dragon opens its wings.
   const gesture = idle && reach > 0.55 ? (dragon ? 2 : mounted ? 1 : 3) : col;

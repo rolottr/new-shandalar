@@ -89,6 +89,7 @@ interface CreatureEntry {
   prevY: number;
   dir8: number;
   footing: Footing;
+  badge?: string;
 }
 
 /**
@@ -488,7 +489,7 @@ export class OverworldRenderer {
 
     this.updateCamera(dt);
     if (this.elapsed >= this.nextWeather) {
-      this.nextWeather = this.elapsed + 1 / 15;
+      this.nextWeather = this.elapsed + (dt > 0.035 ? 0.15 : 1 / 15);
       this.weather.clear();
       if (!this.motion.matches) {
         const { width, height } = this.app.screen;
@@ -1776,14 +1777,7 @@ export class OverworldRenderer {
     if (!world) return;
 
     const activeIds = new Set<string>();
-    const markerStyle = new TextStyle({
-      fontFamily: '"Goudy Medieval", "Cinzel", serif',
-      fontSize: 15,
-      fontWeight: '700',
-      fill: 0xffdc55,
-      stroke: { color: 0x1a0c04, width: 3 },
-    });
-
+    let markerStyle: TextStyle | undefined;
     for (const r of world.roamers) {
       if (r.defeated) continue;
       activeIds.add(r.entityId);
@@ -1808,6 +1802,13 @@ export class OverworldRenderer {
         const scale = sheetName.startsWith('dg_') ? 1.15 : r.isSiegeArmy ? 1.48 : 1.38;
         sprite.scale.set(scale);
 
+        markerStyle ??= new TextStyle({
+          fontFamily: '"Goudy Medieval", "Cinzel", serif',
+          fontSize: 15,
+          fontWeight: '700',
+          fill: 0xffdc55,
+          stroke: { color: 0x1a0c04, width: 3 },
+        });
         const marker = new Text({ text: '', style: markerStyle });
         marker.anchor.set(0.5);
         marker.y = -58;
@@ -1862,31 +1863,21 @@ export class OverworldRenderer {
         r.nemesisCardIds.length > 0 ||
         state.nemesisCards.some((n) => n.holderEnemyId === r.entityId);
 
-      // Authentic 1997 grounded dark pixel shadow ONLY for idle roamers (zero artificial colored rings!).
-      // Subtle crimson/gold highlight appears ONLY when carrying your stolen Nemesis card, besieging, or chasing.
+      const badge = hasNemesis ? 'NEMESIS' : r.isSiegeArmy ? 'SIEGE' : r.chasing ? '!' : '';
+      // Keep the tessellated shadow while only the actor's position changes.
+      if (badge === entry.badge) continue;
+      entry.badge = badge;
       entry.shadow.clear();
       entry.shadow.ellipse(0, 2, 20, 9.5);
       entry.shadow.fill({ color: 0x000000, alpha: 0.34 });
-      if (hasNemesis) {
+      if (badge) {
         entry.shadow.ellipse(0, 2, 22, 10.5);
-        entry.shadow.stroke({ width: 2.0, color: 0xf2c94c, alpha: 0.85 });
-      } else if (r.isSiegeArmy || r.chasing) {
-        entry.shadow.ellipse(0, 2, 22, 10.5);
-        entry.shadow.stroke({ width: 1.8, color: 0xd93a2b, alpha: 0.78 });
+        entry.shadow.stroke(hasNemesis
+          ? { width: 2, color: 0xf2c94c, alpha: 0.85 }
+          : { width: 1.8, color: 0xd93a2b, alpha: 0.78 });
       }
-
-      if (hasNemesis) {
-        entry.marker.text = 'NEMESIS';
-        entry.marker.visible = true;
-      } else if (r.isSiegeArmy) {
-        entry.marker.text = 'SIEGE';
-        entry.marker.visible = true;
-      } else if (r.chasing) {
-        entry.marker.text = '!';
-        entry.marker.visible = true;
-      } else {
-        entry.marker.visible = false;
-      }
+      entry.marker.text = badge;
+      entry.marker.visible = !!badge;
     }
 
     for (const [id, entry] of this.creatures.entries()) {

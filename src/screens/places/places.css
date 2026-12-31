@@ -146,7 +146,7 @@
     position: absolute;
     top: 3%;
     left: 3%;
-    width: clamp(13px, 1.7cqw, 22px);
+    width: clamp(15px, 2.45cqw, 25px);
     aspect-ratio: 1.85;
     background: linear-gradient(165deg, #edc368 40%, #aa6527 51%, #734116);
     border-radius: 95% 0 95% 0;
@@ -196,10 +196,10 @@
   .market-flock {
     position: absolute;
     top: 16%;
-    width: clamp(24px, 3.2cqw, 43px);
-    height: 8px;
-    color: #362634;
-    animation: cross-rooftops 14s linear infinite -2.7s;
+    width: clamp(29px, 4.65cqw, 49px);
+    aspect-ratio: 3;
+    color: #2a1e2b;
+    animation: cross-rooftops 12s linear infinite -2.4s;
     filter: drop-shadow(0 1px 0 #f7dfb0ae);
   }
   .market-flock b {
@@ -216,7 +216,7 @@
     width: 58%;
     height: 170%;
     background: currentColor;
-    clip-path: polygon(0 0, 60% 19%, 100% 83%, 93% 100%, 53% 44%);
+    clip-path: polygon(0 0, 60% 15%, 100% 78%, 93% 100%, 46% 41%);
     transform-origin: 95% 92%;
     animation: beat-wing var(--wing) ease-in-out infinite;
   }
@@ -225,17 +225,26 @@
     color: #fffae4;
     filter: drop-shadow(0 1px 1px #143349);
   }
-  [data-town-color="B"] .s97-town-viewport-vignette::before {
+  /* Two staggered curtains of sunshower, clipped to the open market. */
+  [data-town-color="B"] .s97-town-viewport-vignette:has(.market-flock)::before,
+  [data-town-color="B"] .s97-town-viewport-vignette:has(.market-flock)::after {
     content: "";
     position: absolute;
-    inset: -120px -30px;
-    background: linear-gradient(110deg, transparent 46%, #cee1fe8a 48% 51%, transparent 53%) 9px 5px / 17px 36px no-repeat;
-    width: 40px;
-    height: 65px;
     top: 0;
     left: 0;
-    filter: drop-shadow(12cqw 29cqh #cee1fe) drop-shadow(33cqw 11cqh #cee1fe) drop-shadow(42cqw 31cqh #cee1fe);
-    animation: market-shower 1.45s linear infinite;
+    width: 2px;
+    height: clamp(18px, 4cqh, 40px);
+    border-radius: 100%;
+    color: #ebf5ffbd;
+    box-shadow: 12cqw 29cqh, 33cqw 11cqh, 42cqw 31cqh, 78cqw 7cqh,
+      67cqw 46cqh, 58cqw 23cqh, 85cqw 32cqh, 20cqw 2cqh, 97cqw 17cqh;
+    animation: market-shower 1.4s linear infinite;
+  }
+  [data-town-color="B"] .s97-town-viewport-vignette:has(.market-flock)::after {
+    left: -7%;
+    opacity: .73;
+    animation-duration: 1.15s;
+    animation-delay: -.6s;
   }
 }
 @keyframes cross-rooftops {
@@ -251,6 +260,6 @@
   76% { transform: scaleY(.74); }
 }
 @keyframes market-shower {
-  from { transform: translate(18cqw, -81cqh); }
-  to { transform: translate(-4cqw, 102cqh); }
+  from { transform: translate(15cqw, -51cqh) skewX(-10deg); }
+  to { transform: translate(-11cqw, 102cqh) skewX(-10deg); }
 }
