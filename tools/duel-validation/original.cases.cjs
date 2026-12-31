@@ -1,0 +1,407 @@
+module.exports = ({
+  add,
+  setup,
+  view,
+  check,
+  cast,
+  main,
+  actions,
+  activate,
+  mana,
+  perm,
+  bf,
+  shot,
+  resolve,
+  kind,
+  show,
+  tap,
+  spell,
+  decision,
+  choose,
+  pass,
+  lands,
+  events,
+  until,
+  target,
+  pick,
+  yes,
+  no,
+  h,
+}) => {
+  const bear = 'Grizzly Bears',
+    fly = 'Scryb Sprites',
+    wall = 'Wall of Wood',
+    z = 'Scathe Zombies',
+    angel = 'Serra Angel',
+    ring = 'Sol Ring',
+    island = 'Island',
+    swamp = 'Swamp',
+    forest = 'Forest',
+    mountain = 'Mountain',
+    plains = 'Plains',
+    aura = 'Bad Moon',
+    tapper = 'Icy Manipulator',
+    orc = 'Gray Ogre',
+    shock = 'Lightning Bolt',
+    dis = 'Disenchant',
+    rain = 'Stone Rain',
+    sea = 'Underground Sea',
+    cm = 'Control Magic',
+    growth = 'Giant Growth';
+  const life = async () => {
+    const v = await view();
+    return [v.self.life, v.opponent.life];
+  };
+  const stats = async (name, side) => {
+    const c = await perm(name, side);
+    return [c?.power, c?.toughness];
+  };
+  add([306], async ({ name }) => {
+    const ctrl = async (n) => (await perm(n))?.controller;
+    await setup([forest], [name, island]);
+    for (let i = 1; i <= 2; i++) {
+      await until((s) => s[0] === i);
+      check(
+        'upkeep trigger',
+        [(await view()).step, (await view()).stack.map((x) => x.cardName)],
+        ['upkeep', [name]],
+      );
+      await shot('before' + i);
+      await resolve();
+      await shot('after' + i);
+      check(
+        'swap pair',
+        [await ctrl(forest), await ctrl(island)],
+        i === 1 ? ['opponent', 'player'] : ['player', 'opponent'],
+      );
+      check(
+        'owners intact',
+        [(await perm(forest)).owner, (await perm(island)).owner],
+        ['player', 'opponent'],
+      );
+    }
+    for (let [a, b, valid] of [
+      [[bear], orc, true],
+      [[ring], 'Mox Pearl', true],
+      [[forest], orc, false],
+      [[], ring, false],
+      [[aura], 'Castle', false],
+    ]) {
+      await setup(a, [name, b], h, { opp: true });
+      await shot('before');
+      await resolve();
+      await shot('after');
+      check(
+        'matching and unmatched',
+        await ctrl(b),
+        valid ? 'player' : 'opponent',
+      );
+      if (a.length)
+        check('reciprocal', await ctrl(a[0]), valid ? 'opponent' : 'player');
+    }
+    let options = new Set();
+    for (let seed of [1, 2, 7, 41, 97, 777]) {
+      const a = [forest, ring, 'Hill Giant'],
+        b = [island, 'Mox Pearl', bear];
+      await setup(a, [name, ...b], h, { opp: true, seed });
+      await resolve();
+      const moved = (await bf()).filter((c) => c.owner !== c.controller);
+      check('two sides', moved.length, 2);
+      const i = a.indexOf(moved.find((c) => c.owner === 'player')?.cardName);
+      check(
+        'same kind',
+        moved.some((c) => c.cardName === b[i]),
+        true,
+      );
+      options.add(i);
+    }
+    check('different seeds', options.size > 1, true);
+  });
+  add([289], async ({ name }) => {
+    for (let seed of [1, 2, 7, 13]) {
+      await setup([name, ...lands(3)], [], h, {
+        seed,
+        lib: seed === 2 || seed === 13 ? forest : bear,
+        olib: seed === 13 ? island : angel,
+      });
+      await activate();
+      await shot('stack');
+      await resolve();
+      await shot('after');
+      const v = await view(),
+        copies = v.battlefield.filter((c) => c.power !== null);
+      check(
+        'no depletion',
+        [v.self.libraryCount, v.opponent.libraryCount],
+        [25, 25],
+      );
+      check(
+        'valid copies',
+        copies.every(
+          (c) =>
+            [bear, angel].includes(c.cardName) &&
+            c.owner === c.controller &&
+            c.summoningSick,
+        ),
+        true,
+      );
+      if (seed === 13) check('no creatures', copies.length, 0);
+    }
+  });
+  add([73], async ({ name }) => {
+    for (let mode of ['accept', 'decline', 'empty']) {
+      await setup(
+        lands(4),
+        mode === 'empty'
+          ? []
+          : [{ cardName: angel, tapped: true, counters: { '+1/+1': 2 } }, orc],
+        [name],
+      );
+      await main();
+      await cast(name);
+      await shot('stack');
+      await pass();
+      if ((await kind()) === 'yes_no')
+        await (mode === 'decline' ? no() : yes());
+      if ((await kind()) === 'choose_cards') {
+        const opts = (await decision()).legalCardIds;
+        check(
+          'only preexisting creatures',
+          opts.length,
+          mode === 'empty' ? 0 : 2,
+        );
+        await shot('choice');
+        if (opts.length) await pick(0);
+      }
+      await shot('result');
+      if (mode === 'accept') {
+        let a = await perm(angel, 'player');
+        check(
+          'printed characteristics',
+          [a?.power, a?.toughness, a?.tapped, a?.counters, a?.keywords],
+          [4, 4, false, {}, ['Flying', 'Vigilance']],
+        );
+      } else
+        check(
+          'uncopied Clone died',
+          (await view()).self.graveyard.map((c) => c.cardName),
+          [name],
+        );
+    }
+  });
+  add([82], async ({ name }) => {
+    for (let mode of ['ring', 'zero', 'empty']) {
+      await setup(
+        lands(2),
+        mode === 'empty' ? [] : [{ cardName: ring, tapped: true }, 'Mox Pearl'],
+        [name],
+      );
+      await main();
+      await cast(name);
+      await pass();
+      if ((await kind()) === 'choose_cards') {
+        if (mode === 'ring') await pick(0);
+        else await tap('[data-action=confirm-cards]');
+      }
+      if (mode === 'ring') {
+        const a = await perm(ring, 'player');
+        check(
+          'copy types',
+          [a.typeLine, a.tapped],
+          ['Artifact Enchantment', false],
+        );
+        await activate(ring);
+        check('functional copy', (await mana()).C, 2);
+      } else
+        check('inert enchantment', (await perm())?.typeLine, 'Enchantment');
+      await shot('after');
+    }
+  });
+  add([310], async ({ name }) => {
+    await setup([name, 'Crusade', forest, forest], [], h, { seed: 2 });
+    check('initial size', await stats(name), [3, 4]);
+    await resolve();
+    check('blue', [(await perm()).colors, await stats(name)], [['U'], [2, 3]]);
+    await until((s) => s[0] === 2);
+    check(
+      'persists',
+      [(await perm()).colors, (await view()).stack.length],
+      [['U'], 0],
+    );
+    await activate();
+    await resolve();
+    check(
+      'activated',
+      [(await perm()).colors, await stats(name)],
+      [['W'], [3, 4]],
+    );
+    await shot('after');
+  });
+  add([79], async ({ name }) => {
+    for (let bounce of [false, true]) {
+      await setup(
+        [...lands(4), plains, plains],
+        [angel],
+        [name, bounce ? 'Unsummon' : dis],
+      );
+      await main();
+      await cast(name);
+      await choose(angel);
+      if (!bounce) {
+        await resolve();
+        const c = await perm(angel);
+        check(
+          'stolen',
+          [c.controller, c.owner, c.summoningSick],
+          ['player', 'opponent', true],
+        );
+        await shot('stolen');
+      }
+      await spell(bounce ? 'Unsummon' : dis, bounce ? angel : name);
+      check(
+        'aura in graveyard',
+        (await view()).self.graveyard.some((c) => c.cardName === name),
+        true,
+      );
+      if (bounce)
+        check(
+          'illegal target returns to hand',
+          (await view()).opponent.handCount,
+          2,
+        );
+      else
+        check('control restored', (await perm(angel)).controller, 'opponent');
+      await shot('after');
+    }
+  });
+  add([415], async ({ name }) => {
+    for (let own of [false, true]) {
+      await setup(
+        [island, plains, plains, ...(own ? [bear] : [])],
+        own ? [] : [bear],
+        [name, dis],
+      );
+      await main();
+      await spell(name, bear);
+      check('bonus', await stats(bear), [5, 5]);
+      await until((s) => s[0] === 2);
+      check('opponent trigger', (await view()).stack.length, own ? 0 : 1);
+      if (own) await until((s) => s[0] === 3);
+      await resolve();
+      check('upkeep', await stats(bear), [4, 4]);
+      await spell(dis, name);
+      check(
+        'counter remains',
+        [await stats(bear), (await perm(bear)).counters],
+        [[1, 1], { '-1/-1': 1 }],
+      );
+      await shot('removed');
+    }
+  });
+  add([38], async ({ name }) => {
+    await setup([island], [], [name], { oh: lands(7, 'Craw Wurm') });
+    await main();
+    await spell();
+    await until((s) => s[0] === 2);
+    await resolve();
+    check('seven', await life(), [20, 17]);
+    await shot('seven');
+    for (let n of [4, 5]) {
+      await setup(
+        [forest, bear],
+        [island],
+        [growth, ...lands(n - 1, 'Craw Wurm')],
+        { opp: true, oh: [name] },
+      );
+      await until((s) => s[0] === 2);
+      check(
+        'trigger',
+        (await view()).stack.map((c) => c.cardName),
+        [name],
+      );
+      if (n === 5) await spell(growth, bear);
+      else await resolve();
+      check('four on resolution', await life(), [20, 20]);
+      await shot('four');
+    }
+  });
+  add([26], async ({ name }) => {
+    for (let side of ['player', 'opponent', 'equal']) {
+      const extra = ['Serra Angel', mountain];
+      await setup(
+        [island, plains, bear, ...(side === 'player' ? extra : [])],
+        [swamp, forest, orc, ...(side === 'opponent' ? extra : [])],
+        [name, ...h, ...(side === 'player' ? ['Hill Giant'] : [])],
+        { oh: side === 'opponent' ? [...h, 'Hill Giant'] : h },
+      );
+      await main();
+      await spell();
+      let choices = [];
+      while ((await kind()) === 'choose_cards' && choices.length < 4) {
+        choices.push((await decision()).zone);
+        await pick(0);
+      }
+      check(
+        'choices',
+        choices,
+        side === 'player' ? ['battlefield', 'hand', 'battlefield'] : [],
+      );
+      let v = await view();
+      for (let seat of ['player', 'opponent']) {
+        const cards = v.battlefield.filter((c) => c.controller === seat);
+        check(
+          'equalize',
+          [
+            cards.filter((c) => c.typeLine.includes('Land')).length,
+            cards.filter((c) => c.power !== null).length,
+            seat === 'player' ? v.self.hand.length : v.opponent.handCount,
+          ],
+          [2, 1, 1],
+        );
+      }
+      await shot('after');
+    }
+  });
+  add([383], async ({ name }) => {
+    for (let mode of ['normal', 'boost', 'stolen', 'gone']) {
+      await setup(
+        mode === 'stolen'
+          ? [...lands(4), plains, plains, plains]
+          : [plains, forest, island],
+        [bear],
+        [
+          name,
+          ...(mode === 'normal'
+            ? []
+            : [
+                mode === 'stolen' ? cm : mode === 'boost' ? growth : 'Unsummon',
+              ]),
+        ],
+      );
+      await main();
+      if (mode === 'stolen') await spell(cm, bear);
+      await cast(name);
+      await choose(bear);
+      if (mode === 'boost' || mode === 'gone')
+        await spell(mode === 'boost' ? growth : 'Unsummon', bear);
+      await resolve();
+      check(
+        'last known power and controller',
+        await life(),
+        mode === 'gone'
+          ? [20, 20]
+          : mode === 'stolen'
+            ? [22, 20]
+            : mode === 'boost'
+              ? [20, 25]
+              : [20, 22],
+      );
+      check(
+        'owner exile',
+        (await view()).opponent.exile.map((c) => c.cardName),
+        mode === 'gone' ? [] : [bear],
+      );
+      await shot('after');
+    }
+  });
+};

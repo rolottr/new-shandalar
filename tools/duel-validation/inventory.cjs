@@ -36,10 +36,13 @@ const result = cards.map(
       fs.mkdirSync('.validation', { recursive: true });
       execFileSync('curl', ['-fsSL', source, '-o', path]);
     }
-    if (!sets.has(set)) sets.set(set, JSON.parse(fs.readFileSync(path)).data.cards);
-    const current = sets.get(set).find((x) =>
-      scryfallId ? x.identifiers.scryfallId === scryfallId : x.name === name,
-    );
+    if (!sets.has(set))
+      sets.set(set, JSON.parse(fs.readFileSync(path)).data.cards);
+    const current = sets
+      .get(set)
+      .find((x) =>
+        scryfallId ? x.identifiers.scryfallId === scryfallId : x.name === name,
+      );
     if (
       current?.name !== name ||
       (oracleId && current.identifiers.scryfallOracleId !== oracleId) ||
