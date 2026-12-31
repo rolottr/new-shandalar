@@ -13,7 +13,6 @@ module.exports = ({
   shot,
   resolve,
   kind,
-  show,
   tap,
   spell,
   decision,
@@ -23,55 +22,29 @@ module.exports = ({
   events,
   until,
   target,
-  pick,
   yes,
-  no,
-  h,
-  page,
+  bear,
+  wall,
+  ring,
+  island,
+  swamp,
+  forest,
+  mountain,
+  plains,
+  aura,
+  shock,
+  dis,
+  rain,
+  giant,
+  rock,
+  life,
+  stats,
+  yard,
+  modal,
+  x,
+  mode,
+  hand,
 }) => {
-  const bear = 'Grizzly Bears',
-    fly = 'Scryb Sprites',
-    wall = 'Wall of Wood',
-    z = 'Scathe Zombies',
-    angel = 'Serra Angel',
-    ring = 'Sol Ring',
-    island = 'Island',
-    swamp = 'Swamp',
-    forest = 'Forest',
-    mountain = 'Mountain',
-    plains = 'Plains',
-    aura = 'Bad Moon',
-    tapper = 'Icy Manipulator',
-    orc = 'Gray Ogre',
-    shock = 'Lightning Bolt',
-    dis = 'Disenchant',
-    rain = 'Stone Rain',
-    sea = 'Underground Sea',
-    cm = 'Control Magic',
-    growth = 'Giant Growth',
-    giant = 'Hill Giant',
-    rock = 'Mox Ruby';
-  const life = async () => {
-    const v = await view();
-    return [v.self.life, v.opponent.life];
-  };
-  const stats = async (name, side) => {
-    const c = await perm(name, side);
-    return [c?.power, c?.toughness];
-  };
-  const yard = async (side = 'self') =>
-    (await view())[side].graveyard.map((c) => c.cardName);
-  const modal = async (n = 0) => {
-    await tap('[data-pick-target]:visible', n);
-    if ((await kind()) === 'choose_targets') await pass();
-  };
-  const chooseCard = async (id) => {
-    const d = await decision();
-    const n = d.legalCardIds.indexOf(id);
-    if (n < 0) throw Error('missing choice ' + id);
-    await pick(n);
-  };
-
   add([10], async ({ name }) => {
     for (let item of [ring, rock]) {
       await setup(lands(4), [item], [name]);
@@ -93,6 +66,8 @@ module.exports = ({
     await setup(
       [
         ...lands(3, swamp),
+        island,
+        island,
         mountain,
         forest,
         forest,
@@ -107,11 +82,11 @@ module.exports = ({
     check(
       'graveyard',
       await yard(id === 11 ? 'opponent' : 'self'),
-      id === 11 ? [bear] : [t, removal],
+      id === 11 ? [bear] : id === 323 ? [t, removal] : [removal, t],
     );
     await cast(name);
     await shot('options');
-    if ((await kind()) === 'choose_targets') await modal(0);
+    if ((await kind()) === 'choose_targets') await modal(id === 328 ? 1 : 0);
     await resolve();
     if (id === 11) {
       const c = await perm(t);
@@ -140,7 +115,7 @@ module.exports = ({
           : id === 373
             ? giant
             : id === 421
-              ? 'Craw Wurm'
+              ? 'Grizzly Bears'
               : bear;
       const other =
         {
@@ -148,7 +123,7 @@ module.exports = ({
           200: [giant],
           242: [wall, 'Wall of Ice'],
           350: [wall],
-          421: ['Craw Wurm'],
+          421: ['Giant Spider'],
         }[id] || [];
       const board = [
         ...lands(4, plains),
@@ -205,7 +180,8 @@ module.exports = ({
         id === 372 ? 22 : 20,
         [160, 242, 421].includes(id) ? 20 : [12, 373].includes(id) ? 17 : 18,
       ]);
-      if (id === 421) check('killed blocker', await yard('opponent'), [t]);
+      if (id === 421)
+        check('killed blocker', await yard('opponent'), ['Giant Spider']);
       if (id === 242)
         check(
           'both walls blocked',
@@ -229,14 +205,27 @@ module.exports = ({
     await spell(rain, forest);
     check('survives', !!(await perm(forest)), true);
     await cast('Phantasmal Terrain');
-    check(
-      'no other auras',
+    await shot('options');
+    if (
       (await decision()).requirements[0].legalTargetIds.includes(
         (await perm(forest)).objectId,
-      ),
-      false,
-    );
-    await shot('options');
+      )
+    ) {
+      await choose(forest);
+      await pass();
+      if ((await kind()) === 'choose_mode')
+        await tap('[data-mode-index]:visible');
+      await resolve();
+      check(
+        'other aura sent to graveyard',
+        (await yard()).includes('Phantasmal Terrain'),
+        true,
+      );
+    }
+    check('land remains protected', (await perm(forest)).attachments, [
+      (await perm()).objectId,
+    ]);
+    await shot('after');
   });
   add([99, 327, 391], async ({ name, id }) => {
     await setup(

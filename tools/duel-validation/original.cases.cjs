@@ -5,7 +5,6 @@ module.exports = ({
   check,
   cast,
   main,
-  actions,
   activate,
   mana,
   perm,
@@ -13,49 +12,36 @@ module.exports = ({
   shot,
   resolve,
   kind,
-  show,
   tap,
   spell,
   decision,
   choose,
   pass,
   lands,
-  events,
   until,
   target,
   pick,
-  yes,
   no,
   h,
+  bear,
+  angel,
+  ring,
+  island,
+  swamp,
+  forest,
+  mountain,
+  plains,
+  aura,
+  orc,
+  dis,
+  cm,
+  growth,
+  life,
+  stats,
+  x,
+  mode,
+  hand,
 }) => {
-  const bear = 'Grizzly Bears',
-    fly = 'Scryb Sprites',
-    wall = 'Wall of Wood',
-    z = 'Scathe Zombies',
-    angel = 'Serra Angel',
-    ring = 'Sol Ring',
-    island = 'Island',
-    swamp = 'Swamp',
-    forest = 'Forest',
-    mountain = 'Mountain',
-    plains = 'Plains',
-    aura = 'Bad Moon',
-    tapper = 'Icy Manipulator',
-    orc = 'Gray Ogre',
-    shock = 'Lightning Bolt',
-    dis = 'Disenchant',
-    rain = 'Stone Rain',
-    sea = 'Underground Sea',
-    cm = 'Control Magic',
-    growth = 'Giant Growth';
-  const life = async () => {
-    const v = await view();
-    return [v.self.life, v.opponent.life];
-  };
-  const stats = async (name, side) => {
-    const c = await perm(name, side);
-    return [c?.power, c?.toughness];
-  };
   add([306], async ({ name }) => {
     const ctrl = async (n) => (await perm(n))?.controller;
     await setup([forest], [name, island]);

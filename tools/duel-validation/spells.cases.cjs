@@ -5,7 +5,6 @@ module.exports = ({
   check,
   cast,
   main,
-  actions,
   activate,
   mana,
   perm,
@@ -13,51 +12,34 @@ module.exports = ({
   shot,
   resolve,
   kind,
-  show,
   tap,
   spell,
   decision,
   choose,
   pass,
   lands,
-  events,
   until,
   target,
   pick,
-  yes,
   no,
-  h,
+  bear,
+  fly,
+  angel,
+  ring,
+  island,
+  swamp,
+  forest,
+  mountain,
+  plains,
+  orc,
+  shock,
+  growth,
+  giant,
+  rock,
+  life,
+  stats,
+  hand,
 }) => {
-  const bear = 'Grizzly Bears',
-    fly = 'Scryb Sprites',
-    wall = 'Wall of Wood',
-    z = 'Scathe Zombies',
-    angel = 'Serra Angel',
-    ring = 'Sol Ring',
-    island = 'Island',
-    swamp = 'Swamp',
-    forest = 'Forest',
-    mountain = 'Mountain',
-    plains = 'Plains',
-    aura = 'Bad Moon',
-    tapper = 'Icy Manipulator',
-    orc = 'Gray Ogre',
-    shock = 'Lightning Bolt',
-    dis = 'Disenchant',
-    rain = 'Stone Rain',
-    sea = 'Underground Sea',
-    cm = 'Control Magic',
-    growth = 'Giant Growth',
-    giant = 'Hill Giant',
-    rock = 'Mox Ruby';
-  const life = async () => {
-    const v = await view();
-    return [v.self.life, v.opponent.life];
-  };
-  const stats = async (name, side) => {
-    const c = await perm(name, side);
-    return [c?.power, c?.toughness];
-  };
   const x = async (n) => {
     let d = await decision();
     if (d.kind === 'choose_x_value') {
@@ -136,7 +118,28 @@ module.exports = ({
         id === 124 ? [false, true, 0] : [true, false, 3],
       );
     }
-    if (id === 144) check('single target', await life(), [20, 17]);
+    if (id === 144) {
+      check('single target', await life(), [20, 17]);
+      await setup(lands(5, mountain), [bear, angel], [name]);
+      await main();
+      await cast(name);
+      await x(3);
+      for (let t of [bear, angel])
+        await tap('.is-legal-target[data-card-name="' + t + '"]:visible');
+      if ((await kind()) === 'choose_targets') await pass();
+      await shot('split');
+      await resolve();
+      check(
+        'rounded down plus surcharge',
+        [
+          (await perm(bear))?.damageMarked,
+          (await perm(angel))?.damageMarked,
+          (await bf()).filter((c) => c.tapped).length,
+        ],
+        [1, 1, 5],
+      );
+      await shot('split-result');
+    }
     if (id === 188) {
       check('pump', await stats(bear), [5, 2]);
       await until((s) => s[0] === 2);
@@ -149,6 +152,19 @@ module.exports = ({
         [0, 2],
       );
     if (id === 2 || id === 378) check('life gain', await life(), [23, 20]);
+    if (id === 2) {
+      await setup([...lands(4, plains), mountain, bear], [], [shock, name]);
+      await main();
+      await cast(shock);
+      await choose(bear);
+      await cast(name);
+      await mode(1);
+      await x(2);
+      await choose(bear);
+      await resolve();
+      check('prevention mode', (await perm(bear))?.damageMarked, 1);
+      await shot('prevent');
+    }
   });
   add([165, 43, 215, 252], async ({ name, id }) => {
     await setup(
@@ -294,6 +310,28 @@ module.exports = ({
       [false, true],
     );
     await shot('destroy');
+    const base = id === 44 ? shock : 'Unsummon';
+    await setup([mountain, island, t], [bear], [name, base]);
+    await main();
+    await cast(base);
+    await choose(bear);
+    await cast(name);
+    await mode(0);
+    if ((await kind()) === 'choose_targets') {
+      await tap('[data-pick-target]:visible');
+      if ((await kind()) === 'choose_targets') await pass();
+    }
+    await shot('counter');
+    await resolve();
+    check(
+      'counter mode saves target',
+      [
+        (await perm(bear))?.damageMarked,
+        (await view()).self.graveyard.map((c) => c.cardName).sort(),
+      ],
+      [0, [name, base].sort()],
+    );
+    await shot('countered');
   });
   add([183], async ({ name }) => {
     await setup([plains, plains, mountain], [bear], [name, name, shock]);

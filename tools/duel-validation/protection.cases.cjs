@@ -13,7 +13,6 @@ module.exports = ({
   shot,
   resolve,
   kind,
-  show,
   tap,
   spell,
   decision,
@@ -22,42 +21,22 @@ module.exports = ({
   lands,
   events,
   until,
-  target,
   pick,
   yes,
-  no,
-  h,
+  bear,
+  island,
+  swamp,
+  forest,
+  mountain,
+  plains,
+  shock,
+  growth,
+  giant,
+  life,
+  stats,
+  end,
+  x,
 }) => {
-  const bear = 'Grizzly Bears',
-    fly = 'Scryb Sprites',
-    wall = 'Wall of Wood',
-    z = 'Scathe Zombies',
-    angel = 'Serra Angel',
-    ring = 'Sol Ring',
-    island = 'Island',
-    swamp = 'Swamp',
-    forest = 'Forest',
-    mountain = 'Mountain',
-    plains = 'Plains',
-    aura = 'Bad Moon',
-    tapper = 'Icy Manipulator',
-    orc = 'Gray Ogre',
-    shock = 'Lightning Bolt',
-    dis = 'Disenchant',
-    rain = 'Stone Rain',
-    sea = 'Underground Sea',
-    cm = 'Control Magic',
-    growth = 'Giant Growth',
-    giant = 'Hill Giant',
-    rock = 'Mox Ruby';
-  const life = async () => {
-    const v = await view();
-    return [v.self.life, v.opponent.life];
-  };
-  const stats = async (name, side) => {
-    const c = await perm(name, side);
-    return [c?.power, c?.toughness];
-  };
   const regen = {
     70: [2, island],
     107: [3, island],

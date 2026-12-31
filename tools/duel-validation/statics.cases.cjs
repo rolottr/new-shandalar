@@ -5,51 +5,41 @@ module.exports = ({
   check,
   cast,
   main,
-  actions,
   activate,
   mana,
   perm,
-  bf,
   shot,
   resolve,
   kind,
-  show,
   tap,
   spell,
-  decision,
   choose,
   pass,
   lands,
-  events,
   until,
   target,
+  no,
+  bear,
+  wall,
+  z,
+  angel,
+  ring,
+  island,
+  swamp,
+  forest,
+  mountain,
+  plains,
+  aura,
+  tapper,
+  orc,
+  shock,
+  dis,
+  rain,
+  sea,
+  life,
+  stats,
+  x,
 }) => {
-  const bear = 'Grizzly Bears',
-    fly = 'Scryb Sprites',
-    wall = 'Wall of Wood',
-    z = 'Scathe Zombies',
-    angel = 'Serra Angel',
-    ring = 'Sol Ring',
-    island = 'Island',
-    swamp = 'Swamp',
-    forest = 'Forest',
-    mountain = 'Mountain',
-    plains = 'Plains',
-    aura = 'Bad Moon',
-    tapper = 'Icy Manipulator',
-    orc = 'Gray Ogre',
-    shock = 'Lightning Bolt',
-    dis = 'Disenchant',
-    rain = 'Stone Rain',
-    sea = 'Underground Sea';
-  const life = async () => {
-    const v = await view();
-    return [v.self.life, v.opponent.life];
-  };
-  const stats = async (name, side) => {
-    const c = await perm(name, side);
-    return [c?.power, c?.toughness];
-  };
   add([24, 90], async ({ name, id }) => {
     const a = id === 24 ? z : 'Pearled Unicorn';
     await setup([a, name, plains, plains], [a, bear], [dis]);

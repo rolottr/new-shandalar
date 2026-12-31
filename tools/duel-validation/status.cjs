@@ -3,6 +3,7 @@ const fs = require('node:fs'),
   ids = new Set();
 for (let f of fs.readdirSync(__dirname).filter((x) => x.endsWith('.cases.cjs')))
   require('./' + f)({
+    ...require('./helpers.cjs')({}),
     lands: (n) => Array(n).fill('Island'),
     add: (list) =>
       list.forEach((id) => {

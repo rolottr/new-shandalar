@@ -46,7 +46,10 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
   );
   p = await ctx.newPage();
   p.setDefaultTimeout(4500);
-  p.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
+  p.on('pageerror', (e) => {
+    console.log('PAGE ERROR', e.message);
+    if (trial) trial.errors.push(e.message);
+  });
   p.on('requestfailed', (r) => {
     if (!r.url().startsWith('data:'))
       console.log(
@@ -91,7 +94,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
     },
   };
   await p.evaluate(
-    async ([cfg, ui, engine, css, full]) => {
+    async ([cfg, ui, engine, css, full, snapshot]) => {
       const { DuelScreen } = await import(ui),
         { AsyncWorkerDuelAdapter } = await import(engine);
       for (let href of css) {
@@ -109,7 +112,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
       window.trace = [];
       window.shots = {};
       window.inputs = [];
-      for (let key of ['newGame', 'act']) {
+      for (let key of ['newGame', 'act', 'restore']) {
         const fn = port[key].bind(port);
         port[key] = async (arg) => {
           let result = await fn(arg);
@@ -122,6 +125,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         port,
         config,
         initialSpeed: 'instant',
+        initialSnapshot: snapshot,
       });
       ds.fullControl = full;
     },
@@ -133,6 +137,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         .filter((s) => s.endsWith('.css') && !s.startsWith('overworld'))
         .map((s) => '/assets/' + s),
       opt.full ?? true,
+      opt.snapshot,
     ],
   );
   await settle();
@@ -201,9 +206,12 @@ async function shot(key) {
       () =>
         [...document.images]
           .filter((x) => x.offsetWidth)
-          .every((x) => x.complete && x.naturalWidth),
+          .every(
+            (x) =>
+              x.complete && x.naturalWidth && x.dataset.artState !== 'loading',
+          ),
       null,
-      { timeout: 3500 },
+      { timeout: 6500 },
     )
     .catch(() => {});
   await wait(65);
@@ -218,6 +226,9 @@ async function shot(key) {
         e.className,
         e.getBoundingClientRect().toJSON(),
       ]),
+      art: [...document.querySelectorAll('img.sh-cface-scan')]
+        .filter((i) => i.offsetWidth)
+        .map((i) => [i.alt, i.dataset.artState, i.naturalWidth]),
       images: [...document.images]
         .filter((x) => x.offsetWidth)
         .map((i) => [i.currentSrc.slice(0, 180), i.naturalWidth]),
@@ -236,7 +247,8 @@ async function tap(s, n = 0) {
   await (desktop ? l.click() : l.tap());
   await settle();
 }
-const pass = () => tap('[data-action=primary]:visible'),
+const pass = () =>
+    tap('[data-action=primary]:visible, [data-action=confirm-damage]:visible'),
   cast = (name) => tap('.sh-hand-card[data-card-name="' + name + '"]'),
   target = (name, n = 0) => tap('.sh-perm[data-card-name="' + name + '"]', n);
 async function until(pred, max = 32) {
@@ -324,15 +336,16 @@ fs.mkdirSync(D, { recursive: true });
 const path = D + '/ledger.json',
   ledger = fs.existsSync(path)
     ? JSON.parse(fs.readFileSync(path))
-    : catalog.map(({ id, name, oracleId, microproseCardId, source }) => ({
-        id,
-        name,
-        oracleId,
-        microproseCardId,
-        source,
+    : catalog.map((card) => ({
+        ...card,
         status: 'pending',
         history: [],
       }));
+if (
+  catalog.length !== ledger.length ||
+  catalog.some((c, i) => ledger[i].oracleId !== c.oracleId)
+)
+  throw Error('Inventory has changed. Use a new RUN name.');
 const flush = () => {
   fs.writeFileSync(path + '.tmp', JSON.stringify(ledger, null, 1));
   fs.renameSync(path + '.tmp', path);
@@ -351,9 +364,51 @@ function check(label, actual, expected) {
   if (!ok) console.log(label, actual, 'expected', expected);
 }
 async function setup(a = [], b = [], hand = h, opt = {}) {
+  if (p) await verifyVisibleState();
   const name = entry.id + '-' + entry.history.length + '-' + trial.files.length;
   trial.files.push(name);
   await start(name, a, b, hand, { oh: h, ...opt });
+}
+async function verifyVisibleState() {
+  const idx = trial.files.length - 1;
+  if (!(await p.evaluate(() => Object.keys(shots).length)))
+    await shot('result');
+  const observed = await p.evaluate(async () => {
+    const live = await port.view('player');
+    const fields = [
+      'turnNumber',
+      'activeSeat',
+      'step',
+      'battlefield',
+      'self',
+      'opponent',
+      'stack',
+      'outcome',
+    ];
+    const mismatches = fields.filter(
+      (k) => JSON.stringify(live[k]) !== JSON.stringify(ds.view[k]),
+    );
+    const artwork = Object.entries(shots).flatMap(([key, s]) =>
+      s.art.map(([name, state, width]) => ({ name, state, width, key })),
+    );
+    return {
+      seed: config.seed,
+      actions: inputs.length,
+      frames: Object.keys(shots),
+      mismatches,
+      loading: artwork.filter((x) => !x.width || x.state === 'loading'),
+      fallback: artwork
+        .filter((x) => x.state === 'fallback')
+        .map((x) => x.name),
+    };
+  });
+  trial.scenarios.push({ file: trial.files[idx], ...observed });
+  check(
+    'UI view matches WASM after scenario ' + (idx + 1),
+    observed.mismatches,
+    [],
+  );
+  check('visible art ready ' + (idx + 1), observed.loading, []);
 }
 const view = () => p.evaluate(() => ds.view),
   decision = () => p.evaluate(() => ds.decision),
@@ -420,15 +475,26 @@ const api = {
   ability,
   page: () => p,
 };
+Object.assign(api, require('./helpers.cjs')(api));
 for (const f of fs
   .readdirSync(__dirname)
   .filter((s) => s.endsWith('.cases.cjs')))
   require('./' + f)(api);
 run(async () => {
+  if (process.env.SAVE_MODE)
+    return require('./saves.cjs')({
+      ...api,
+      start,
+      D,
+      wasm,
+      duelUI,
+      packHash,
+      commit,
+    });
   flush();
   const selected = process.argv.slice(2).length
     ? process.argv.slice(2).map(Number)
-    : [...cases.keys()];
+    : catalog.map((c) => c.id);
   for (let i of selected) {
     entry = ledger[i];
     card = catalog[i];
@@ -450,13 +516,25 @@ run(async () => {
       started: new Date(),
       rules: card.rules,
       files: [],
+      errors: [],
+      scenarios: [],
       checks: [],
     };
     entry.history.push(trial);
     flush();
     try {
       await cases.get(i)(card);
-      if (!trial.checks.length) throw Error('no checks');
+      await verifyVisibleState();
+      if (trial.errors.length)
+        throw Error('Page error: ' + trial.errors.join(', '));
+      if (
+        !trial.checks.some(
+          (c) =>
+            !c.label.startsWith('UI view') &&
+            !c.label.startsWith('visible art'),
+        )
+      )
+        throw Error('no checks');
       entry.status = trial.checks.every((c) => c.ok) ? 'pass' : 'review';
     } catch (e) {
       entry.status = 'blocked';

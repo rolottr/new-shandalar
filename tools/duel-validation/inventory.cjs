@@ -1,6 +1,15 @@
 const fs = require('node:fs'),
   { execFileSync } = require('node:child_process');
 const manifest = require('../../public/data/pack0.manifest.json');
+const historicalIds = new Map(
+  manifest.excludedUncodedAbu.map((c) => [c.name, c.microproseCardId]),
+);
+const campaignIds = manifest.cards.map((c) => c.microproseCardId);
+if (
+  campaignIds.some((n) => !Number.isInteger(n)) ||
+  new Set(campaignIds).size !== manifest.counts.totalUniqueCards
+)
+  throw Error('Missing or repeated campaign IDs');
 const pack = fs
   .readFileSync('public/data/pack0_cards.txt', 'utf8')
   .split('@@@@ ')
@@ -53,6 +62,13 @@ const result = cards.map(
       id,
       name,
       microproseCardId,
+      excludedHistoricalId: historicalIds.get(name),
+      availability:
+        microproseCardId != null
+          ? 'manifest'
+          : historicalIds.has(name)
+            ? 'excluded ABU, pack only'
+            : 'pack only',
       oracleId: current.identifiers.scryfallOracleId,
       scryfallId: current.identifiers.scryfallId,
       bucket,

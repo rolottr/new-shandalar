@@ -15,63 +15,30 @@ module.exports = ({
   kind,
   show,
   tap,
-  spell,
-  decision,
   choose,
   pass,
   lands,
-  events,
   until,
   target,
   pick,
   yes,
   no,
   h,
-  page,
+  bear,
+  island,
+  swamp,
+  forest,
+  mountain,
+  plains,
+  tapper,
+  rock,
+  life,
+  stats,
+  yard,
+  second,
+  mode,
+  hand,
 }) => {
-  const bear = 'Grizzly Bears',
-    fly = 'Scryb Sprites',
-    wall = 'Wall of Wood',
-    z = 'Scathe Zombies',
-    angel = 'Serra Angel',
-    ring = 'Sol Ring',
-    island = 'Island',
-    swamp = 'Swamp',
-    forest = 'Forest',
-    mountain = 'Mountain',
-    plains = 'Plains',
-    aura = 'Bad Moon',
-    tapper = 'Icy Manipulator',
-    orc = 'Gray Ogre',
-    shock = 'Lightning Bolt',
-    dis = 'Disenchant',
-    rain = 'Stone Rain',
-    sea = 'Underground Sea',
-    cm = 'Control Magic',
-    growth = 'Giant Growth',
-    giant = 'Hill Giant',
-    rock = 'Mox Ruby';
-  const life = async () => {
-    const v = await view();
-    return [v.self.life, v.opponent.life];
-  };
-  const stats = async (name, side) => {
-    const c = await perm(name, side);
-    return [c?.power, c?.toughness];
-  };
-  const yard = async (side = 'self') =>
-    (await view())[side].graveyard.map((c) => c.cardName);
-  const modal = async (n = 0) => {
-    await tap('[data-pick-target]:visible', n);
-    if ((await kind()) === 'choose_targets') await pass();
-  };
-  const chooseCard = async (id) => {
-    const d = await decision();
-    const n = d.legalCardIds.indexOf(id);
-    if (n < 0) throw Error('missing choice ' + id);
-    await pick(n);
-  };
-
   const pay = {
     80: [2, plains],
     84: [6, swamp],
