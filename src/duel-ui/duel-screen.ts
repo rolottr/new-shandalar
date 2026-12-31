@@ -1774,7 +1774,6 @@ export class DuelScreen {
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
         <aside class="sh-stone-column stone-frame" aria-label="Card Zoom and Duel Controls">
           ${profile('opponent')}
-          <div class="sh-compact-tools">${duelTools(this.battleLogOpen, !!ante)}</div>
           ${stack.length ? stackDock(stack) : `<div class="sh-zoom-dock" data-left-zoom="true">
             <button type="button" class="sh-zoom-frame stone-inset" data-action="open-zoom" aria-label="Inspect card">
               <div class="sh-zoom-face" data-left-zoom-host="true" aria-label="${escapeHtml(this.activeZoom?.cardName ?? 'Card Preview')}"></div>
@@ -1789,13 +1788,10 @@ export class DuelScreen {
           </div>
         </aside>
 
-        <!-- RIGHT MAIN PLAYFIELD: REAL 1997 MICROPROSE PLAYMAT -->
-        <section class="sh-tabletop" aria-label="Shandalar Duel Tabletop">
-          <!-- Phone-only compact beveled marble top bar (hidden on Desktop/Fold) -->
-          <header class="sh-phone-topbar stone-frame">
+        <header class="sh-duel-header">
+          <div class="sh-phone-topbar stone-frame">
             ${profile('opponent')}
-            ${duelTools(this.battleLogOpen, !!ante)}
-          </header>
+          </div>
 
           <!-- Subtle classic tabletop turn & rule strip -->
           <div class="sh-felt-status-bar">
@@ -1809,9 +1805,11 @@ export class DuelScreen {
             </div>
             ${stack.length ? stackSummary(stack) : ''}
             ${ruleSummary ? '<button type="button" class="sh-bevel-btn sh-rule-button" data-open-panel="rules" aria-haspopup="dialog">Rules</button>' : ''}
-            ${duelTools(this.battleLogOpen, !!ante)}
           </div>
+          ${duelTools(this.battleLogOpen, !!ante)}
+        </header>
 
+        <section class="sh-tabletop" aria-label="Shandalar Duel Tabletop">
           <!-- Playmat Battlefield Grid -->
           <div class="sh-felt-arena">
             ${this.battleLogOpen ? this.renderBattleLogHtml() : ''}

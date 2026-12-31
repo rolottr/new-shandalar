@@ -104,7 +104,7 @@
 }
 
 /* Subtle damped hit-shake */
-.sh-duel-shell.sh-hit-shake {
+.sh-duel-shell.sh-hit-shake :is(.sh-stone-column, .sh-tabletop) {
   animation: sh-damped-shake 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes sh-damped-shake {
@@ -352,6 +352,8 @@
 .sh-1997-layout {
   display: grid;
   grid-template-columns: 282px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "sidebar header" "sidebar table";
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -360,6 +362,7 @@
 
 /* LEFT VERTICAL CARVED-MARBLE COLUMN (Real 1997 5-color face_{white,blue,black,red,green}.png marble!) */
 .sh-stone-column {
+  grid-area: sidebar;
   position: relative;
   z-index: 22;
   display: flex;
@@ -696,6 +699,7 @@
    ========================================================================== */
 
 .sh-tabletop {
+  grid-area: table;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -869,6 +873,13 @@
 }
 
 /* Clean Top Turn / Rule Strip on Felt */
+.sh-duel-header {
+  grid-area: header;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: #100f0c;
+  box-shadow: inset 0 -2px var(--turn-light);
+}
 .sh-felt-status-bar {
   position: relative;
   z-index: 20;
@@ -1114,15 +1125,13 @@
   background: #4a321d;
 }
 .sh-duel-tools {
+  grid-area: 1 / 2;
   display: flex;
-  flex: none;
-  gap: 2px;
-  margin-left: auto;
+  align-items: start;
 }
 .sh-duel-tools .sh-bevel-btn {
-  width: 36px;
-  min-width: 36px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   background: transparent;
   border-color: transparent;
@@ -1132,16 +1141,8 @@
   outline: 2px solid #fff2a6;
   outline-offset: -2px;
 }
-@media (pointer: coarse) {
-  .sh-duel-tools .sh-bevel-btn {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
 @media (max-width: 600px) {
-  .sh-felt-status-bar .sh-duel-tools { display: none; }
   .sh-profile-box { flex: 1 1 235px; min-width: 0; }
-  .sh-duel-root .sh-phone-topbar .sh-duel-tools button { padding: 0; }
 }
 .sh-wait-notice {
   color: #d6c59c;
@@ -2259,6 +2260,10 @@
   .sh-profile-name { font-size: 16px; }
 }
 
+@media (max-width: 809px) {
+  .sh-1997-layout { grid-template-areas: "header header" "sidebar table"; }
+}
+
 /* ==========================================================================
    Phone Portrait (<= 600px, e.g. 390×844)
    Full-width Green-Felt Tabletop + compact beveled stone top/bottom bars,
@@ -2273,6 +2278,7 @@
   }
   .sh-1997-layout {
     grid-template-columns: 1fr;
+    grid-template-areas: "header" "table";
   }
   .sh-stone-column {
     display: none;
@@ -2300,6 +2306,7 @@
     background-repeat: no-repeat, no-repeat;
   }
   .sh-felt-status-bar {
+    grid-column: 1 / -1;
     padding: 0 6px;
     font-size: 0.72rem;
     gap: 4px;
@@ -2332,7 +2339,7 @@
     flex-shrink: 0;
   }
   .sh-phone-playerbar .sh-bevel-btn,
-  .sh-phone-topbar .sh-bevel-btn {
+  .sh-duel-tools .sh-bevel-btn {
     min-width: 44px;
     min-height: 30px;
     padding: 3px 9px;
@@ -2397,7 +2404,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-duel-shell.sh-hit-shake,
+  .sh-duel-shell.sh-hit-shake :is(.sh-stone-column, .sh-tabletop),
   .sh-loading-sigil,
   .sh-dmg-floater {
     animation: none !important;
@@ -2491,12 +2498,6 @@
 }
 @media (min-width: 601px) and (max-width: 1079px) and (min-height: 660px) {
   .sh-duel-root { --perm-limit: 119px; --land-limit: 104px; }
-}
-.sh-compact-tools { display: none; }
-@media (min-width: 601px) and (max-width: 809px) {
-  .sh-felt-status-bar .sh-duel-tools { display: none; }
-  .sh-compact-tools { display: flex; flex: none; }
-  .sh-compact-tools .sh-duel-tools { margin-inline: auto; }
 }
 .sh-duel-root :is(.sh-bevel-btn--done, .sh-phone-primary-btn, .sh-stack-list, .sh-combat-count,
   .sh-stack-summary, .sh-phase-turn, .sh-x-display, .sh-stack-entry small, .sh-stack-row small) {

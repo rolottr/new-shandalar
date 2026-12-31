@@ -235,8 +235,6 @@
     scrollbar-width: none;
   }
   .sh-profile-body .sh-arzakon-readout { display: none; }
-  .sh-duel-root .sh-duel-tools { gap: 0; }
-  .sh-duel-root .sh-duel-tools button { width: 44px; height: 44px; }
 }
 @media (max-width: 600px) {
   .sh-profile-box { container: profile / inline-size; }
