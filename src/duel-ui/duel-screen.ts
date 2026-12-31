@@ -906,20 +906,25 @@ export class DuelScreen {
         this.pauseMenuOpen = true;
         this.menuOpenedAt = performance.now();
       }
-      const casualties = new Map<ObjectId, HTMLElement>();
+      // renderStep disposes the old face handles, including their loaded images.
+      // Capture only the departing artwork before the board is rebuilt.
+      const casualties = new Map<ObjectId, { face: HTMLElement; tapped: boolean }>();
       for (const ev of result.events) {
         if (ev.type !== 'damage_dealt' || !prevPermIds.has(ev.targetId) ||
             this.view?.battlefield.some(card => card.objectId === ev.targetId)) continue;
         const card = this.boardShell.querySelector<HTMLElement>(`.sh-lane [data-object-id="${CSS.escape(ev.targetId)}"]`);
-        if (card) casualties.set(ev.targetId, card);
+        const face = card?.querySelector<HTMLElement>('.sh-cface-root');
+        if (card && face) casualties.set(ev.targetId, {
+          face: face.cloneNode(true) as HTMLElement, tapped: card.classList.contains('is-tapped'),
+        });
       }
       this.renderStep(result.events);
       const frameAfter = frameBattlefield(this.root);
       this.vfx.frame(frameAfter);
       const positions = new Map(frameBefore.byObjectId);
-      for (const [id, card] of casualties) {
+      for (const [id, { face, tapped }] of casualties) {
         const old = positions.get(id);
-        if (old) positions.set(id, this.vfx.depart(card, old));
+        if (old) positions.set(id, this.vfx.depart(face, tapped, old));
       }
       this.triggerEventJuice(result.events, { ...frameBefore, byObjectId: positions }, frameAfter, priorStack, prevHandRect);
 

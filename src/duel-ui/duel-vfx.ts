@@ -247,10 +247,8 @@ export class DuelVfxLayer {
 
   // Keep only the rendered face of a casualty through contact.
   // The actual slot and all its interaction targets leave with the engine step.
-  depart(card: HTMLElement, rect: LocalRect) {
+  depart(face: HTMLElement, tapped: boolean, rect: LocalRect) {
     if (!this.scale) return rect;
-    const face = card.querySelector('.sh-cface-root');
-    if (!face) return rect;
     // A surviving neighbour can recenter into the vacated slot. Settle
     // beside it during the wind-up and aim both strikes at that position.
     const lane = this.masks.filter(r => r.y < rect.y + rect.height && r.y + r.height > rect.y);
@@ -263,11 +261,10 @@ export class DuelVfxLayer {
     const shell = document.createElement('div');
     shell.className = 'sh-fallen';
     shell.style.cssText = `left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
-    const copy = face.cloneNode(true) as HTMLElement;
-    if (card.classList.contains('is-tapped')) {
-      copy.style.cssText = `width:${rect.height}px;height:${rect.width}px;transform-origin:top left;transform:translateX(${rect.width}px) rotate(90deg)`;
+    if (tapped) {
+      face.style.cssText = `width:${rect.height}px;height:${rect.width}px;transform-origin:top left;transform:translateX(${rect.width}px) rotate(90deg)`;
     }
-    shell.append(copy);
+    shell.append(face);
     this.departing.append(shell);
     const animation = this.animate(shell, [
       { offset: 0, opacity: 1, transform: `translateX(${-dx}px)` },
