@@ -1,6 +1,7 @@
 import { CanvasSource, Rectangle, Texture } from 'pixi.js';
 import { loadPixelImage } from '../shandalar1997-sprites.ts';
 import { prepareMaterials } from './ground.ts';
+import { landmarkCrops, landmarkDensity } from './landmark-crops.ts';
 import swamp from './swamp.webp?inline';
 import materials from './materials.webp';
 import groves from './groves.webp';
@@ -75,8 +76,9 @@ export function landmarkTexture(
   sources: Map<string, CanvasSource>,
   sheet: string,
   frame: number,
+  variant?: number,
 ): Texture | null {
-  const index = frames[sheet]?.[frame];
+  const index = variant ?? frames[sheet]?.[frame];
   if (index === undefined) return null;
   let source = sources.get('landmarks');
   if (!source) {
@@ -84,12 +86,16 @@ export function landmarkTexture(
     canvas.width = atlas.naturalWidth;
     canvas.height = atlas.naturalHeight;
     canvas.getContext('2d')!.drawImage(atlas, 0, 0);
-    source = new CanvasSource({ resource: canvas, resolution: 1.6, scaleMode: 'linear' });
+    source = new CanvasSource({ resource: canvas, resolution: landmarkDensity, scaleMode: 'linear' });
     sources.set('landmarks', source);
   }
-  const cell = 160;
+  // Restore the transparent margins in sprite space so bounds and anchors stay fixed.
+  const [x, y, w, h, dx, dy] = landmarkCrops[index];
+  const d = landmarkDensity;
   return new Texture({
     source,
-    frame: new Rectangle((index % 8) * cell, Math.floor(index / 8) * cell, cell, cell),
+    frame: new Rectangle(x / d, y / d, w / d, h / d),
+    orig: new Rectangle(0, 0, 160, 160),
+    trim: new Rectangle(dx / d, dy / d, w / d, h / d),
   });
 }
