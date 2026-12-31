@@ -249,14 +249,25 @@ export class DuelVfxLayer {
   // The actual slot and all its interaction targets leave with the engine step.
   depart(face: HTMLElement, tapped: boolean, rect: LocalRect) {
     if (!this.scale) return rect;
-    // A surviving neighbour can recenter into the vacated slot. Settle
-    // beside it during the wind-up and aim both strikes at that position.
-    const lane = this.masks.filter(r => r.y < rect.y + rect.height && r.y + r.height > rect.y);
-    const shifts = lane.flatMap(r => [r.x - rect.width - 8 - rect.x, r.x + r.width + 8 - rect.x]);
-    const dx = [0, ...shifts.sort((a, b) => Math.abs(a) - Math.abs(b))].find(d =>
-      Math.abs(d) <= rect.width && rect.x + d >= 0 && rect.x + d + rect.width <= this.host.clientWidth &&
-      lane.every(r => rect.x + d + rect.width <= r.x || rect.x + d >= r.x + r.width)) ?? 0;
-    rect = { ...rect, x: rect.x + dx, cx: rect.cx + dx };
+    // The remaining lane can recenter horizontally, or the lands can
+    // expand vertically when the last creature dies. Reserve a clear slot.
+    const old = rect;
+    const column = this.masks.filter(r => r.x < rect.x + rect.width && r.x + r.width > rect.x);
+    const top = Math.max(0, ...column.filter(r => r.cy < rect.cy).map(r => r.y + r.height + 16));
+    const bottom = Math.min(this.host.clientHeight, ...column.filter(r => r.cy >= rect.cy).map(r => r.y - 16));
+    if (bottom - top >= rect.height * 0.68) {
+      const height = Math.min(rect.height, bottom - top);
+      const width = rect.width * height / rect.height;
+      const y = Math.max(top, Math.min(bottom - height, rect.cy - height / 2));
+      rect = { ...rect, x: rect.cx - width / 2, y, cy: y + height / 2, width, height };
+    } else {
+      const lane = this.masks.filter(r => r.y < rect.y + rect.height && r.y + r.height > rect.y);
+      const gaps = lane.flatMap(r => [r.x - rect.width - 10, r.x + r.width + 10]);
+      const x = gaps.sort((a, b) => Math.abs(a - rect.x) - Math.abs(b - rect.x)).find(u =>
+        Math.abs(u - rect.x) < 2 * rect.width && u >= 0 && u + rect.width <= this.host.clientWidth &&
+        lane.every(r => u + rect.width <= r.x || u >= r.x + r.width));
+      if (x != null) rect = { ...rect, x, cx: x + rect.width / 2 };
+    }
     this.masks = [...this.masks, rect];
     const shell = document.createElement('div');
     shell.className = 'sh-fallen';
@@ -267,7 +278,8 @@ export class DuelVfxLayer {
     shell.append(face);
     this.departing.append(shell);
     const animation = this.animate(shell, [
-      { offset: 0, opacity: 1, transform: `translateX(${-dx}px)` },
+      { offset: 0, opacity: 1, transform:
+        `translate(${old.cx - rect.cx}px, ${old.cy - rect.cy}px) scale(${old.width / rect.width})` },
       { offset: 0.18, opacity: 1, transform: 'none' },
       { offset: hitTime / strikeTime, opacity: 1, transform: 'none' },
       { offset: 0.53, opacity: 1, transform: 'scale(.94) rotate(-4deg)' },
