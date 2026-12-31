@@ -283,8 +283,14 @@ impl Game {
                         && def.enchant().is_some_and(|v| v.names_zone(Zone::Graveyard)) => Some(id),
                     _ => None,
                 };
-                let opts = MoveOpts { controller: Some(item.controller), kicked: item.kicked, x: item.x, carry, face: self.enter_as_from_stack(card), aura_target, ..MoveOpts::default() };
+                let opts = MoveOpts { controller: Some(item.controller), kicked: item.kicked, x: item.x, carry, face: self.enter_as_from_stack(card), aura_target: if self.legacy_card_rules { None } else { aura_target }, ..MoveOpts::default() };
                 let new_id = self.move_object(card, Zone::Battlefield, opts);
+                if self.legacy_card_rules {
+                    if let (Some(to), Some(card)) = (aura_target, new_id.filter(|&id| self.is_on_battlefield(id))) {
+                        self.obj_mut(card).attached_to = Some(to);
+                        self.emit(Event::Attached { card, to });
+                    }
+                }
                 if let (Some(Target::Player(p)), Some(new_id)) = (target, new_id) {
                     if self.is_on_battlefield(new_id) && !self.player(p).lost {
                         self.attach_to_player(new_id, p);

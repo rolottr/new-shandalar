@@ -321,7 +321,7 @@ impl ReplacementDef {
             }
             // Clone 等用 R:Moved 写的自身进场复制与 ETBReplacement:Copy 相同，须在进场前选，
             // 不能先包装成普通的「你可以」，否则候选里会有正在进场的自己（707.5）。
-            let entry_clone = updated
+            let entry_clone = !p.flag("LegacyEntryCopy") && updated
                 && condition.is_none()
                 && matches!(&event, ReplEvent::Moved { origin: None, destination: Some(d), valid: Some(v) }
                     if d == &[Zone::Battlefield] && v == &ValidExpr::self_only())

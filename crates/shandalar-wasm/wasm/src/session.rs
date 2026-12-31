@@ -53,8 +53,18 @@ impl CardPack {
     }
 
     pub fn build_db(&self) -> CardDb {
-        let mut db = CardDb::from_texts(self.scripts.iter().map(String::as_str));
-        for (name, text) in &self.tokens {
+        self.build_replay_db(false)
+    }
+
+    fn build_replay_db(&self, legacy: bool) -> CardDb {
+        // Snapshots contain actions, not the board. Only pre-patch duels
+        // use the old definitions, including on subsequent saves.
+        let mut overrides = CardPack::default();
+        if legacy {
+            overrides.load(include_str!("replay-pre-card-fixes.txt"));
+        }
+        let mut db = CardDb::from_texts(self.scripts.iter().chain(&overrides.scripts).map(String::as_str));
+        for (name, text) in self.tokens.iter().chain(&overrides.tokens) {
             db.add_token_script(name, text);
         }
         db
@@ -88,6 +98,8 @@ struct CheckpointState {
 struct SerializedSnapshotPayload {
     version: u32,
     #[serde(default)]
+    card_rules_version: u32,
+    #[serde(default)]
     legacy_action_count: usize,
     config: DuelConfigDto,
     history: Vec<(u8, Action)>,
@@ -95,6 +107,7 @@ struct SerializedSnapshotPayload {
 }
 
 pub struct DuelSession {
+    legacy_card_rules: bool,
     legacy_action_count: usize,
     game: Option<Game>,
     config: Option<DuelConfigDto>,
@@ -110,6 +123,7 @@ pub struct DuelSession {
 impl Default for DuelSession {
     fn default() -> Self {
         Self {
+            legacy_card_rules: false,
             legacy_action_count: 0,
             game: None,
             config: None,
@@ -145,12 +159,13 @@ impl DuelSession {
             })
     }
 
-    fn build_game_from_config(pack: &CardPack, cfg: &DuelConfigDto, observe: bool) -> Result<(Game, Vec<mtg_engine::Event>), String> {
-        let mut db = pack.build_db();
+    fn build_game_from_config(pack: &CardPack, cfg: &DuelConfigDto, observe: bool, legacy_card_rules: bool) -> Result<(Game, Vec<mtg_engine::Event>), String> {
+        let mut db = pack.build_replay_db(legacy_card_rules);
         let seed_u64 = cfg.seed.to_u64();
         let mut g = Game::new(2, seed_u64);
 
         // Apply Shandalar / DuelRulesConfig hooks
+        g.legacy_card_rules = legacy_card_rules;
         g.mana_burn = cfg.rules.mana_burn;
         g.ante_enabled = cfg.rules.ante_enabled;
         g.first_player_skips_draw = cfg.rules.first_player_skips_draw;
@@ -278,9 +293,10 @@ impl DuelSession {
     }
 
     pub fn new_game(&mut self, pack: &CardPack, cfg: DuelConfigDto) -> StepResultDto {
-        match Self::build_game_from_config(pack, &cfg, true) {
+        match Self::build_game_from_config(pack, &cfg, true, false) {
             Ok((mut g, raw_events)) => {
                 self.history.clear();
+                self.legacy_card_rules = false;
                 self.legacy_action_count = 0;
                 self.pending_interaction = None;
                 self.checkpoints.clear();
@@ -420,6 +436,7 @@ impl DuelSession {
         let cfg = self.config.as_ref().ok_or_else(|| "No active game".to_string())?;
         let payload = SerializedSnapshotPayload {
             version: 2,
+            card_rules_version: u32::from(!self.legacy_card_rules),
             legacy_action_count: self.legacy_action_count,
             config: cfg.clone(),
             history: self.history.iter().map(|(p, a)| (p.0, a.clone())).collect(),
@@ -438,7 +455,12 @@ impl DuelSession {
             2 if payload.legacy_action_count <= payload.history.len() => payload.legacy_action_count,
             _ => return Err("Invalid or unsupported duel snapshot version".into()),
         };
-        let (mut g, raw_start) = Self::build_game_from_config(pack, &payload.config, false)?;
+        let legacy_card_rules = match payload.card_rules_version {
+            0 => true,
+            1 => false,
+            _ => return Err("Unsupported card rules version".into()),
+        };
+        let (mut g, raw_start) = Self::build_game_from_config(pack, &payload.config, false, legacy_card_rules)?;
         let arzakon = payload.config.rules.arzakon_banishment_mode.unwrap_or(false);
         let mut seq = 1u64;
         let mut opp_lost = 0i32;
@@ -488,6 +510,7 @@ impl DuelSession {
         self.game = Some(g);
         self.config = Some(payload.config);
         self.history = history;
+        self.legacy_card_rules = legacy_card_rules;
         self.legacy_action_count = legacy_action_count;
         self.pending_interaction = pending;
         self.checkpoints.clear();

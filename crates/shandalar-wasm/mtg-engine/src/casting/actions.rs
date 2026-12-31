@@ -1486,7 +1486,7 @@ impl Game {
             CostPart::SubCounterX { kind } => Some(o.counters.get(kind).copied().unwrap_or(0)),
             _ => None,
         }).min().unwrap_or(0);
-        if counter_limit > 0 {
+        if counter_limit > 0 && !self.legacy_card_rules {
             let question = Decision::PickNumber {
                 player, source: Some(source), purpose: crate::decision::Purpose::ChooseNumber,
                 min: 0, max: counter_limit,

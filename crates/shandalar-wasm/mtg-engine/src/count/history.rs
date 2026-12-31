@@ -105,6 +105,7 @@ pub struct CntState {
 
 impl Game {
     pub(crate) fn count_lands_before_untap(&mut self) {
+        if self.legacy_card_rules { return; }
         self.cnt.untapped_lands_at_start = self.permanents_of(self.active).into_iter()
             .filter(|&id| !self.obj(id).tapped && self.chars(id).is(CardType::Land))
             .count() as i32;
@@ -155,6 +156,12 @@ impl Game {
                 // 施放记录只留最近几个回合（「从你上一回合开始」最多回看一轮）
                 let keep = turn.saturating_sub(self.players.len() as u32 * 2);
                 c.cast_log.retain(|(t, ..)| *t >= keep);
+            }
+            Event::StepBegan { step: Step::Cleanup, .. } if self.legacy_card_rules => {
+                let next = self.next_alive_after(self.active);
+                self.cnt.untapped_lands_at_start = self.permanents_of(next).into_iter()
+                    .filter(|&id| !self.obj(id).tapped && self.chars(id).is(CardType::Land))
+                    .count() as i32;
             }
             Event::StepBegan { step: Step::End, .. } => self.cnt.end_steps += 1,
             Event::StepBegan { step: Step::Upkeep, .. } => self.cnt.upkeeps += 1,

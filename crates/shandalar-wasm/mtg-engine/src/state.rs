@@ -497,6 +497,7 @@ pub struct Game {
     pub(crate) mid: crate::suspend::MidState,
     /// Shandalar / DuelRulesConfig hooks
     pub mana_burn: bool,
+    pub legacy_card_rules: bool,
     pub(crate) replaying_v1_cast: bool,
     /// Optional presentation frames. Off during replay and AI search.
     pub automatic_steps: Option<Vec<Game>>,
@@ -630,6 +631,7 @@ impl Game {
             cnt: Default::default(),
             mid: Default::default(),
             mana_burn: false,
+            legacy_card_rules: false,
             replaying_v1_cast: false,
             automatic_steps: None,
             entered_automatic_step: false,
