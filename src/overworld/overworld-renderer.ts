@@ -40,6 +40,7 @@ import {
   vectorToDir8,
 } from './shandalar1997-sprites.ts';
 import { TILE_SIZE, type TerrainType, type WorldMapData } from './worldgen.ts';
+import { landmarkVariants } from './painted-world/landmark-crops.ts';
 
 export type TargetingMode =
   | null
@@ -673,13 +674,16 @@ export class OverworldRenderer {
     sheetName: string,
     frameIdx: number,
     useFullCell = false,
+    variant?: number,
   ): Texture | null {
-    const key = `${sheetName}:${frameIdx}:${useFullCell ? 1 : 0}`;
+    const key = variant === undefined
+      ? `${sheetName}:${frameIdx}:${useFullCell ? 1 : 0}`
+      : `landmark:${variant}`;
     const cached = this.frameTextureCache.get(key);
     if (cached) return cached;
 
     const atlas = this.sheetImages.get('landmarks');
-    const painted = atlas && landmarkTexture(atlas, this.sheetSources, sheetName, frameIdx);
+    const painted = atlas && landmarkTexture(atlas, this.sheetSources, sheetName, frameIdx, variant);
     if (painted) {
       this.frameTextureCache.set(key, painted);
       return painted;
@@ -1508,7 +1512,8 @@ export class OverworldRenderer {
       const isoX = Math.round(lm.worldX * ISO_SCALE);
       const isoY = Math.round(lm.worldY * ISO_SCALE);
       const spec = getLandmark1997Sprite(lm.kind, lm.color, lm.id, false);
-      const tex = this.getSpriteFrameTexture(spec.sheet, spec.frame, false);
+      const variant = landmarkVariants.get(`${spec.sheet}:${spec.frame}:${lm.name}`);
+      const tex = this.getSpriteFrameTexture(spec.sheet, spec.frame, false, variant);
 
       const container = new Container();
       container.x = isoX;
