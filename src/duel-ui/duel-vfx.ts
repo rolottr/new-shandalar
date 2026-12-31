@@ -338,8 +338,9 @@ export class DuelVfxLayer {
       : kind === 'mana_burn' ? `-${amount} BURN` : `-${amount}`;
     const pad = kind === 'prevented' || kind === 'mana_burn' ? 58 : 25;
     badge.style.left = `${Math.max(pad, Math.min(this.host.clientWidth - pad, target.cx))}px`;
-    const above = target.y > 55;
-    badge.style.top = `${above ? target.y - 13 : target.y + target.height + 32}px`;
+    // Keep the opponent's life globe and phone turn strip visible.
+    const top = target.y > 55 ? target.y - 23 : target.y + target.height + 88;
+    badge.style.top = `${top}px`;
     badge.style.animationDuration = `${740 * this.scale}ms`;
     badge.style.animationDelay = `${(strike ? hitTime : 0) * this.scale}ms`;
     badge.addEventListener('animationend', () => badge.remove(), { once: true });

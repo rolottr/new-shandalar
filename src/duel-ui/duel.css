@@ -145,7 +145,7 @@
   border-radius: 2px;
   border: 1px solid #18130d;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
-  animation: sh-float-up 740ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: sh-float-up 740ms ease-out both;
 }
 .sh-dmg-floater.is-heavy { font-size: 1.5rem; }
 .sh-dmg-floater--damage { color: #ff7a5c; background: rgba(42, 10, 7, 0.9); border-color: #d95238; }
@@ -155,7 +155,8 @@
 @keyframes sh-float-up {
   0% { opacity: 0; transform: translate(-50%, -25%) scale(0.8); }
   20% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); }
-  100% { opacity: 0; transform: translate(-50%, -135%) scale(0.96); }
+  62% { opacity: 1; transform: translate(-50%, -70%); }
+  100% { opacity: 0; transform: translate(-50%, -105%) scale(0.96); }
 }
 
 /* ==========================================================================
