@@ -134,3 +134,59 @@
   background-position: center, center, center 40%;
   background-size: cover;
 }
+
+/* A gust sheds leaves from the framing branches onto the market paving. */
+@media (prefers-reduced-motion: no-preference) {
+  .s97-town-viewport-vignette {
+    overflow: hidden;
+    container-type: size;
+  }
+
+  .s97-town-viewport-vignette i {
+    position: absolute;
+    top: 3%;
+    left: 3%;
+    width: clamp(7px, 1.2cqw, 15px);
+    aspect-ratio: 1.85;
+    background: linear-gradient(165deg, #edc368 40%, #aa6527 51%, #734116);
+    border-radius: 95% 0 95% 0;
+    animation: market-leaf 8s linear infinite -3s;
+  }
+
+  .s97-town-viewport-vignette i:nth-child(2) { left: 14%; animation-delay: -7.3s; }
+  .s97-town-viewport-vignette i:nth-child(3) { left: 76%; animation-delay: -5.8s; }
+  .s97-town-viewport-vignette i:nth-child(4) { left: 65%; animation-delay: -1s; }
+  .s97-town-viewport-vignette i:nth-child(5) { left: 7%; animation-delay: -2.2s; }
+  .s97-town-viewport-vignette i:nth-child(even) {
+    background: linear-gradient(160deg, #d6dd70 40%, #798532 50%, #43502b);
+    animation-duration: 10.5s;
+  }
+
+  [data-town-color="B"] .s97-town-viewport-vignette i {
+    top: 87%;
+    background: transparent;
+    border-radius: 50%;
+    border: 1px solid #f1d8ae;
+    animation-name: market-rain;
+    animation-duration: 2.9s;
+  }
+}
+
+@keyframes market-leaf {
+  0% { opacity: 0; transform: translate(0, 0) rotate(25deg); }
+  8% { opacity: 1; }
+  18% { transform: translate(8cqw, 18cqh) rotate(138deg) scaleY(.42); }
+  32% { transform: translate(4cqw, 39cqh) rotate(270deg); }
+  45% { transform: translate(12cqw, 48cqh) rotate(370deg) scaleY(.25); }
+  61% { transform: translate(10cqw, 72cqh) rotate(570deg); }
+  72% { transform: translate(15cqw, 87cqh) rotate(690deg) scaleY(.45); }
+  75% { transform: translate(16cqw, 85cqh) rotate(725deg); }
+  80% { opacity: .9; transform: translate(17cqw, 88cqh) rotate(750deg) scaleY(.6); }
+  95%, 100% { opacity: 0; transform: translate(17cqw, 88cqh) rotate(750deg) scaleY(.6); }
+}
+
+@keyframes market-rain {
+  0% { opacity: 0; transform: scale(.2, .15); }
+  8% { opacity: .85; }
+  37%, 100% { opacity: 0; transform: scale(2.8, 1.2); }
+}

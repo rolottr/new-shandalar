@@ -402,7 +402,7 @@ export class DuelScreen {
     options.container.innerHTML = '';
     options.container.appendChild(this.root);
 
-    this.vfx = new DuelVfxLayer(this.root, this.boardShell);
+    this.vfx = new DuelVfxLayer(this.root);
     this.vfx.setSpeedMode(this.speedMode);
     this.mobileZoomModal = new CardInspectorPopover(this.root, {
       onVisibilityChange: () => {
@@ -862,8 +862,9 @@ export class DuelScreen {
 
     if (choice.kind === 'mulligan' && choice.keep) this.keepState = 'pending';
     const frameBefore = frameBattlefield(this.root);
+    const priorStack = this.view?.stack ?? [];
     const prevPermIds = new Set(this.view?.battlefield.map((p) => p.objectId) ?? []);
-    const prevHandSourceId =
+    const prevHandSourceId = this.decision?.kind === 'choose_targets' ? this.decision.sourceId :
       choice.kind === 'priority' && this.decision?.kind === 'priority'
         ? this.decision.legalActions.find((a) => a.actionId === choice.actionId)?.sourceId ?? null
         : null;
@@ -906,7 +907,8 @@ export class DuelScreen {
       }
       this.renderStep(result.events);
       const frameAfter = frameBattlefield(this.root);
-      this.triggerEventJuice(result.events, frameBefore, frameAfter);
+      this.vfx.frame(frameAfter);
+      this.triggerEventJuice(result.events, frameBefore, frameAfter, priorStack, prevHandRect);
 
       // Juicy card flight from hand -> newly entered battlefield slot
       if (this.view) {
@@ -915,6 +917,7 @@ export class DuelScreen {
           const toRect = frameAfter.byObjectId.get(p.objectId);
           const fromRect =
             frameBefore.byObjectId.get(p.objectId) ??
+            (priorStack.some(item => item.cardName === p.cardName && item.controller === p.controller) ? frameBefore.stackOrigin : null) ??
             (p.controller === 'player' ? prevHandRect : frameBefore.opponentAvatar);
           if (fromRect && toRect) {
             const el = this.boardShell.querySelector<HTMLElement>(
@@ -1195,6 +1198,8 @@ export class DuelScreen {
     events: readonly DuelEvent[],
     before: ReturnType<typeof frameBattlefield>,
     after: ReturnType<typeof frameBattlefield>,
+    priorStack: readonly ObservableStackItem[],
+    handSource: LocalRect | null,
   ): void {
     const resolveRect = (id: ObjectId | SeatId): LocalRect | null => {
       if (id === 'player') return after.playerAvatar ?? before.playerAvatar;
@@ -1219,11 +1224,11 @@ export class DuelScreen {
         case 'spell_cast': {
           const entry = cardArtLoader.getEntry(ev.cardName);
           const color: ManaSymbol = entry?.colors[0] ?? 'C';
-          const from = resolveRect(ev.objectId) ?? resolveRect(ev.caster);
-          const to = ev.targets[0]
-            ? resolveRect(ev.targets[0])
-            : after.stackOrigin ?? resolveRect(ev.caster === 'player' ? 'opponent' : 'player');
-          if (from && to) this.vfx.playSpellProjectile(from, to, color);
+          const from = before.byObjectId.get(ev.objectId)
+            ?? (ev.caster === 'player' ? handSource : null) ?? resolveRect(ev.caster);
+          const to = after.byObjectId.get(ev.objectId) ?? after.stackOrigin ??
+            (ev.targets[0] ? resolveRect(ev.targets[0]) : null);
+          if (from && to) this.vfx.playCast(ev.objectId, from, to, color);
           this.playSpellSfx(color);
           break;
         }
@@ -1232,28 +1237,38 @@ export class DuelScreen {
             const rect = resolveRect(ev.stackObjectId) ?? before.stackOrigin;
             if (rect) this.vfx.playCounterspellShatter(rect);
             this.playSfx('counterspell');
+          } else if (!ev.fizzled) {
+            const item = priorStack.find(s => s.objectId === ev.stackObjectId);
+            const from = before.byObjectId.get(ev.stackObjectId) ?? before.stackOrigin;
+            if (from && item) {
+              const color = cardArtLoader.getEntry(item.cardName)?.colors[0] ?? 'C';
+              for (const id of item.targets) {
+                if (events.some(e => e.type === 'damage_dealt' && e.targetId === id)) continue;
+                const to = resolveRect(id);
+                if (to) this.vfx.playStrike(from, to, color, false, item.objectId);
+              }
+            }
           }
           break;
         }
         case 'damage_dealt': {
           const to = resolveRect(ev.targetId);
-          const from = resolveRect(ev.sourceId);
-          if (ev.isCombat && from && to) {
-            this.vfx.playCombatClash(from, to);
-            const atkPerm = this.view?.battlefield.find((p) => p.objectId === ev.sourceId);
-            const atkEl = this.boardShell.querySelector<HTMLElement>(
-              `.sh-lane [data-object-id="${ev.sourceId}"]`,
-            );
-            if (atkEl) {
-              this.vfx.playCombatLunge(atkEl, atkPerm ? atkPerm.controller === 'player' : true);
+          const source = priorStack.find(s => s.objectId === ev.sourceId || s.sourceId === ev.sourceId);
+          const from = resolveRect(ev.sourceId) ?? (source ? before.stackOrigin : null);
+          const strike = !!from && !!to && ev.sourceId !== ev.targetId;
+          if (strike) {
+            const perm = this.view?.battlefield.find(p => p.objectId === ev.sourceId);
+            const color = source ? cardArtLoader.getEntry(source.cardName)?.colors[0] : perm?.colors[0];
+            this.vfx.playStrike(from, to, ev.isCombat ? 'R' : color ?? 'C', ev.isCombat, source?.objectId);
+            if (ev.isCombat) {
+              const attacker = this.boardShell.querySelector<HTMLElement>(
+                `.sh-lane [data-object-id="${ev.sourceId}"]`,
+              );
+              if (attacker) this.vfx.playCombatLunge(attacker, from, to);
+              this.playSfx('swordClash');
             }
-            this.playSfx('swordClash');
-          } else if (from && to && ev.sourceId !== ev.targetId) {
-            const perm = this.view?.battlefield.find((p) => p.objectId === ev.sourceId);
-            const col: ManaSymbol = perm?.colors[0] ?? 'R';
-            this.vfx.playSpellProjectile(from, to, col);
           }
-          if (to) this.vfx.playFloatingNumber(to, ev.amount, 'damage');
+          if (to) this.vfx.playFloatingNumber(to, ev.amount, 'damage', strike);
           if (ev.targetId === 'player' || ev.targetId === 'opponent') {
             this.playSfx('playerHurt');
           }
@@ -4130,6 +4145,7 @@ export class DuelScreen {
       return;
     }
     const frame = frameBattlefield(this.root);
+    this.vfx.frame(frame);
     const w = Math.max(1, Math.round(frame.rootRect.width));
     const h = Math.max(1, Math.round(frame.rootRect.height));
     this.svgOverlay.setAttribute('viewBox', `0 0 ${w} ${h}`);

@@ -112,6 +112,7 @@ export function interiorArt(
     cx: number,
     cy: number,
     scale: number,
+    time: number,
   ) {
     if (frame === 8 || frame === 9 || frame === 10) {
       const size = (frame === 8 ? 32 : frame === 9 ? 21 : 25) * scale;
@@ -125,6 +126,33 @@ export function interiorArt(
     const x = Math.round(cx - 32 * scale);
     const y = Math.round(cy - 48 * scale);
     drawCell(ctx, sheet, 4, cell, x, y, side, side);
+    // Only the furnished wall cells carry sconces. In the three
+    // dungeons the corner cell is a web, and the first left wall is rock.
+    if (time && cell >= 5 && cell <= 7 && !(cell === 7 && /dungeon[123]$/.test(theme))
+        && !(cell === 5 && theme === 'dungeon1')) {
+      const t = time * 5 + frame * 1.7;
+      const pitch = 1.6 * Math.sin(t) + Math.cos(1.7 * t);
+      const height = 5 + Math.cos(t * 1.3) + 1.4 * Math.sin(t * 0.81);
+      ctx.save();
+      ctx.translate(x + side * (cell === 5 ? 0.765 : cell === 6 ? 0.235 : 0.5),
+        y + side * (cell === 7 ? 0.309 : 0.391));
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.moveTo(-2, 0);
+      ctx.quadraticCurveTo(-2.2, -2, pitch, -height);
+      ctx.quadraticCurveTo(0.5, -2, 2, -3);
+      ctx.quadraticCurveTo(2.5, 1, -2, 0);
+      ctx.fillStyle = '#ffae32';
+      ctx.fill();
+      ctx.fillStyle = '#fff1ac';
+      ctx.beginPath();
+      ctx.ellipse(0, -1.2, 1, 1.9, pitch * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      const spark = (time * 0.63 + frame * 0.31) % 1;
+      ctx.globalAlpha *= Math.sin(Math.PI * spark);
+      ctx.fillRect(Math.sin(spark * 8) * 2, -4 - 9 * spark, 0.9, 1.3);
+      ctx.restore();
+    }
     return true;
   }
 

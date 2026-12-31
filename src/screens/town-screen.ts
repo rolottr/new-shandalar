@@ -622,7 +622,9 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
         </header>
 
         <section class="s97-town-viewport">
-          <div class="s97-town-viewport-vignette"></div>
+          <div class="s97-town-viewport-vignette" aria-hidden="true">
+            ${activeOverlay ? '' : '<i></i><i></i><i></i><i></i><i></i>'}
+          </div>
           ${overlayHtml}
         </section>
 

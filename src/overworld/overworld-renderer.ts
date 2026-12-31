@@ -1,7 +1,9 @@
+import { drawWeather } from './painted-world/weather';
 import { drawWorldProp, landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
 import { paintGround, paintedRoads } from './painted-world/ground.ts';
 import wards from './painted-world/wards.webp';
-import { actorTexture } from '../cast/map-texture.ts';
+import { Footing, heroFrames, heroStride, strideFor } from '../cast/motion';
+import { actorTexture, poseTexture } from '../cast/map-texture.ts';
 import { castSheet, castUrl } from '../cast/atlas.ts';
 import {
   Application,
@@ -86,8 +88,7 @@ interface CreatureEntry {
   prevX: number;
   prevY: number;
   dir8: number;
-  walkCycle: number;
-  lastFrameIdx: number;
+  footing: Footing;
 }
 
 /**
@@ -172,6 +173,10 @@ export class OverworldRenderer {
   // wizard nor roaming monsters can ever occlude text, and edge-clipping is clamped/hidden cleanly.
   private worldContainer = new Container();
   private terrainLayer = new Container();
+  private weather = new Graphics();
+  private nextWeather = 0;
+  private readonly scuffs = new Graphics();
+  private steps: { x: number; y: number; at: number; terrain: TerrainType }[] = [];
   private leyLineLayer = new Graphics();
   private pathLayer = new Graphics();
   private depthLayer = new Container();
@@ -204,8 +209,10 @@ export class OverworldRenderer {
   private playerSprite: Sprite | null = null;
   private playerFx = new Graphics();
   private playerDir8 = 0;
-  private playerWalkCycle = 0;
-  private playerLastFrame = -1;
+  private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly playerStep = new Footing(heroStride);
+  private lastX = 0;
+  private lastY = 0;
   private playerBodySheet: 'ego_f' | 'ego_m' = 'ego_m';
   private playerShadowSheet: 'sego_f' | 'sego_m' = 'sego_m';
 
@@ -229,6 +236,8 @@ export class OverworldRenderer {
     this.sim = sim;
     const world = sim.state.world;
     if (world) {
+      this.lastX = world.playerX;
+      this.lastY = world.playerY;
       this.camX = world.playerX * ISO_SCALE;
       this.camY = world.playerY * ISO_SCALE;
     }
@@ -270,6 +279,8 @@ export class OverworldRenderer {
     this.depthLayer.sortableChildren = true;
     this.worldContainer.addChild(
       this.terrainLayer,
+      this.weather,
+      this.scuffs,
       this.leyLineLayer,
       this.pathLayer,
       this.depthLayer,
@@ -472,9 +483,30 @@ export class OverworldRenderer {
   renderFrame(dtSec: number): void {
     if (!this.app || this.destroyed) return;
     const dt = Math.min(0.05, Math.max(0.001, dtSec));
-    this.elapsed += dt;
+    if (!this.motion.matches && !this.sim.paused) this.elapsed += dt;
+    this.weather.visible = !this.motion.matches;
 
     this.updateCamera(dt);
+    if (this.elapsed >= this.nextWeather) {
+      this.nextWeather = this.elapsed + 1 / 15;
+      this.weather.clear();
+      if (!this.motion.matches) {
+        const { width, height } = this.app.screen;
+        drawWeather(this.weather, this.sim.map, this.elapsed, ISO_TILE_PX,
+          this.camX, this.camY, width / (2 * this.zoom), height / (2 * this.zoom));
+        for (const town of this.sim.state.world?.towns ?? []) {
+          const x = town.x * ISO_SCALE;
+          const y = town.y * ISO_SCALE;
+          if (!this.isIsoPointNearCamera(x, y, 0.1)) continue;
+          for (let i = 0; i < 7; i++) {
+            const t = (this.elapsed / 3.8 + x * 0.012 + i / 7) % 1;
+            const drift = t * (16 + 7 * Math.sin(this.elapsed * 2 - 7 * t));
+            this.weather.ellipse(x + 13 + drift, y - 36 - 62 * t, 3 + t * 8, 6 + t * 6)
+              .fill({ color: 0xf0e3c9, alpha: 0.32 * Math.sin(Math.PI * t) * (1 - t) });
+          }
+        }
+      }
+    }
     this.roamerPrefetchAccum += dt;
     if (this.roamerPrefetchAccum >= 0.25) {
       this.roamerPrefetchAccum = 0;
@@ -613,16 +645,6 @@ export class OverworldRenderer {
       }
       this.roamerSheetsInFlight += 1;
       void this.loadOverworldSheet(sheetName)
-        .then((img) => {
-          if (this.destroyed) return;
-          if (img) {
-            for (const tok of this.creatures.values()) {
-              if (tok.sheetName === sheetName) {
-                tok.lastFrameIdx = -1;
-              }
-            }
-          }
-        })
         .finally(() => {
           this.roamerSheetsInFlight = Math.max(0, this.roamerSheetsInFlight - 1);
           this.roamerSheetQueued.delete(sheetName);
@@ -1688,22 +1710,36 @@ export class OverworldRenderer {
     this.playerContainer.y = Math.round(isoY);
     this.playerContainer.zIndex = Math.round(isoY + 4);
 
-    if (this.sim.isMoving) {
-      this.playerDir8 = vectorToDir8(this.sim.facingX, this.sim.facingY);
-      this.playerWalkCycle = (this.playerWalkCycle + dt * 9.5) % 5;
-    } else {
-      this.playerWalkCycle = 0;
+    const dx = world.playerX - this.lastX;
+    const dy = world.playerY - this.lastY;
+    this.lastX = world.playerX;
+    this.lastY = world.playerY;
+    const distance = Math.hypot(dx, dy) * ISO_SCALE / this.playerSprite.scale.x;
+    const lastPhase = this.playerStep.phase;
+    this.playerStep.advance(distance, dt);
+    if (distance > 0.01 && distance < heroStride) this.playerDir8 = vectorToDir8(dx, dy);
+    // Crossings, rather than equal frame numbers, survive dropped frames.
+    const phase = this.playerStep.phase;
+    if (this.motion.matches || distance >= heroStride) this.steps.length = 0;
+    else if (distance > 0 && (phase < lastPhase || (lastPhase < 0.5 && phase >= 0.5))) {
+      const tile = Math.floor(world.playerY / TILE_SIZE) * this.sim.map.width + Math.floor(world.playerX / TILE_SIZE);
+      const side = phase < 0.5 ? 1 : -1;
+      const direction = Math.atan2(dy, dx);
+      this.steps.push({
+        x: isoX + 9 * Math.cos(direction) - side * 4 * Math.sin(direction),
+        y: isoY + 4 * Math.sin(direction),
+        at: this.elapsed, terrain: this.sim.map.terrain[tile],
+      });
     }
-
-    const walkStep = Math.floor(this.playerWalkCycle) % 5;
-    const frameIdx = this.playerDir8 * 5 + walkStep;
-    if (frameIdx !== this.playerLastFrame) {
-      this.playerLastFrame = frameIdx;
-      const bodyTex = this.getSpriteFrameTexture(this.playerBodySheet, frameIdx, true);
-      const shadTex = this.getSpriteFrameTexture(this.playerShadowSheet, frameIdx, true);
-      if (bodyTex) this.playerSprite.texture = bodyTex;
-      if (shadTex) this.playerShadowSprite.texture = shadTex;
-    }
+    this.drawSteps();
+    const pose = this.playerStep.frame(this.elapsed, this.motion.matches);
+    const body = this.sheetImages.get(this.playerBodySheet);
+    if (body) this.playerSprite.texture = poseTexture(
+      body, this.playerBodySheet, this.playerDir8, pose, this.sheetSources, this.frameTextureCache,
+    );
+    const shadow = this.getSpriteFrameTexture(this.playerShadowSheet, this.playerDir8 * 5, true);
+    if (shadow) this.playerShadowSprite.texture = shadow;
+    this.playerShadowSprite.alpha = pose >= heroFrames ? 1 : 0.94 + Math.sin(pose * Math.PI / 4) * 0.06;
 
     // Subtle Quickening emerald ground ring only when Quickening spell is active
     this.playerFx.clear();
@@ -1711,6 +1747,26 @@ export class OverworldRenderer {
       const r = 24 + Math.sin(this.elapsed * 8) * 3;
       this.playerFx.ellipse(0, 0, r, r * 0.5);
       this.playerFx.stroke({ width: 2.5, color: 0x4ae880, alpha: 0.85 });
+    }
+  }
+
+  private drawSteps() {
+    this.scuffs.clear();
+    while (this.steps.length && this.elapsed - this.steps[0].at > 0.29) this.steps.shift();
+    for (const step of this.steps) {
+      const t = (this.elapsed - step.at) / 0.29;
+      const { x, y, terrain } = step;
+      if (terrain === 'swamp' || terrain === 'ocean') {
+        this.scuffs.ellipse(x, y, 4 + t * 11, 2 + t * 5)
+          .stroke({ width: 1.5, color: 0xc3ebee, alpha: 0.62 * (1 - t) });
+      } else {
+        const color = terrain === 'snow' ? 0xfffcf4 : terrain === 'forest' ? 0xc4bd58 : 0xe7be82;
+        for (let i = -1; i <= 1; i++) {
+          const lift = (i === 0 ? 9 : 5) * 4 * t * (1 - t);
+          this.scuffs.ellipse(x + i * (3 + 9 * t), y - lift, 2.8 - t, 1.8 - t)
+            .fill({ color, alpha: 0.76 * (1 - t) });
+        }
+      }
     }
   }
 
@@ -1771,8 +1827,7 @@ export class OverworldRenderer {
           prevX: r.x,
           prevY: r.y,
           dir8: 0,
-          walkCycle: (r.x % 5),
-          lastFrameIdx: -1,
+          footing: new Footing(strideFor(sheetName), (r.x * 0.131 + r.y * 0.217) % 1),
         };
         this.creatures.set(r.entityId, entry);
       } else if (nearCamera && !this.sheetImages.has(entry.sheetName)) {
@@ -1785,10 +1840,9 @@ export class OverworldRenderer {
       entry.prevX = r.x;
       entry.prevY = r.y;
 
-      if (moved > 0.05) {
-        entry.dir8 = vectorToDir8(dx, dy);
-        entry.walkCycle = (entry.walkCycle + dt * 7.5) % 5;
-      }
+      const travel = moved * ISO_SCALE / entry.sprite.scale.x;
+      entry.footing.advance(travel, dt);
+      if (moved > 0.01 && travel < entry.footing.stride) entry.dir8 = vectorToDir8(dx, dy);
 
       entry.container.x = Math.round(isoX);
       entry.container.y = Math.round(isoY);
@@ -1796,13 +1850,12 @@ export class OverworldRenderer {
       entry.container.visible = nearCamera;
       if (!nearCamera) continue;
 
-      const frameIdx = entry.dir8 * 5 + (Math.floor(entry.walkCycle) % 5);
-      if (frameIdx !== entry.lastFrameIdx) {
-        const tex = this.getSpriteFrameTexture(entry.sheetName, frameIdx, true);
-        if (tex) {
-          entry.sprite.texture = tex;
-          entry.lastFrameIdx = frameIdx;
-        }
+      const body = this.sheetImages.get(entry.sheetName);
+      if (body) {
+        const pose = entry.footing.frame(this.elapsed, this.motion.matches, false);
+        entry.sprite.texture = poseTexture(
+          body, entry.sheetName, entry.dir8, pose, this.sheetSources, this.frameTextureCache,
+        );
       }
 
       const hasNemesis =
@@ -2052,6 +2105,7 @@ export class OverworldRenderer {
 
   private drawVfx(dt: number): void {
     const g = this.vfxLayer;
+    if (this.motion.matches) this.vfxAnims.length = 0;
     if (this.vfxAnims.length === 0) {
       g.clear();
       return;

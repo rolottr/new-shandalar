@@ -27,6 +27,7 @@ import {
   type ManaColor,
   type Pack0CardEntry,
 } from '../contracts/index.ts';
+import { Footing, heroStride, poseStrip } from '../cast/motion';
 import { castUrl, drawActor, drawGuardian, drawGuildlord } from '../cast/atlas.ts';
 import { namedOpponents } from '../cast/opponents.ts';
 import { campaignStore } from '../state/index.ts';
@@ -267,7 +268,11 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   let lastStandingTileKey = tileKey(Math.round(playerX), Math.round(playerY));
   let wizardDir = 7; // Facing SE down the dungeon corridor initially
   let isWalking = false;
-  let walkCycleAccum = 0;
+  const footing = new Footing(heroStride);
+  const strips = new Map<number, HTMLCanvasElement>();
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let lastTravel = -Infinity;
+  let sceneTime = 0;
   let footstepDistAccum = 0;
   let lastGuardianToastMs = 0;
 
@@ -414,7 +419,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     diamondCenterY: number,
     scale: number,
   ) => {
-    if (art.drawFrame(ctx, frameIdx, centerX, diamondCenterY, scale)) return;
+    if (art.drawFrame(ctx, frameIdx, centerX, diamondCenterY, scale, sceneTime)) return;
     const rect = shandalar1997FrameRect(
       {
         cellW: dungeonTileW,
@@ -503,6 +508,9 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
 
   const drawCanvas = () => {
     if (destroyed) return;
+    const now = performance.now();
+    sceneTime = motion.matches ? 0 : now / 1000;
+    footing.rest = (now - lastTravel) / 1000;
     const canvas = props.container.querySelector<HTMLCanvasElement>('#s97-dungeon-canvas');
     if (!canvas) return;
     const parent = canvas.parentElement;
@@ -700,8 +708,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     const drawWizardSprite = (targetCtx: CanvasRenderingContext2D) => {
       const { sx: baseWx, sy: wy } = project(playerX, playerY);
       const wx = currentTileHasActiveFoe && !isWalking ? baseWx - 10 * scale : baseWx;
-      const walkFrame = isWalking ? Math.floor(walkCycleAccum * 12) % 5 : 0;
-      const frameIdx = wizardDir * 5 + walkFrame;
+      const frameIdx = wizardDir * 5;
       const dw = Math.round(40 * scale * 0.92);
       const dh = Math.round(56 * scale * 0.92);
       const dx = Math.round(wx - dw / 2);
@@ -715,7 +722,19 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         targetCtx.restore();
       }
       if (egoImg) {
-        drawActor(targetCtx, egoImg, egoSheetName, frameIdx, dx, dy, dw, dh);
+        const row = Math.min(wizardDir, 8 - wizardDir);
+        let strip = strips.get(row);
+        if (!strip) {
+          strip = poseStrip(egoImg, egoSheetName, row);
+          strips.set(row, strip);
+        }
+        const pose = footing.frame(sceneTime, motion.matches);
+        targetCtx.save();
+        targetCtx.imageSmoothingEnabled = true;
+        targetCtx.translate(wx, wy);
+        targetCtx.scale((wizardDir > 4 ? -1 : 1) * scale * 0.92, scale * 0.92);
+        targetCtx.drawImage(strip, pose * 88, 0, 88, 112, -22, -51, 44, 56);
+        targetCtx.restore();
       }
     };
 
@@ -1025,6 +1044,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     if (keysDown.has('ArrowLeft') || keysDown.has('a') || keysDown.has('A')) ix -= 1;
     if (keysDown.has('ArrowRight') || keysDown.has('d') || keysDown.has('D')) ix += 1;
 
+    const startX = playerX;
+    const startY = playerY;
     let movedDist = 0;
 
     if (ix !== 0 || iy !== 0) {
@@ -1145,7 +1166,10 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
 
     isWalking = movedDist > 1e-4;
     if (isWalking) {
-      walkCycleAccum += dtSec;
+      const dx = playerX - startX;
+      const dy = playerY - startY;
+      footing.advance(Math.hypot((dx - dy) * 32, (dx + dy) * 16) / 0.92, dtSec);
+      lastTravel = performance.now();
       footstepDistAccum += movedDist;
       if (footstepDistAccum >= 1.15) {
         footstepDistAccum = 0;
@@ -1816,6 +1840,19 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     }
   };
 
+  // Idle art never advances navigation or the save clock. A new input starts
+  // the normal frame loop immediately, independent of this low-rate repaint.
+  let ambientTimer = 0;
+  const refreshMotion = () => {
+    window.clearInterval(ambientTimer);
+    if (!motion.matches) {
+      ambientTimer = window.setInterval(() => {
+        if (!rafId && !document.hidden && !revealedVaultCards && !activeInspectorClose) drawCanvas();
+      }, 100);
+    } else drawCanvas();
+  };
+  motion.addEventListener('change', refreshMotion);
+  refreshMotion();
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
@@ -1844,6 +1881,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       destroyed = true;
       keysDown.clear();
       if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearInterval(ambientTimer);
+      motion.removeEventListener('change', refreshMotion);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);
