@@ -140,7 +140,9 @@ impl Game {
         };
         let ctx = TriggerCtx { card: Some(source), target: Some(target), player: Some(player_of(self, target)), amount, ..TriggerCtx::default() };
         let Some(new) = self.who_at(&to, src, ctl, self.obj(src).x, &ctx).into_iter().next() else { return false };
-        if new == target {
+        // Eye for an Eye leaves the original recipient unchanged but also
+        // deals damage to the chosen source's controller.
+        if new == target && then.nodes.is_empty() {
             return false;
         }
         self.replacing.push((src, i));
