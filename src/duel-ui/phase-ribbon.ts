@@ -1,4 +1,4 @@
-import type { ObservableDuelView, SeatId, StepId } from '../contracts/duel-port';
+import type { ObservableDuelView, StepId } from '../contracts/duel-port';
 import { playWindow } from '../engine/smart-priority';
 
 const palette: Record<string, string> = {
@@ -258,12 +258,12 @@ const track = [
 ] as const satisfies readonly [keyof typeof icons, StepId, string, string?][];
 
 type Phase = Pick<ObservableDuelView, 'phase' | 'step'>;
-export function phaseId({ phase, step }: Phase): string {
-  if (phase === 'postcombat_main') return 'M2';
-  return track.find(([, key]) => key === step)![0];
+function currentStep({ phase, step }: Phase) {
+  return track.find(([id, key]) => phase === 'postcombat_main' ? id === 'M2' : key === step)!;
 }
+
 export function stopKey(view: ObservableDuelView): string {
-  return `${view.activeSeat}:${phaseId(view)}`;
+  return `${view.activeSeat}:${currentStep(view)[0]}`;
 }
 
 // Previously these pauses were hard-coded, even for an empty hand.
@@ -310,13 +310,6 @@ function settingFor(key: string, stops: Set<string>): string {
   return key === 'opponent:ATK' && stops.has(beforeBlocks) ? beforeBlocks : key;
 }
 
-export function toggleStop(key: string, stops: Set<string>): void {
-  if (!stops.delete(settingFor(key, stops))) stops.add(key);
-  saveStops(stops);
-}
-
-// A quick ribbon toggle adds or removes a hard stop without changing the
-// underlying play preference. Only an explicit menu choice can yield a play.
 export function playOverride(key: string, stops: Set<string>): 'auto' | 'play' | null {
   if (stops.has('play:' + key)) return 'play';
   if (stops.has('auto:' + key)) return 'auto';
@@ -329,7 +322,7 @@ function stopMode(key: string, step: StepId, stops: Set<string>) {
   return playOverride(key, stops) ?? (playWindow(step, key.startsWith('player:')) ? 'play' : 'auto');
 }
 
-const labels = { always: 'Always', play: 'If playable', attacks: 'If attacking', auto: 'Auto-pass' };
+const labels = { always: 'Always', play: 'If playable', attacks: 'If attacked', auto: 'Auto-pass' };
 
 export function changeStopMode(key: string, mode: string, stops: Set<string>): void {
   if (!validKeys.has(key) || !Object.hasOwn(labels, mode)) return;
@@ -342,50 +335,36 @@ export function changeStopMode(key: string, mode: string, stops: Set<string>): v
   saveStops(stops);
 }
 
-export function phaseSettings(stops: Set<string>): string {
-  return `<details class="sh-stop-settings">
-    <summary class="sh-bevel-btn">Phase stops &amp; auto-pass</summary>
-    <p>Red flags always stop. A diamond waits for a play. A gold question mark waits for attackers. Unmarked steps pass automatically.</p>
-    <p>Auto-pass skips future plays, including lands. Use Done to pass the current stop. Responses and required choices still wait. Hold Priority overrides auto-pass.</p>
+export function phaseControl(view: ObservableDuelView, hold: boolean): string {
+  const [id, , label, name = label] = currentStep(view);
+  const seat = view.activeSeat === 'player' ? 'You' : 'Foe';
+  const title = `Turn ${view.turnNumber} · ${seat} · ${name}${hold ? ' · Holding priority' : ''} · Edit phase stops`;
+  return `<button type="button" class="sh-turn-step sh-phase-step" data-phase-stop="${stopKey(view)}"
+    data-action="phase-stops" aria-haspopup="dialog" aria-label="${title}" title="${title}">
+    ${icons[id]}
+    <span><span class="sh-phase-turn">T${view.turnNumber} · ${seat}${hold ? ' · Hold' : ''}</span>
+      <strong>${label} ▾</strong></span>
+  </button>`;
+}
+
+export function phaseSettings(view: ObservableDuelView, stops: Set<string>, hold: boolean): string {
+  const current = stopKey(view);
+  return `<div class="sh-stop-settings">
+    <button type="button" class="sh-bevel-btn" data-action="toggle-fc" aria-pressed="${hold}">Hold Priority · ${hold ? 'On' : 'Off'}</button>
+    <p>Always pauses at the step. If playable waits for a play. If attacked pauses before you block.
+      Auto-pass skips plays, including lands. Responses and required choices still wait. Hold Priority overrides auto-pass.</p>
     <div class="sh-stop-grid"><span>Step</span><strong>Yours</strong><strong>Foe</strong>
-    ${track.map(([id, step, label]) => `<span>${label}</span>${['player', 'opponent'].map(seat => {
+    ${track.map(([id, step, label]) => `<span class="sh-phase-step" data-phase-stop="player:${id}">${icons[id]}${label}</span>${['player', 'opponent'].map(seat => {
       const key = seat + ':' + id;
       const selected = stopMode(key, step, stops);
       const modes = Object.entries(labels).filter(([mode]) =>
         (mode !== 'attacks' || key === 'opponent:ATK') &&
         (mode !== 'play' || (step !== 'untap' && step !== 'cleanup')));
-      return `<select data-stop-mode="${key}" aria-label="${label} on ${seat === 'player' ? 'your' : 'opponent’s'} turn">
+      return `<select data-stop-mode="${key}" ${key === current ? 'aria-current="step"' : ''} aria-label="${label} on ${seat === 'player' ? 'your' : 'opponent’s'} turn">
         ${modes.map(([mode, name]) => `<option value="${mode}" ${mode === selected ? 'selected' : ''}>${name}</option>`).join('')}
       </select>`;
     }).join('')}`).join('')}
     </div>
-  </details>`;
-}
-
-export function phaseRibbon(view: ObservableDuelView, seat: SeatId, stops: Set<string>, active: string | null): string {
-  const own = seat === 'player';
-  const whose = own ? 'your turn' : 'opponent’s turn';
-  const editing = seat !== view.activeSeat;
-  return `<nav class="sh-phase-ribbon${editing ? ' is-editing' : ''}" aria-label="Phase stops">
-    <button class="sh-stop-seat" type="button" data-stop-seat="${seat}" aria-label="Editing stops on ${whose}. Switch to ${own ? 'opponent' : 'your'} turn" title="Switch turns to edit stops">
-      <strong>${own ? 'Yours' : 'Foe'} ⇄</strong><span>Stops</span>
-    </button>
-    <button class="sh-phase-scroll" type="button" aria-label="Earlier steps" data-phase-scroll="-1" tabindex="-1" hidden>‹</button>
-    <div class="sh-phase-track" role="toolbar" aria-label="Toggle stops on ${whose}" data-live-phase="${active ?? ''}">
-      ${track.map(([id, step, label, name = label]) => {
-        const key = `${seat}:${id}`;
-        const current = !editing && id === active;
-        const mode = stopMode(key, step, stops);
-        const stopped = mode === 'always' || mode === 'attacks';
-        const qualifier = mode === 'attacks' ? ' if attacking' : ' · ' + labels[mode];
-        const title = `${name} · ${whose} · ${stopped ? 'Remove stop' : 'Set stop'}${qualifier}`;
-        return `<button type="button" class="sh-phase-step${current ? ' is-current' : ''}${stopped ? ' has-stop' : ''}"
-          data-phase-stop="${key}" data-mode="${mode}" aria-label="${name} stop on ${whose}${qualifier}" aria-pressed="${stopped}" title="${title}"
-          tabindex="${id === (active || 'UNT') ? 0 : -1}" ${current ? 'aria-current="step"' : ''}>${icons[id]}<span>${mode === 'attacks' ? 'If attacked' : label}</span>
-          ${mode === 'always' ? '<i class="sh-stop-mark" aria-hidden="true"></i>' : ''}
-          ${mode === 'attacks' ? '<i class="sh-attack-mark" aria-hidden="true">?</i>' : ''}</button>`;
-      }).join('')}
-    </div>
-    <button class="sh-phase-scroll" type="button" aria-label="Later steps" data-phase-scroll="1" tabindex="-1" hidden>›</button>
-  </nav>`;
+    <button type="button" class="sh-bevel-btn" data-action="restore-stops">Restore default pauses · Keep extra stops</button>
+  </div>`;
 }

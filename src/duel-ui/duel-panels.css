@@ -1,8 +1,6 @@
 .sh-duel-root .sh-duel-tools button,
 .sh-duel-root .sh-duel-panel .sh-bevel-btn,
 .sh-duel-root .sh-rule-button,
-.sh-stop-disclosure summary,
-.sh-controls-row--context .sh-bevel-btn,
 .sh-battle-log-head button {
   min-width: 44px;
   min-height: 44px;
@@ -21,9 +19,7 @@
   transform: rotate(12deg);
 }
 
-.sh-stop-disclosure summary { cursor: pointer; list-style: none; }
-.sh-stop-disclosure > .sh-phase-ribbon { position: absolute; inset: 100% 0 auto; }
-.sh-felt-status-bar:has(.sh-target-bar) > :is(.sh-felt-turn-info, .sh-rule-button, .sh-stop-disclosure),
+.sh-felt-status-bar:has(.sh-target-bar) > :is(.sh-felt-turn-info, .sh-rule-button),
 .sh-felt-status-bar:has([data-pick-target], .sh-target-bar [data-open-panel="stack"]) > .sh-stack-summary,
 .has-stack .sh-spell-preview { display: none; }
 .sh-felt-status-bar .sh-target-bar {
@@ -255,19 +251,4 @@
   }
   .sh-stack-summary > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sh-stack-summary strong { color: var(--sh-gold-bright); }
-  .sh-phone-player-actions, .sh-phone-player-actions .sh-attack-actions, .sh-phone-player-actions .sh-attack-edit {
-    display: flex;
-    gap: 2px;
-    flex-wrap: nowrap;
-  }
-  .sh-duel-root .sh-phone-player-actions .sh-bevel-btn {
-    min-height: 44px;
-    padding: 1px 5px;
-    white-space: normal;
-    line-height: 1.08;
-    letter-spacing: 0;
-  }
-  .sh-phone-player-actions .sh-attack-actions { max-width: min(38vw, 138px); }
-  .sh-duel-root .sh-phone-player-actions .sh-attack-actions button { min-width: 44px; flex: 1; }
-  .sh-phone-player-actions .sh-attack-edit { flex-shrink: 0; }
 }

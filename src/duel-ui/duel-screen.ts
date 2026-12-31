@@ -5,7 +5,7 @@
  * - Left Carved-Stone Beveled Column (Desktop `1440×900` & Fold `768×820`):
  *     1. Permanent Large `5:7` Full-Card Zoom Frame (zero floating hover popups!)
  *     2. Opponent & Player classic beveled portraits, Life globes, Deck/GY, Mana Pool, Undo Mana (`Z`)
- *     3. Classic 1997 Phase Strip (`Upkeep · Draw · Main 1 · Attack · Block · Damage · Main 2 · End`)
+ *     3. Turn and priority strip with phase stops
  *     4. Classic 3D Beveled Stone `Done (Space)` / `Attack` / `Block` + `Hold` / Speed / Log / Menu
  * - Right Classic 1997 MicroProse Shandalar Playmat (`terr_*patt.png`):
  *     - Real `5:7` full-frame classic MTG cards everywhere (Scryfall `normal` 4ED/Beta scans)
@@ -54,7 +54,6 @@ import type {
   PlayerChoice,
   SeatId,
   SerializedDuelSnapshot,
-  StepId,
   StepResult,
   TargetRequirement,
 } from '../contracts/duel-port';
@@ -96,9 +95,10 @@ import { pileTargetCards, renderCardChoices } from './card-choices';
 import { antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
 import './feedback.css';
 import {
-  changeStopMode, hasPriorityStop, phaseId, phaseRibbon, phaseSettings, playOverride,
-  readStops, restoreDefaultStops, saveStops, stopKey, toggleStop,
+  changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride,
+  readStops, restoreDefaultStops, saveStops, stopKey,
 } from './phase-ribbon';
+import { combatPrompt } from './combat-prompt';
 import { createSmartPriorityConfig, evaluateSmartPriority } from '../engine/smart-priority';
 import { DuelVfxLayer, frameBattlefield, type LocalRect } from './duel-vfx';
 import {
@@ -252,7 +252,7 @@ export class DuelScreen {
   private fullControl = false;
   private readonly phaseStops = readStops();
   private keepCurrentPriority = false;
-  private editingStopsFor: SeatId | null = null;
+  private pausePanel: 'options' | 'stops' | 'combat' = 'options';
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private advancing = false;
   private waitNotice: { label: string; since: number } | null = null;
@@ -295,6 +295,7 @@ export class DuelScreen {
   private selectedBlockerPairs = new Map<ObjectId, ObjectId>();
   private activeBlockerForAssign: ObjectId | null = null;
   private combatPauseUntil = 0;
+  private readonly combatants = new Map<ObjectId, ObservablePermanent>();
   private damageAssignments = new Map<ObjectId | SeatId, number>();
 
   // Modal decision state
@@ -593,8 +594,12 @@ export class DuelScreen {
   }
 
   private setDecisionView(nextView: ObservableDuelView, nextDecision: DuelDecision | null): void {
-    // A turn editor belongs to the displayed decision, never to the next one.
-    this.editingStopsFor = null;
+    if (nextView.phase !== 'combat' || nextView.step === 'beginning_of_combat') this.combatants.clear();
+    if (nextView.phase === 'combat') {
+      for (const card of nextView.battlefield) {
+        if (card.attackingSeat || card.blockingIds?.length) this.combatants.set(card.objectId, card);
+      }
+    }
     this.view = nextView;
     this.decision = nextDecision;
     if (nextDecision?.kind === 'yes_no' && nextDecision.sylvanPayment) {
@@ -939,7 +944,7 @@ export class DuelScreen {
     const passesOnly = events.every(e => e.type === 'priority_passed' || e.type === 'phase_changed');
     if (passesOnly && this.advancing) return;
     // Refresh untaps, draws and the active seat immediately, without chasing
-    // upkeep and draw across the ribbon on the way to the first real play.
+    // upkeep and draw on the way to the first real play.
     const opening = view.step === 'upkeep' || view.step === 'draw';
     const startingTurn = opening && events.every(e => e.type === 'priority_passed' ||
       e.type === 'phase_changed' || e.type === 'turn_started' || e.type === 'permanent_tapped' ||
@@ -1579,15 +1584,6 @@ export class DuelScreen {
     const oldGrid = this.modalHost.querySelector('.sh-choice-grid');
     const choiceScroll = oldGrid?.scrollTop;
     const modalScroll = oldGrid?.closest('.sh-modal')?.scrollTop;
-    const oldTrack = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
-    const pinnedEnd = oldTrack && oldTrack.scrollWidth > oldTrack.clientWidth &&
-      oldTrack.scrollLeft + oldTrack.clientWidth >= oldTrack.scrollWidth - 1;
-    const oldScroll = pinnedEnd ? oldTrack.scrollWidth : oldTrack?.scrollLeft ?? 0;
-    const oldPhase = oldTrack?.clientWidth ? oldTrack.dataset.livePhase || null : null;
-    const nextStep = oldTrack?.querySelector<HTMLElement>(`[data-phase-stop="${stopKey(this.view)}"]`);
-    const alreadyVisible = oldTrack?.clientWidth && nextStep && nextStep.offsetLeft >= oldTrack.scrollLeft - 1 &&
-      nextStep.offsetLeft + nextStep.offsetWidth <= oldTrack.scrollLeft + oldTrack.clientWidth + 1;
-    const wasEditing = oldTrack?.parentElement?.classList.contains('is-editing');
     const offsets = new Map<string, number>();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
       if (rail.scrollLeft && rail !== existingHandEl) offsets.set(rail.dataset.zone!, rail.scrollLeft);
@@ -1597,18 +1593,12 @@ export class DuelScreen {
     const view = this.view;
     this.advancing = advancing;
     const dec = this.displayedDecision;
-    const highlight = advancing ? (this.root.dataset.turn === view.activeSeat ? oldPhase : null) : phaseId(view);
-    // Keep only the neutral step label with the held ribbon highlight. Priority
-    // and action cues always come from the newly displayed decision.
-    const stepLabel = advancing
-      ? (highlight && this.boardShell.querySelector('.sh-turn-step')?.textContent) || ''
-      : formatStepName(view.phase, view.step);
-    const waitNotice = advancing ? 'Advancing…' : dec?.seat === 'opponent' ? 'Thinking…' : '';
     this.refreshActiveZoomStatus(view);
     const reason = this.priorityReason(dec, view);
     const isPlayerPriority = dec?.kind === 'priority' && dec.seat === 'player';
-    const showPriority = isPlayerPriority && !this.observing && view.activeSeat === 'opponent' &&
-      (this.fullControl || !this.shouldSmartAutoPass(dec));
+    const combat = combatPrompt(view, dec, this.combatants, this.selectedAttackerIds, this.selectedBlockerPairs,
+      this.activeBlockerForAssign, reason);
+    const wait = this.renderWaitNotice(advancing ? 'Advancing…' : dec?.seat === 'opponent' ? 'Foe deciding…' : '');
 
     const previewCardId = this.hoveredHandCardId;
     let autoTapPlan: AutoTapPlan | null = null;
@@ -1623,7 +1613,6 @@ export class DuelScreen {
     }
 
     const isTargeting = !this.needsRetry && dec?.kind === 'choose_targets' && dec.seat === 'player';
-    const isDeclaringBlockers = dec?.kind === 'declare_blockers' && dec.seat === 'player';
     const activeTargetReq = isTargeting ? dec.requirements[this.targetRequirementIndex] ?? null : null;
     const targetCount = this.selectedTargetsByReq[this.targetRequirementIndex]?.length ?? 0;
     const payment = activeTargetReq?.paymentByCount?.[targetCount];
@@ -1690,7 +1679,6 @@ export class DuelScreen {
     const stack = stackEntries(view, item => this.describeSpellTargets(item, view),
       activeTargetReq, this.selectedTargetsByReq[this.targetRequirementIndex] ?? []);
     const targeting = isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq);
-    const stopOpen = this.boardShell.querySelector<HTMLDetailsElement>('.sh-stop-disclosure')?.open;
     const stackScroll = this.boardShell.querySelector('.sh-stack-cascade')?.scrollTop;
 
     const profile = (seat: SeatId) => {
@@ -1719,17 +1707,6 @@ export class DuelScreen {
       </div>`;
     };
 
-    const contextualBtnsHtml = [
-      isDeclaringBlockers && this.selectedBlockerPairs.size > 0
-        ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear Blocks</button>'
-        : '',
-      this.canUndoManaNow()
-        ? '<button type="button" class="sh-bevel-btn" data-action="undo-mana" title="Undo Mana (Z)">Undo <span class="sh-key-hint">[Z]</span></button>'
-        : '',
-    ]
-      .filter(Boolean)
-      .join('');
-
     this.boardShell.innerHTML = `
       <div class="sh-1997-layout">
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
@@ -1746,7 +1723,6 @@ export class DuelScreen {
           ${profile('player')}
           <div class="sh-controls-dock">
             ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
-            ${contextualBtnsHtml ? `<div class="sh-controls-row sh-controls-row--context">${contextualBtnsHtml}</div>` : ''}
           </div>
         </aside>
 
@@ -1762,22 +1738,13 @@ export class DuelScreen {
           <div class="sh-felt-status-bar">
             ${targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
             <div class="sh-felt-turn-info">
-              <span class="sh-turn-stage">
-                <span aria-live="polite" class="sh-turn-who">Turn ${view.turnNumber} · ${view.activeSeat === 'player' ? 'You' : 'Foe'}</span>
-                <span class="sh-turn-step" role="status" tabindex="-1">${escapeHtml(stepLabel)}</span>
-              </span>
+              ${phaseControl(view, this.fullControl)}
               <div class="sh-turn-notice" role="status">
-                ${showPriority ? '<b class="sh-response">Your priority</b>' : ''}
-                ${reason && !(showPriority && reason === 'Priority') ? `<b class="sh-stop-status">${reason}</b>` : ''}
-                ${this.renderWaitNotice(waitNotice)}
-                ${this.fullControl ? '<button type="button" class="sh-hold-badge" data-action="toggle-fc" title="Hold Priority active — click or press Ctrl to return to Auto">Hold</button>' : ''}
-                ${this.renderPromptStripHtml(dec)}
+                ${combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : wait)}
+                ${this.canUndoManaNow() ? `<button type="button" class="sh-bevel-btn" data-action="undo-mana"
+                  aria-label="Undo mana" title="Undo Mana (Z)">Undo <span class="sh-key-hint">[Z]</span></button>` : ''}
               </div>
             </div>
-            <details class="sh-stop-disclosure" ${stopOpen ? 'open' : ''}>
-              <summary class="sh-bevel-btn">Stops</summary>
-              ${phaseRibbon(view, this.editingStopsFor ?? view.activeSeat, this.phaseStops, highlight)}
-            </details>
             ${stack.length ? stackSummary(stack) : ''}
             ${ruleSummary ? '<button type="button" class="sh-bevel-btn sh-rule-button" data-open-panel="rules" aria-haspopup="dialog">Rules</button>' : ''}
             ${duelTools(this.battleLogOpen, !!ante)}
@@ -1811,8 +1778,6 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${isDeclaringBlockers && (this.selectedBlockerPairs.size || this.activeBlockerForAssign) ? '<button type="button" class="sh-bevel-btn" data-action="clear-blocks">Clear</button>' : ''}
-              ${this.canUndoManaNow() ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="undo-mana">Undo</button>' : ''}
               ${isTargeting ? '' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
             </div>
           </div>
@@ -1840,7 +1805,7 @@ export class DuelScreen {
         : this.pileModalState === 'rules' ? panel('Duel rules', ruleSummary)
         : this.pileModalState === 'targets' && activeTargetReq ? this.renderTargetList(activeTargetReq, view)
         : this.pileModalState && typeof this.pileModalState === 'object' ? zoneInspector(view, this.pileModalState) : ''}
-      ${this.pauseMenuOpen ? this.renderPauseMenuHtml() : ''}
+      ${this.pauseMenuOpen ? this.renderPauseMenuHtml(view, combat?.details) : ''}
     `;
 
     // Bind Left-Column permanent full card zoom image cleanly
@@ -1848,9 +1813,7 @@ export class DuelScreen {
       this.setLeftZoom(this.activeZoom);
     }
 
-    const returningLive = wasEditing && !this.editingStopsFor;
-    const keepScroll = advancing || (!returningLive && (oldPhase === highlight || alreadyVisible));
-    this.layoutPhaseTrack(keepScroll ? oldScroll : null);
+    this.positionNotices();
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan, focusedHandId);
     this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-status-bar')!);
@@ -1859,7 +1822,6 @@ export class DuelScreen {
       if (stackScroll) cascade.scrollTop = stackScroll;
       cascade.addEventListener('scroll', () => this.renderSvgLines(), { passive: true });
     }
-    this.boardShell.querySelector('.sh-stop-disclosure')?.addEventListener('toggle', this.refitPhaseTrack);
     if (this.spellPreview.active) this.svgOverlay.innerHTML = '';
     this.updateBoardScrollCues();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
@@ -1948,8 +1910,8 @@ export class DuelScreen {
     return parts.join('');
   }
 
-  private layoutPhaseTrack(offset: number | null): void {
-    const track = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
+  private readonly positionNotices = (): void => {
+    if (this.destroyed) return;
     const hand = this.boardShell.querySelector('.sh-opp-hand-strip')?.getBoundingClientRect();
     const dock = this.boardShell.querySelector('.sh-zoom-dock')?.getBoundingClientRect();
     const region = (hand && hand.height >= 40) || !dock?.width ? hand : dock;
@@ -1958,50 +1920,6 @@ export class DuelScreen {
       this.root.style.setProperty('--sh-toast-left', `${region.x + region.width / 2}px`);
       this.root.style.setProperty('--sh-toast-width', `${Math.min(region.width - 6, 560)}px`);
     }
-    if (!track?.clientWidth) return;
-    const arrows = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
-    const ribbon = track.parentElement!;
-    ribbon.classList.remove('is-paged');
-    ribbon.style.removeProperty('--step-width');
-    for (const arrow of arrows) arrow.hidden = true;
-    if (track.scrollWidth <= track.clientWidth) return;
-    if (matchMedia('(pointer: coarse)').matches) {
-      // Arrows trade places with whole tiles, including at the ends of the strip.
-      const slots = Math.max(1, Math.floor(track.clientWidth / 48));
-      ribbon.classList.add('is-paged');
-      ribbon.style.setProperty('--step-width', (track.clientWidth / slots) + 'px');
-      if (track.scrollWidth <= track.clientWidth) return;
-    }
-    for (const arrow of arrows) {
-      arrow.hidden = false;
-      arrow.disabled = false;
-    }
-    const current = track.querySelector<HTMLElement>('.is-current, [tabindex="0"]');
-    if (current) {
-      const centered = current.offsetLeft - (track.clientWidth - current.offsetWidth) / 2;
-      const edge = arrows[0].offsetWidth;
-      track.scrollLeft = offset ?? (centered <= edge ? 0
-        : centered + track.clientWidth + edge >= track.scrollWidth ? track.scrollWidth : centered);
-    }
-    this.syncPhaseArrows(track);
-  }
-
-  private syncPhaseArrows(track: HTMLElement): void {
-    const [left, right] = this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]');
-    if (!left || !right || left.hidden || !track.isConnected) return;
-    const atStart = track.scrollLeft <= 1;
-    const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
-    const offset = track.scrollLeft - left.offsetWidth;
-    // Keep the content under the same finger when reclaiming an arrow slot.
-    if (left.disabled !== atStart || right.disabled !== atEnd) {
-      left.disabled = atStart;
-      right.disabled = atEnd;
-      track.scrollLeft = atEnd ? track.scrollWidth : atStart ? 0 : offset + left.offsetWidth;
-    }
-  }
-
-  private readonly refitPhaseTrack = (): void => {
-    if (!this.destroyed) this.layoutPhaseTrack(null);
   };
 
   private renderWaitNotice(label: string): string {
@@ -2019,21 +1937,21 @@ export class DuelScreen {
   }
 
   private priorityReason(dec: DuelDecision | null, view: ObservableDuelView): string {
-    if (this.observing) return 'View only';
-    if (dec?.kind !== 'priority' || dec.seat !== 'player') return '';
-    const stopped = this.atPriorityStop();
-    if (dec.canUndoMana) return 'Mana tapped';
-    if (view.stack.some(item => item.controller === 'opponent')) {
-      if (dec.legalActions.some(a => a.kind !== 'pass' && !a.isManaAbility)) {
-        return stopped ? 'Stopped · Respond' : 'Respond';
-      }
-      if (!stopped && !this.fullControl && this.shouldSmartAutoPass(dec)) return 'Auto preview';
+    if (this.observing) return 'View only · Done to continue';
+    if (dec?.seat !== 'player') return '';
+    if (dec.kind === 'choose_targets') return 'Choose targets';
+    if (dec.kind !== 'priority') return '';
+    if (!this.fullControl && this.shouldSmartAutoPass(dec)) return view.stack.length ? 'Auto-pass' : '';
+    if (dec.canUndoMana) return 'Play or undo';
+    const canPlay = dec.legalActions.some(a => a.kind !== 'pass' && !a.isManaAbility);
+    if (view.stack.length) return canPlay ? 'Respond or pass' : 'Your priority · Pass';
+    if (view.step === 'declare_attackers' && view.battlefield.some(p => p.attackingSeat)) {
+      return 'Pass to blocks';
     }
-    if (stopped) return 'Stopped';
-    if (this.fullControl) return 'Held';
-    if (this.keepCurrentPriority && !view.stack.length) return 'Pass when ready';
-    if (this.shouldSmartAutoPass(dec)) return '';
-    return view.stack.length ? 'Priority' : 'Play available';
+    if (view.activeSeat === 'player' && view.step === 'main') {
+      return canPlay ? 'Your priority · Play or choose Done' : 'Your priority · Done';
+    }
+    return canPlay ? 'Your priority · Play or pass' : 'Your priority · Pass';
   }
 
   private atPriorityStop(): boolean {
@@ -2042,32 +1960,6 @@ export class DuelScreen {
     // Keep the main phase open after a play. Done on an empty stack releases it.
     return this.phaseProgress === 'pending' || (this.phaseProgress === 'acted' && this.view.activeSeat === 'player' &&
       this.view.phase === 'precombat_main' && !this.view.stack.length);
-  }
-
-  private renderPromptStripHtml(dec: DuelDecision | null): string {
-    if (!dec || dec.seat !== 'player') return '';
-    const isTouchPrompt =
-      typeof window !== 'undefined' &&
-      (window.innerWidth <= 820 ||
-        (typeof window.matchMedia === 'function' &&
-          window.matchMedia('(pointer: coarse)').matches));
-    if (dec.kind === 'declare_attackers') {
-      const label = isTouchPrompt
-        ? 'Drag or tap attackers'
-        : 'Click or drag creatures to attack';
-      return `<div class="sh-prompt-bar is-combat">${label} (${this.selectedAttackerIds.size})</div>`;
-    }
-    if (dec.kind === 'declare_blockers') {
-      const msg = this.activeBlockerForAssign
-        ? isTouchPrompt
-          ? 'Tap an attacker to block'
-          : 'Click an attacking creature to block it'
-        : isTouchPrompt
-          ? 'Tap or drag a blocker'
-          : 'Drag or click your blocker, then an attacker';
-      return `<div class="sh-prompt-bar is-combat">${msg} (${this.selectedBlockerPairs.size})</div>`;
-    }
-    return '';
   }
 
   private renderPrimaryActionButtonHtml(
@@ -2107,26 +1999,21 @@ export class DuelScreen {
 
     if (dec.kind === 'priority') {
       const automatic = !this.fullControl && this.shouldSmartAutoPass(dec);
-      const label = automatic ? 'Auto…' : view.stack.length || view.activeSeat === 'opponent' ? 'Pass' : 'Done';
+      const main = !view.stack.length && view.activeSeat === 'player' && view.step === 'main';
+      const label = automatic ? 'Auto…' : main ? 'Done' : 'Pass';
       return `<button type="button" class="${cls}" data-action="primary">${label}${kbd('Space')}</button>`;
     }
 
     if (dec.kind === 'declare_attackers') {
       const n = this.selectedAttackerIds.size;
-      const confirm = `<button type="button" class="${cls}${n ? ' sh-bevel-btn--combat' : ''}" data-action="primary">${n ? `Attack (${n})` : 'No Attacks'}${kbd('Space')}</button>`;
-      if (!dec.legalAttackerIds.length) return confirm;
-      const all = `<button type="button" class="${cls} sh-bevel-btn--combat" data-action="attack-all">Attack All${kbd('A')}</button>`;
-      const clear = `<button type="button" class="${cls}" data-action="clear-attackers">Clear</button>`;
-      const partial = n > 0 && n < dec.legalAttackerIds.length;
-      const secondary = partial
-        ? `<div class="sh-attack-edit"><button type="button" class="sh-bevel-btn" data-action="attack-all" aria-label="Attack All">All</button>${clear}</div>`
-        : n ? clear : confirm;
-      return `<div class="sh-attack-actions">${n ? confirm : all}${secondary}</div>`;
+      const label = n ? `Attack (${n})` : 'No Attacks';
+      return `<button type="button" class="${cls}${n ? ' sh-bevel-btn--combat' : ''}" data-action="primary"
+        data-confirm-attack>${label}${kbd('Space')}</button>`;
     }
 
     if (dec.kind === 'declare_blockers') {
       if (this.activeBlockerForAssign) {
-        return `<button type="button" class="${cls}" data-action="deselect-blocker">Deselect</button>`;
+        return `<button type="button" class="${cls}" data-action="deselect-blocker">Cancel</button>`;
       }
       const n = this.selectedBlockerPairs.size;
       const label = n > 0 ? `Block (${n})` : 'No Blocks';
@@ -3265,7 +3152,21 @@ export class DuelScreen {
     }
   }
 
-  private renderPauseMenuHtml(): string {
+  private renderPauseMenuHtml(view: ObservableDuelView, combatDetails?: string): string {
+    if (this.pausePanel !== 'options') {
+      const stops = this.pausePanel === 'stops';
+      return `<div class="sh-modal-backdrop" data-action="close-menu-backdrop">
+        <div class="sh-modal sh-phase-panel stone-frame" role="dialog" aria-modal="true" aria-labelledby="phase-panel-title">
+          <div class="sh-modal-header-row">
+            <h2 class="sh-modal-title" id="phase-panel-title">${stops ? 'Phase stops' : 'Combat'}</h2>
+            <button type="button" class="sh-bevel-btn" data-action="resume-duel">Close</button>
+          </div>
+          <div class="sh-phase-content">
+            ${stops ? phaseSettings(view, this.phaseStops, this.fullControl) : combatDetails ?? 'Combat ended.'}
+          </div>
+        </div>
+      </div>`;
+    }
     return `
       <div class="sh-modal-backdrop" data-action="close-menu-backdrop">
         <div class="sh-modal sh-modal--narrow stone-frame" role="dialog" aria-modal="true" aria-labelledby="duel-menu-title">
@@ -3276,13 +3177,12 @@ export class DuelScreen {
             </select>
           </label>
           <p class="sh-modal-sub sh-pause-hint">Drag hand cards horizontally to sort (brief hold on touch), or up to play. Hold any card to zoom.</p>
-          <p class="sh-modal-sub">Tap a phase icon to toggle a stop. Use ⇄ to edit either side’s stops. A diamond waits for a play. A gold question mark waits for attackers.</p>
+          <p class="sh-modal-sub">Tap the current phase to edit stops for both turns. Tap the combat counts to review assignments.</p>
           <div class="sh-pause-cardview-slot" data-pause-cardview-slot="true"></div>
           <div class="sh-pause-actions">
             <button type="button" class="sh-bevel-btn sh-bevel-btn--primary" data-action="resume-duel">Resume Duel</button>
             <button type="button" class="sh-bevel-btn${this.fullControl ? ' is-active' : ''}" data-action="toggle-fc">Hold Priority (Expert): ${this.fullControl ? 'ON' : 'OFF'}</button>
-            ${phaseSettings(this.phaseStops)}
-            <button type="button" class="sh-bevel-btn" data-action="restore-stops">Restore default pauses · Keep extra stops</button>
+            <button type="button" class="sh-bevel-btn" data-action="phase-stops">Phase stops &amp; auto-pass</button>
             <button type="button" class="sh-bevel-btn${this.battleLogOpen ? ' is-active' : ''}" data-action="toggle-log-from-menu">Duel Log</button>
             ${this.options.onPauseSave ? '<button type="button" class="sh-bevel-btn" data-action="pause-save">Save &amp; Suspend Duel</button>' : ''}
             ${
@@ -3527,7 +3427,8 @@ export class DuelScreen {
       this.modalReturnFocusCaptured = false;
       if (target) {
         // Keep Space bound to the current decision after browsing.
-        if (target instanceof HTMLButtonElement && (target.dataset.action === 'toggle-menu' || target.dataset.openPile)) {
+        if (target instanceof HTMLButtonElement && (target.dataset.action === 'toggle-menu' ||
+            target.dataset.action === 'phase-stops' || target.dataset.action === 'combat-details' || target.dataset.openPile)) {
           this.pointerButton = target;
         }
         target.focus({ preventScroll: true });
@@ -3547,10 +3448,6 @@ export class DuelScreen {
     speed?.addEventListener('change', () => {
       this.setSpeedMode(speed.value as DuelSpeedMode);
       this.modalHost.querySelector<HTMLSelectElement>('[data-duel-speed]')?.focus();
-    });
-    const settings = this.modalHost.querySelector<HTMLDetailsElement>('.sh-stop-settings');
-    settings?.addEventListener('toggle', () => {
-      if (settings.open) settings.scrollIntoView({ block: 'start' });
     });
     this.modalHost.querySelectorAll<HTMLSelectElement>('[data-stop-mode]').forEach(select => {
       select.addEventListener('change', () => {
@@ -3613,47 +3510,6 @@ export class DuelScreen {
       btn.addEventListener('click', () => {
         const tid = btn.dataset.pickTarget;
         if (tid) this.handlePickTarget(tid);
-      });
-    });
-
-    const track = this.boardShell.querySelector<HTMLElement>('.sh-phase-track');
-    track?.addEventListener('scroll', () => this.syncPhaseArrows(track), { passive: true });
-    this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-scroll]').forEach(arrow => {
-      arrow.addEventListener('click', () => {
-        if (track) track.scrollLeft += Number(arrow.dataset.phaseScroll) * Math.max(50, track.clientWidth - 60);
-      });
-    });
-    const switchSeat = this.boardShell.querySelector<HTMLButtonElement>('[data-stop-seat]');
-    switchSeat?.addEventListener('click', ev => {
-      if (!switchSeat.isConnected || !this.view) return;
-      this.editingStopsFor = this.editingStopsFor ? null : this.view.activeSeat === 'player' ? 'opponent' : 'player';
-      this.render();
-      if (!ev.detail) this.boardShell.querySelector<HTMLElement>('[data-stop-seat]')?.focus();
-    });
-    const steps = [...this.boardShell.querySelectorAll<HTMLButtonElement>('[data-phase-stop]')];
-    steps.forEach((btn, index) => {
-      btn.addEventListener('focus', () => {
-        for (const step of steps) step.tabIndex = step === btn ? 0 : -1;
-      });
-      btn.addEventListener('keydown', ev => {
-        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End') {
-          ev.preventDefault();
-          const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? steps.length - 1
-            : index + (ev.key === 'ArrowLeft' ? -1 : 1);
-          steps[next]?.focus();
-        }
-      });
-      btn.addEventListener('click', ev => {
-        if (!btn.isConnected) return;
-        const key = btn.dataset.phaseStop!;
-        const current = this.view && stopKey(this.view) === key;
-        const removingPause = current && (this.observing !== null || this.atPriorityStop());
-        toggleStop(key, this.phaseStops);
-        if (removingPause && this.observing) this.advanceObservation();
-        this.render();
-        if (!ev.detail) this.boardShell.querySelector<HTMLElement>(`[data-phase-stop="${key}"]`)?.focus();
-        if (removingPause) this.scheduleNextAutomaticStep();
-        else if (this.atPriorityStop()) this.clearAutoPass();
       });
     });
 
@@ -3740,7 +3596,7 @@ export class DuelScreen {
         if (button.isConnected) armAt(button, readyAt);
       }, Math.ceil(delay));
     };
-    this.queryRendered<HTMLButtonElement>('.sh-attack-actions [data-action="primary"]')
+    this.queryRendered<HTMLButtonElement>('[data-confirm-attack]')
       .forEach(btn => {
         // A disabled button gets pointerdown but no click. Wait for a quiet
         // interval after the last tap in the burst, including rejected taps.
@@ -3773,12 +3629,12 @@ export class DuelScreen {
           if (performance.now() - this.menuOpenedAt < 700 && this.menuAt(ev)) return;
         }
         ev.stopPropagation();
-        if (act === 'toggle-menu' && !this.pauseMenuOpen) {
+        if ((act === 'toggle-menu' || act === 'phase-stops' || act === 'combat-details') && !this.pauseMenuOpen) {
           this.captureModalReturnFocus(el);
         }
         this.handleNamedAction(act ?? '');
         if (!ev.detail && (act === 'attack-all' || act === 'clear-attackers')) {
-          this.findVisibleInBoard('.sh-attack-actions button:first-child')?.focus();
+          this.findVisibleInBoard('.sh-combat-prompt .sh-bevel-btn:enabled')?.focus();
         }
       });
     });
@@ -4020,7 +3876,6 @@ export class DuelScreen {
       case 'restore-stops':
         restoreDefaultStops(this.phaseStops);
         saveStops(this.phaseStops);
-        this.editingStopsFor = null;
         this.render();
         this.showToast('Default stops restored. Other stops kept.', 'info');
         break;
@@ -4067,7 +3922,15 @@ export class DuelScreen {
         }
         break;
       }
+      case 'phase-stops':
+      case 'combat-details':
+        this.pausePanel = act === 'phase-stops' ? 'stops' : 'combat';
+        this.pauseMenuOpen = true;
+        this.clearAutoPass();
+        this.render();
+        break;
       case 'toggle-menu':
+        this.pausePanel = 'options';
         if (this.needsRetry) { this.renderErrorState('The duel was interrupted.'); return; }
         this.pauseMenuOpen = !this.pauseMenuOpen;
         if (this.pauseMenuOpen) this.menuOpenedAt = performance.now();
@@ -4077,6 +3940,7 @@ export class DuelScreen {
         break;
       case 'resume-duel':
       case 'close-menu-backdrop':
+        this.pausePanel = 'options';
         this.pauseMenuOpen = false;
         this.concedeConfirmPending = false;
         if (this.observing && this.view && !this.phaseStops.has(stopKey(this.view))) this.advanceObservation();
@@ -4630,10 +4494,8 @@ export class DuelScreen {
         this.clearAttackers();
         return;
       }
-      if (this.activeBlockerForAssign || this.selectedBlockerPairs.size) {
-        this.activeBlockerForAssign = null;
-        this.selectedBlockerPairs.clear();
-        this.render();
+      if (!topModal && (this.activeBlockerForAssign || this.selectedBlockerPairs.size)) {
+        this.handleNamedAction(this.activeBlockerForAssign ? 'deselect-blocker' : 'clear-blocks');
         return;
       }
       if (this.view.outcome) return;
@@ -4714,11 +4576,11 @@ export class DuelScreen {
       this.handleNamedAction('toggle-menu');
     });
     window.addEventListener('keydown', this.onKeyDown);
-    document.fonts.addEventListener('loadingdone', this.refitPhaseTrack);
+    document.fonts.addEventListener('loadingdone', this.positionNotices);
 
     this.resizeObserver = new ResizeObserver(() => {
       if (!this.destroyed) {
-        this.layoutPhaseTrack(null);
+        this.positionNotices();
         this.updateBoardScrollCues();
         this.spellPreview.revealTargets();
         this.renderSvgLines();
@@ -4795,7 +4657,7 @@ export class DuelScreen {
     this.disposeRenderedFaces();
     this.gestures.destroy();
     window.removeEventListener('keydown', this.onKeyDown);
-    document.fonts.removeEventListener('loadingdone', this.refitPhaseTrack);
+    document.fonts.removeEventListener('loadingdone', this.positionNotices);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.spellPreview.clear();
@@ -4825,35 +4687,6 @@ function describeOutcome(reason: string, opponent: string): string {
 
 function canSubmitTargets(req: TargetRequirement, count: number): boolean {
   return count >= req.minTargets && count <= req.maxTargets && (!req.paymentByCount || !!req.paymentByCount[count]);
-}
-
-function formatStepName(phase: ObservableDuelView['phase'], step: StepId): string {
-  switch (step) {
-    case 'untap':
-      return 'Untap';
-    case 'upkeep':
-      return 'Upkeep';
-    case 'draw':
-      return 'Draw';
-    case 'main':
-      return phase === 'postcombat_main' ? 'Main 2' : 'Main 1';
-    case 'beginning_of_combat':
-      return 'Begin Combat';
-    case 'declare_attackers':
-      return 'Attack';
-    case 'declare_blockers':
-      return 'Block';
-    case 'first_strike_damage':
-      return 'First Strike';
-    case 'combat_damage':
-      return 'Damage';
-    case 'end_of_combat':
-      return 'End Combat';
-    case 'end':
-      return 'End Step';
-    case 'cleanup':
-      return 'Cleanup';
-  }
 }
 
 function renderManaPoolHtml(pool: ManaPool, manaBurn: boolean): string {

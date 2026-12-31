@@ -606,71 +606,52 @@
   font-weight: 700;
 }
 
-/* 3. Engraved turn track */
-.sh-phase-ribbon {
-  position: relative;
-  z-index: 20;
+/* 3. Current phase and on-demand stop editor */
+.sh-phase-panel.sh-modal {
   display: flex;
-  height: 27px;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 10px;
+}
+.sh-phase-panel .sh-modal-header-row {
+  margin-bottom: 4px;
   flex: none;
-  min-width: 0;
-  background: linear-gradient(#382819, #1d1714 60%, #291e14);
-  border-block: 1px solid #826544;
-  box-shadow: 0 1px 2px #100902;
-  font: bold 12px/1 var(--sh-font-body);
 }
-.sh-phase-track {
-  position: relative;
-  display: flex;
-  flex: 1;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+.sh-phase-panel .sh-modal-title { margin: 0; }
+.sh-phase-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
 }
-.sh-phase-track::-webkit-scrollbar { display: none; }
-.sh-phase-scroll {
-  background: linear-gradient(#51321c, #271b11);
-  color: #ffda84;
-  border: 0;
-  box-shadow: inset 0 0 0 1px #845833;
-  font: bold 22px/1 Georgia, serif;
-  flex: none;
-  width: 30px;
-  cursor: pointer;
+.sh-phase-panel .sh-bevel-btn {
+  min-height: 44px;
+  white-space: normal;
 }
-.sh-phase-scroll:disabled { display: none; }
-.sh-phase-step[data-mode="play"]::after, .sh-attack-mark {
-  position: absolute;
-  right: 3px;
-  top: 3px;
-  pointer-events: none;
+.sh-phase-icon { width: 24px; height: 24px; flex: none; }
+.sh-stop-settings .sh-bevel-btn { width: 100%; }
+.sh-stop-settings [aria-pressed="true"], .sh-stop-grid [aria-current] {
+  box-shadow: inset 0 0 0 2px #ffd289;
+  color: #ffdd90;
 }
-.sh-phase-step[data-mode="play"]::after {
-  content: '';
-  width: 7px;
-  height: 7px;
-  background: #75ffe4;
-  border: 1px solid #143a3d;
-  transform: rotate(45deg);
+.sh-combat-list { margin: 0; padding-inline-start: 28px; }
+.sh-combat-list li {
+  border-top: 1px solid #926f40;
+  padding: 9px 0;
+  line-height: 1.3;
 }
-.sh-attack-mark {
-  top: 1px;
-  right: 1px;
-  width: 13px;
-  color: #321806;
-  background: #ffce58;
-  font: bold 14px/15px Georgia, serif;
-  text-shadow: none;
-  border-radius: 0 0 6px 6px;
-}
-.sh-stop-settings summary { cursor: pointer; display: list-item; text-align: center; }
+.sh-combat-list strong { color: #ffdd90; }
 .sh-stop-settings p { margin: 8px 0; font: 13px/1.35 var(--sh-font-body); }
 .sh-stop-grid {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(55px, .8fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, .9fr) repeat(2, minmax(0, 1fr));
   gap: 5px;
   font: bold 12px/1.2 var(--sh-font-body);
+}
+.sh-stop-grid .sh-phase-step {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 .sh-stop-grid > :nth-child(-n+3) {
   position: sticky;
@@ -682,7 +663,7 @@
 .sh-stop-grid select {
   scroll-margin-top: 28px;
   min-width: 0;
-  min-height: 34px;
+  min-height: 44px;
   font: 13px/1.2 var(--sh-font-body);
   color: #ffe5ad;
   background: #23170f;
@@ -690,105 +671,11 @@
   border-radius: 2px;
 }
 .sh-stop-grid select:focus-visible { outline: 2px solid #85edee; }
-.sh-phase-ribbon.is-editing { background: linear-gradient(#263b46, #12232e); border-color: #6093a3; }
-.sh-phase-ribbon.is-editing .sh-stop-seat { background: #193849; box-shadow: inset 0 0 0 1px #8bd3de; }
-.sh-phase-step, .sh-stop-seat {
-  position: relative;
-  display: flex;
-  flex: 1 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 7px;
-  border: none;
-  border-right: 1px solid #100c0b;
-  box-shadow: inset 1px 0 #b087503b;
-  background: transparent;
-  font: inherit;
-  color: #ffe6b7;
-  text-shadow: 0 1px 1px #000;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.sh-stop-seat {
-  flex: none;
-  background: linear-gradient(#744428, #462410);
-  box-shadow: inset 0 0 0 1px #a57944, inset 0 2px #e3b574;
-  color: #ffda8f;
-}
-.sh-stop-seat strong { color: #b4ffd8; }
-.sh-stop-seat[data-stop-seat="opponent"] strong { color: #ffb6a2; }
-.sh-phase-icon {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 1px #000);
-}
-@media (hover: hover) {
-  .sh-phase-step:hover, .sh-stop-seat:hover { background-color: #97603861; color: white; }
-}
-.sh-phase-step.is-current {
-  color: #fffce3;
-  background: linear-gradient(#b87527, #67411a 55%, #543419);
-  box-shadow: inset 0 1px #ffdc73, inset 0 -3px #ffd957, inset 0 0 6px #dca144;
-}
-.sh-phase-step:focus-visible, .sh-stop-seat:focus-visible {
-  outline: 2px solid #9defff;
-  outline-offset: -2px;
-}
-.sh-stop-mark {
-  position: absolute;
-  top: 0;
-  right: 1px;
-  width: 12px;
-  height: 16px;
-  background: linear-gradient(90deg, #ff9174, #c12827 15%, #a70f21 85%, #f4734f);
-  clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%);
-}
-.sh-stop-mark::before {
-  content: '';
-  position: absolute;
-  inset: 3px 3px 6px;
-  border-inline: 2px solid #fff8cc;
-}
 .sh-stop-status {
-  color: #ffc9ad;
-  font: bold 12px/1 var(--sh-font-body);
+  color: #ffebac;
+  font: bold 13px/1.12 var(--sh-font-body);
 }
-@media (pointer: fine) {
-  .sh-phase-step { padding-inline: 3px 16px; font-size: 11.5px; gap: 3px; }
-  .sh-phase-icon { width: 16px; height: 16px; }
-}
-@media (pointer: coarse) {
-  .sh-phase-ribbon { height: 46px; }
-  .sh-phase-scroll { width: var(--step-width, 44px); }
-  .sh-phase-track { scroll-snap-type: x mandatory; }
-  .sh-phase-step { scroll-snap-align: start; }
-  .sh-phase-step, .sh-stop-seat {
-    flex-direction: column;
-    padding: 0 3px;
-    gap: 1px;
-    min-width: 50px;
-    font-size: 11px;
-  }
-  .sh-stop-grid select { min-height: 44px; }
-  .sh-phase-icon { width: 24px; height: 24px; }
-  .sh-phase-step.has-stop .sh-phase-icon { translate: -2px; }
-  .sh-stop-seat { width: 54px; gap: 4px; font-size: 11px; }
-  .sh-phase-step { min-width: 44px; padding-inline: 2px; }
-  .sh-phase-step[data-phase-stop$=":ATK"] { flex-basis: 58px; }
-  .sh-phase-step[data-mode="attacks"] { font-size: 10px; }
-  .sh-phase-ribbon.is-paged .sh-phase-step {
-    flex-basis: var(--step-width, auto);
-    padding-inline: 0;
-  }
-  .sh-phase-ribbon.is-paged .sh-phase-step:is([data-phase-stop$=":FST"], [data-phase-stop$=":CE"], [data-mode="attacks"]) span {
-    font-size: 10px;
-    transform: scaleX(.85);
-  }
-  .sh-phase-ribbon.is-paged .sh-phase-step[data-phase-stop$=":CE"] span { transform: scaleX(.76); }
-}
+.sh-stop-grid + button { margin-top: 10px; }
 @media (any-pointer: coarse), (hover: none) {
   .sh-duel-root .sh-key-hint { display: none; }
 }
@@ -799,18 +686,6 @@
   flex-direction: column;
   gap: 5px;
   flex-shrink: 0;
-}
-.sh-controls-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.sh-controls-row .sh-bevel-btn {
-  flex: 1 1 auto;
-  min-width: 54px;
-  min-height: 28px;
-  padding: 3px 8px;
-  font-size: 0.73rem;
 }
 /* ==========================================================================
    RIGHT PLAYFIELD: REAL 1997 MICROPROSE 5-COLOR PLAYMAT (`terr_*patt.png`)
@@ -894,20 +769,6 @@
 .sh-target-bar-prompt strong {
   margin-left: 5px;
   color: #fff5df;
-}
-
-.sh-hold-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border: 1px solid rgba(184, 145, 79, 0.78);
-  background: linear-gradient(180deg, rgba(64, 41, 20, 0.92) 0%, rgba(36, 22, 10, 0.95) 100%);
-  color: #f0d79d;
-  font-family: var(--sh-font-title);
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  cursor: pointer;
 }
 
 /* ==========================================================================
@@ -1017,41 +878,129 @@
   font-size: 0.78rem;
   flex-shrink: 0;
 }
-.sh-felt-turn-info, .sh-turn-stage, .sh-turn-notice {
+.sh-felt-turn-info, .sh-turn-notice, .sh-combat-prompt {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2px 6px;
-  flex-wrap: wrap;
+  gap: 4px;
+  height: 44px;
   line-height: 1.15;
 }
-.sh-felt-turn-info {
-  flex: 1 1 0;
-  container: turn / inline-size;
-  min-width: 0;
+.sh-felt-turn-info { container: turn / inline-size; }
+.sh-turn-step, .sh-combat-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px;
+  color: var(--sh-gold-bright);
+  background: linear-gradient(#463421, #1d130b);
+  border: 1px solid #b99455;
+  text-shadow: 0 1px 2px #090703;
+  font: bold 14px/1.18 var(--sh-font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
 }
-.sh-turn-stage {
-  flex-wrap: nowrap;
-}
-.sh-turn-notice {
+.sh-turn-step { flex: none; min-width: 122px; }
+.sh-phase-turn {
+  display: block;
+  color: var(--turn-light);
   font-size: 12px;
 }
-.sh-turn-notice:not(:has(> *)) { display: none; }
+.sh-combat-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  gap: 0;
+  position: relative;
+  padding-right: 16px;
+  background: linear-gradient(90deg, #421e14, #260e08);
+  border-color: #b76949;
+  color: #ffe2da;
+  font-size: 13px;
+}
+.sh-combat-count strong { color: #ffdd90; }
+.sh-last-block { display: none; }
+@container turn (min-width: 550px) {
+  .sh-combat-count:has(.sh-last-block) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 10px;
+    align-content: center;
+  }
+  .sh-last-block {
+    display: block;
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #b6deff;
+  }
+}
+.sh-combat-count::after {
+  content: '▸';
+  position: absolute;
+  right: 4px;
+  color: #ffdd90;
+}
+.sh-turn-step:focus-visible, .sh-combat-count:focus-visible {
+  outline: 2px solid #fff2a6;
+  outline-offset: -2px;
+}
+.sh-turn-notice [data-action="undo-mana"] {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+}
+.sh-combat-prompt .sh-bevel-btn {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+}
+@container turn (max-width: 415px) {
+  .sh-turn-step {
+    min-width: 104px;
+    font-size: 13px;
+    padding: 0 4px;
+    gap: 3px;
+  }
+  .sh-turn-step .sh-phase-icon { width: 20px; height: 20px; }
+  .sh-combat-count {
+    padding-left: 4px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .sh-combat-prompt .sh-bevel-btn {
+    font: bold 12px/1.1 var(--sh-font-body);
+    padding: 0 4px;
+    letter-spacing: normal;
+  }
+}
+@container turn (max-width: 345px) {
+  .sh-combat-count .sh-combat-divider { display: none; }
+  .sh-combat-count span span:last-child { display: block; }
+  .sh-combat-prompt .sh-bevel-btn { width: 44px; white-space: normal; }
+  .sh-turn-step { min-width: 92px; }
+  .sh-combat-count { padding-right: 10px; }
+  .sh-combat-count::after { right: 2px; }
+}
+@container turn (max-width: 300px) {
+  .sh-turn-step { min-width: 70px; }
+  .sh-turn-step .sh-phase-icon { display: none; }
+  .sh-combat-count { font-size: 11px; }
+  .sh-turn-step, .sh-phase-turn { font-size: 11px; }
+}
 @media (max-width: 1079px) {
   .sh-felt-status-bar { min-height: 44px; }
 }
 .sh-duel-root[data-turn="player"] { --turn-light: #a7ffde; --turn-dark: #143f31; }
 .sh-duel-root[data-turn="opponent"] { --turn-light: #ffba90; --turn-dark: #57241b; }
-.sh-turn-who {
-  background: var(--turn-light);
-  color: #20170d;
-  border: 2px outset var(--turn-light);
-  padding: 1px 5px;
-  font: bold 15px/1.1 var(--sh-font-title);
-  font-variant-numeric: tabular-nums lining-nums;
-  text-shadow: none;
-  white-space: nowrap;
-}
-.sh-response { color: #ffebac; }
 .sh-profile-box.is-turn {
   border-color: var(--turn-light);
   box-shadow: inset 0 0 0 1px var(--turn-light), inset 0 0 28px var(--turn-dark);
@@ -1092,9 +1041,6 @@
   border-color: #ffd38a;
   background: #4a321d;
 }
-.sh-attack-actions { display: grid; gap: 4px; }
-.sh-attack-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.sh-duel-root .sh-attack-actions .sh-attack-edit .sh-bevel-btn { min-width: 44px; padding: 0; }
 .sh-duel-tools {
   display: flex;
   flex: none;
@@ -1115,7 +1061,7 @@
   outline-offset: -2px;
 }
 @media (pointer: coarse) {
-  .sh-duel-tools .sh-bevel-btn, .sh-attack-actions .sh-bevel-btn {
+  .sh-duel-tools .sh-bevel-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -1124,13 +1070,6 @@
   .sh-felt-status-bar .sh-duel-tools { display: none; }
   .sh-profile-box { flex: 1 1 235px; min-width: 0; }
   .sh-duel-root .sh-phone-topbar .sh-duel-tools button { padding: 0; }
-  .sh-duel-root .sh-phone-player-actions .sh-attack-actions button { min-height: 44px; }
-}
-.sh-turn-step {
-  font-size: 14px;
-  font-family: var(--sh-font-title);
-  font-weight: 700;
-  color: var(--sh-gold-bright);
 }
 .sh-wait-notice {
   color: #d6c59c;
@@ -1142,10 +1081,6 @@
 @keyframes sh-show-wait {
   from { visibility: hidden; opacity: 0; }
 }
-@container turn (max-width: 230px) {
-  /* Reserve the priority line so the turn badge stays put during the pass. */
-  [data-turn="opponent"] .sh-turn-notice:has(.sh-wait-notice) { flex-basis: 100%; }
-}
 .sh-turn-rule-text {
   white-space: nowrap;
   color: #d8b25c;
@@ -1153,21 +1088,6 @@
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-}
-@media (max-width: 860px) {
-  .sh-turn-who { padding: 1px 3px; font-size: 14px; }
-  .sh-turn-stage .sh-turn-step { font-size: 13px; }
-  .sh-turn-notice { gap: 2px 4px; }
-  .sh-turn-notice .sh-prompt-bar { padding: 1px 3px; font-size: 12px; }
-}
-@container turn (max-width: 175px) {
-  .sh-turn-stage, .sh-turn-notice { gap: 2px 3px; }
-  .sh-turn-stage { letter-spacing: -0.02em; }
-  .sh-turn-who { padding-inline: 2px; font-size: 12px; }
-  .sh-turn-stage .sh-turn-step { font-size: 12px; }
-  .sh-turn-notice, .sh-turn-notice .sh-stop-status, .sh-turn-notice .sh-prompt-bar {
-    font-size: 11px;
-  }
 }
 .sh-inline-card-link {
   background: none;
@@ -1180,24 +1100,6 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.sh-prompt-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 5px;
-  line-height: 1.12;
-  font-size: 0.76rem;
-  font-weight: 700;
-  border: 1px solid #d4aa53;
-  background: #332510;
-  color: #fff2c4;
-}
-.sh-prompt-bar.is-combat {
-  border-color: #d9644a;
-  background: #3d1812;
-  color: #ffe2da;
-}
-
 /* Felt Arena: Main Card Lanes + Right Ante/Stack Side */
 .sh-felt-arena {
   position: relative;
@@ -2351,12 +2253,12 @@
     border-color: var(--plaque-border-quiet, rgba(120, 99, 68, 0.55));
   }
   .sh-phone-playerbar .sh-bevel-btn.sh-phone-primary-btn {
-    min-width: 68px;
+    min-width: 78px;
     min-height: 44px;
     height: 44px;
     padding: 0 6px;
-    font-size: 0.8rem;
-    letter-spacing: 0.04em;
+    font: bold 14px/1.1 var(--sh-font-body);
+    letter-spacing: normal;
     border-color: var(--plaque-primary-border, #b8914f);
     background: var(--plaque-primary-bg, linear-gradient(180deg, #533219 0%, #311b0c 100%));
     color: var(--plaque-primary-ink, #f8ecd2);
@@ -2514,10 +2416,7 @@
 }
 .sh-target-bar-head .sh-bevel-btn { min-height: 36px; padding: 4px 8px; font-size: 0.8rem; }
 @media (pointer: fine) and (min-width: 1200px) and (min-height: 820px) {
-  .sh-turn-step, .sh-stop-status { font-size: 14px; }
-  .sh-phase-ribbon { height: 34px; }
-  .sh-phase-step, .sh-stop-seat { font-size: 12.5px; }
-  .sh-phase-step { padding-inline: 3px 14px; gap: 2px; }
+  .sh-stop-status { font-size: 14px; }
 }
 @media (min-width: 1200px) and (min-height: 820px) {
   .sh-duel-root { --perm-limit: 146px; --land-limit: 128px; }
@@ -2528,14 +2427,19 @@
 }
 @media (pointer: coarse) {
   .sh-x-picker button, .sh-target-bar-head .sh-bevel-btn, .sh-duel-root [data-action="toggle-log"],
-  .sh-duel-root [data-action="toggle-menu"], .sh-phase-step, .sh-duel-root .sh-text-link {
+  .sh-duel-root [data-action="toggle-menu"], .sh-duel-root .sh-text-link {
     min-height: 44px;
     min-width: 44px;
   }
   .sh-duel-root [data-action="cancel-cast"], .sh-duel-root [data-action="confirm-x"],
   .sh-duel-root [data-close-zoom], .sh-duel-root .sh-portrait-btn { min-height: 44px; min-width: 44px; }
   .sh-card-slot { min-width: 44px; }
-  .sh-duel-root .sh-bevel-btn--done { min-height: 44px; }
+  .sh-duel-root .sh-bevel-btn--done,
+  .sh-duel-root [data-action="back-to-attackers"],
+  .sh-duel-root [data-action="skip-attack"],
+  .sh-duel-root [data-dmg-target],
+  .sh-duel-root [data-action="confirm-damage"],
+  .sh-duel-root [data-action="toggle-fc"] { min-height: 44px; min-width: 44px; }
   .sh-seat-board.has-overflow, .sh-lane.has-overflow { margin-inline: 44px; }
   .sh-board-scroll { width: 42px; }
 }
