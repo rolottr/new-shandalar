@@ -341,6 +341,7 @@ impl Game {
         // 「每回合至多抓 N 张」（断粮、迷宫之灵）同理：起手抓的不算第 1 回合的
         self.track.drawn.clear();
         self.kw.dealing = false;
+        self.count_lands_before_untap();
         self.enter_step(Step::Untap);
     }
 }

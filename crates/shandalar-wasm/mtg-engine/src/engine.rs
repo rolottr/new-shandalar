@@ -536,6 +536,7 @@ impl Game {
         self.kw.new_turn();
         self.seat.attractions_visited_turn.clear();
         let first = if self.phases_reversed() { REVERSED_STEPS[0] } else { Step::Untap };
+        self.count_lands_before_untap();
         self.enter_step(first);
     }
 

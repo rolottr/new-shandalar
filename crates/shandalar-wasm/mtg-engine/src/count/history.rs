@@ -104,6 +104,12 @@ pub struct CntState {
 }
 
 impl Game {
+    pub(crate) fn count_lands_before_untap(&mut self) {
+        self.cnt.untapped_lands_at_start = self.permanents_of(self.active).into_iter()
+            .filter(|&id| !self.obj(id).tapped && self.chars(id).is(CardType::Land))
+            .count() as i32;
+    }
+
     /// 发事件时最先调用（在对局史 crate::track 之前，上一回合的统计还没清）。
     pub(crate) fn cnt_observe(&mut self, ev: &Event) {
         match ev {
@@ -152,11 +158,6 @@ impl Game {
             }
             Event::StepBegan { step: Step::End, .. } => self.cnt.end_steps += 1,
             Event::StepBegan { step: Step::Upkeep, .. } => self.cnt.upkeeps += 1,
-            // 回合开始（重置之前）的未横置地数：取上一回合结束时的
-            Event::StepBegan { step: Step::Cleanup, .. } => {
-                let next = self.next_alive_after(self.active);
-                self.cnt.untapped_lands_at_start = self.permanents_of(next).into_iter().filter(|&l| !self.obj(l).tapped && self.chars(l).is(CardType::Land)).count() as i32;
-            }
             Event::SpellCast { .. } | Event::AbilityActivated { .. } | Event::TriggerPut { .. } => {
                 let mut srcs: Vec<ObjectId> = self.stack.iter().map(|s| s.source).collect();
                 srcs.sort();
