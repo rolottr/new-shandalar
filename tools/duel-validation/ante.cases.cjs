@@ -30,12 +30,28 @@ module.exports = ({
   life,
   x,
   hand,
+  second,
 }) => {
   const opt = {
     ante: true,
     oh: ['Hill Giant'],
     lib: 'Grizzly Bears',
     olib: 'Gray Ogre',
+  };
+  const withoutAnte = async (name) => {
+    const draw = 'Ancestral Recall';
+    await setup(['Island'], [], [draw], {
+      lib: [name, forest, bear, ring, ...lands(6)],
+    });
+    await main();
+    check(
+      'ante-only card removed before play',
+      (await view()).self.libraryCount,
+      9,
+    );
+    await spell(draw, 'player');
+    check('remaining order', await hand(), [forest, bear, ring]);
+    await shot('freeplay');
   };
   add([78, 98, 102, 322], async ({ name, id }) => {
     const pay = lands(id === 322 ? 6 : 3, id === 322 ? forest : swamp);
@@ -130,6 +146,7 @@ module.exports = ({
       );
       await shot('ended');
     }
+    await withoutAnte(name);
   });
   add([53, 388], async ({ id, name }) => {
     await setup([name, ...lands(4)], [ring, forest], [bear], opt);
@@ -174,5 +191,36 @@ module.exports = ({
       );
     }
     await shot('after');
+    let paid = false;
+    for (let count = 0; count < 2 && !paid; count++) {
+      await setup([name, ...lands(4)], [ring], [bear, ...lands(count)], {
+        ...opt,
+        opp: true,
+        aiPreset: 'random',
+      });
+      await second();
+      await activate();
+      await choose(id === 53 ? ring : 'opponent');
+      await resolve();
+      const state = await view();
+      paid = state.opponent.life === 10;
+      if (paid) {
+        check(
+          'payment prevents exchange',
+          state.self.graveyard.map((c) => c.cardName),
+          [name],
+        );
+        if (id === 53)
+          check(
+            'opponent retains exiled card',
+            state.opponent.exile.map((c) => c.cardName),
+            [ring],
+          );
+        else check('hand unchanged', state.opponent.handCount, 1);
+      }
+      await shot(paid ? 'payment' : 'exchange');
+    }
+    check('opponent paid ten life', paid, true);
+    await withoutAnte(name);
   });
 };

@@ -94,7 +94,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
     },
   };
   await p.evaluate(
-    async ([cfg, ui, engine, css, full, snapshot]) => {
+    async ([cfg, ui, engine, css, full, snapshot, aiPreset]) => {
       const { DuelScreen } = await import(ui),
         { AsyncWorkerDuelAdapter } = await import(engine);
       for (let href of css) {
@@ -126,6 +126,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         config,
         initialSpeed: 'instant',
         initialSnapshot: snapshot,
+        aiPreset,
       });
       ds.fullControl = full;
     },
@@ -138,6 +139,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         .map((s) => '/assets/' + s),
       opt.full ?? true,
       opt.snapshot,
+      opt.aiPreset,
     ],
   );
   await settle();
@@ -248,7 +250,9 @@ async function tap(s, n = 0) {
   await settle();
 }
 const pass = () =>
-    tap('[data-action=primary]:visible, [data-action=confirm-damage]:visible'),
+    tap(
+      '[data-action=primary]:visible:not([inert] *), [data-action=confirm-damage]:visible:not([inert] *)',
+    ),
   cast = (name) => tap('.sh-hand-card[data-card-name="' + name + '"]'),
   target = (name, n = 0) => tap('.sh-perm[data-card-name="' + name + '"]', n);
 async function until(pred, max = 32) {

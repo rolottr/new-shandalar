@@ -114,6 +114,36 @@ module.exports = ({
       options.add(i);
     }
     check('different seeds', options.size > 1, true);
+    const animate = 'Animate Artifact';
+    await setup(
+      [ring, ...lands(4), ...lands(6, plains)],
+      [name, bear],
+      [animate, dis],
+    );
+    await main();
+    await spell(animate, ring);
+    await until((s) => s[0] === 2);
+    const stack = (await view()).stack;
+    check(
+      'artifact creature and creature targeted',
+      stack[0]?.targets?.slice().sort(),
+      [(await perm(ring)).objectId, (await perm(bear)).objectId].sort(),
+    );
+    await shot('shared-type');
+    await cast(dis);
+    await choose(animate);
+    await resolve();
+    check(
+      'losing shared type invalidates both transfers',
+      [
+        await ctrl(ring),
+        await ctrl(bear),
+        (await perm(ring)).power,
+        !!(await perm(animate)),
+      ],
+      ['player', 'opponent', null, false],
+    );
+    await shot('type-lost');
   });
   add([289], async ({ name }) => {
     for (let seed of [1, 2, 3, 8, 13]) {
@@ -161,6 +191,32 @@ module.exports = ({
           [angel, 4, 4, ['Flying', 'Vigilance'], true],
         );
     }
+    const sources = new Set();
+    for (let seed of [2, 3, 8, 7, 9, 21, 31]) {
+      await setup([name, ...lands(3)], [], h, { seed, lib: bear, olib: angel });
+      await activate();
+      await resolve();
+      const v = await view();
+      const copies = v.battlefield.filter((c) => c.isToken);
+      check(
+        'same creature for both seats',
+        new Set(copies.map((c) => c.cardName)).size <= 1,
+        true,
+      );
+      check(
+        'mixed pool stays intact',
+        [v.self.libraryCount, v.opponent.libraryCount],
+        [25, 25],
+      );
+      for (let c of copies) sources.add(c.cardName);
+      await shot('mixed');
+      if (sources.size === 2) break;
+    }
+    check(
+      'both libraries sampled across seeds',
+      [...sources].sort(),
+      [bear, angel].sort(),
+    );
   });
   add([73], async ({ name }) => {
     for (let mode of ['accept', 'decline', 'empty']) {

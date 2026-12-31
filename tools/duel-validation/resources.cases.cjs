@@ -141,7 +141,9 @@ module.exports = ({
         if (!pay && (await kind()) === 'declare_attackers') {
           check(
             'payment rejected',
-            await page().evaluate(() => globalThis.trace.at(-1).result.error?.code),
+            await page().evaluate(
+              () => globalThis.trace.at(-1).result.error?.code,
+            ),
             'INSUFFICIENT_MANA',
           );
           await tap('[data-action=clear-attackers]');
@@ -404,17 +406,25 @@ module.exports = ({
     await shot('after');
   });
   add([329], async ({ name }) => {
-    await setup([tapper, ...lands(4)], [ring], [name]);
-    await main();
-    await spell(name, ring);
-    await activate(tapper);
-    await choose(ring);
-    await pass();
-    await mode(0);
-    await choose('opponent');
-    await resolve();
-    check('damage', await life(), [20, 19]);
-    await shot('after');
+    for (const i of [0, 1]) {
+      await setup([tapper, ...lands(4)], [ring], [name]);
+      await main();
+      await spell(name, ring);
+      await activate(tapper);
+      await choose(ring);
+      await pass();
+      await shot('modes');
+      check(
+        'trigger modes',
+        (await decision()).modes.map((m) => m.label),
+        ['Deal 1 damage', 'Gain 1 life'],
+      );
+      await mode(i);
+      await choose(i === 0 ? 'opponent' : 'player');
+      await resolve();
+      check('chosen effect', await life(), i === 0 ? [20, 19] : [21, 20]);
+      await shot('after');
+    }
   });
   add([335], async ({ name }) => {
     await setup(lands(8, mountain), [], [name, shock]);

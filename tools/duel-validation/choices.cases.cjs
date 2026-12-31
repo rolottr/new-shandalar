@@ -5,6 +5,7 @@ module.exports = ({
   check,
   cast,
   main,
+  until,
   actions,
   activate,
   mana,
@@ -356,7 +357,19 @@ module.exports = ({
             [1, 6],
           ][i],
         );
-      if (id === 357) check('shape', await stats(name), [i, 7 - i]);
+      if (id === 357) {
+        check('shape', await stats(name), [i, 7 - i]);
+        await until((s) => s[0] === 3);
+        await pass();
+        await yn(i === 2);
+        if (i === 2) await x(5);
+        await resolve();
+        check(
+          'upkeep reshape or decline',
+          await stats(name),
+          i === 2 ? [5, 2] : [4, 3],
+        );
+      }
       if (id === 418)
         check(
           'ability',

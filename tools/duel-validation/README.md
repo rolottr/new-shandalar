@@ -31,3 +31,5 @@ RUN=resume SAVE_MODE=restore node tools/duel-validation/run.cjs
 ```
 
 The save check compares the board, players, stack, active seat and phase, takes a real UI action and verifies a second save and reload. It exercises only synthetic duel histories.
+
+Run `node tools/duel-validation/campaign.cjs` against the same production preview to play out classic wins and losses, nemesis loss and recovery, freeplay, and extra ante stakes on both outcomes. This uses synthetic decks and fresh storage. Inspect `.validation/campaign/summary.json` and the per-scenario board, collection, and roster records in that directory.

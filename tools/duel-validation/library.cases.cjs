@@ -104,7 +104,8 @@ module.exports = ({
       check(
         'private peek',
         await page().evaluate(
-          async () => (await globalThis.port.view('opponent')).choiceCards ?? [],
+          async () =>
+            (await globalThis.port.view('opponent')).choiceCards ?? [],
         ),
         [],
       );
@@ -192,12 +193,23 @@ module.exports = ({
       for (let i = 0; i < 12; i++) {
         const d = await decision();
         if (d.kind === 'choose_mode') {
+          check(
+            'distinct upkeep triggers',
+            d.modes.map((m) => m.label).sort(),
+            [
+              'Tetravus — Exile Tetravites to add counters',
+              'Tetravus — Remove counters to create Tetravites',
+            ],
+          );
           for (let j = 0; j < d.minModes; j++)
             await tap('[data-mode-index]:visible', j);
+          await shot('ordered');
           if (d.maxModes > 1) await tap('[data-action=confirm-modes]');
         } else if (d.kind === 'choose_x_value') await x(merge ? 0 : 2);
-        else if (d.kind === 'yes_no') await yes();
-        else if (d.kind === 'choose_cards') await pickAny(merge ? 2 : 0);
+        else if (d.kind === 'yes_no') {
+          check('identified action', d.prompt.includes('Tetravites'), true);
+          await yes();
+        } else if (d.kind === 'choose_cards') await pickAny(merge ? 2 : 0);
         else if ((await view()).stack.length) await pass();
         else break;
       }

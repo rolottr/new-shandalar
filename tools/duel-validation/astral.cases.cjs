@@ -138,6 +138,38 @@ module.exports = ({
       await shot('after');
     }
     check('different outcomes', seen.size > 1, true);
+    if (id === 446) {
+      for (const n of [0, 3]) {
+        await setup(lands(5), [bear], [name], { seed: 1, oh: lands(4, bear) });
+        await main();
+        await cast(name);
+        await x(n);
+        await shot('paid');
+        const from = (await events()).length;
+        await pass();
+        for (let i = 0; i < n && (await kind()) === 'choose_color'; i++)
+          await tap('[data-pick-color=R]');
+        await resolve();
+        const v = await view();
+        const lifeChanges = (await events())
+          .slice(from)
+          .filter((e) => e.type === 'life_changed').length;
+        const effects =
+          25 -
+          v.self.libraryCount +
+          4 -
+          v.opponent.handCount +
+          lifeChanges +
+          Object.values(await mana()).reduce((a, b) => a + b, 0);
+        check('random effects equal X', effects, n);
+        check(
+          'X plus two blue',
+          (await bf()).filter((c) => c.tapped).length,
+          n + 2,
+        );
+        await shot('resolved');
+      }
+    }
   });
   add([162], async ({ name }) => {
     let colors = new Set();
