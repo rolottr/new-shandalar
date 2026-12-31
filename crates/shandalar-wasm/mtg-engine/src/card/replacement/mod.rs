@@ -308,7 +308,7 @@ impl ReplacementDef {
             if matches!(event, ReplEvent::ProduceMana { .. } | ReplEvent::AddCounter { .. } | ReplEvent::CreateToken { .. }) && !optional_token {
                 return Err(Unsupported(format!("替代 {event_name} 改成别的事")));
             }
-            let ab = ability::compile(body, svars)?;
+            let mut ab = ability::compile(body, svars)?;
             let updated = match p.take("ReplacementResult").as_deref() {
                 None => matches!(&event, ReplEvent::Moved { destination: Some(d), .. } if d.contains(&Zone::Battlefield)) && body.contains("ETB$ True"),
                 Some("Updated") => true,
@@ -319,6 +319,14 @@ impl ReplacementDef {
             if ab.modes.is_some() || !ab.slots.is_empty() || (ab.needs_decisions() && !etb && !optional_token && (updated || !crate::card::trigger::params::repl_may_defer(&event))) {
                 return Err(Unsupported("替代效果里要做选择".into()));
             }
+            // Clone 等用 R:Moved 写的自身进场复制与 ETBReplacement:Copy 相同，须在进场前选，
+            // 不能先包装成普通的「你可以」，否则候选里会有正在进场的自己（707.5）。
+            let entry_clone = updated
+                && condition.is_none()
+                && matches!(&event, ReplEvent::Moved { origin: None, destination: Some(d), valid: Some(v) }
+                    if d == &[Zone::Battlefield] && v == &ValidExpr::self_only())
+                && matches!(ab.nodes.as_slice(), [ability::Node { condition: None, .. }])
+                && crate::effects::objects::mark_entry_clone(&mut ab, p.peek("Optional") == Some("True"));
             let mut ask_first = false;
             // 「你可以改为……」的抓牌：问要不要替代，不要就照常抓（card/trx.rs）
             let ab = match (&event, p.peek("Optional")) {
@@ -359,7 +367,7 @@ impl ReplacementDef {
                         Some(x) => return Err(Unsupported(format!("OptionalDecider {x}"))),
                     };
                     let dest = destination.as_ref().and_then(|d| d.first().copied()).unwrap_or(Zone::Graveyard);
-                    crate::card::trigger::params::optional_move(ab, who, dest, updated)?
+                    if entry_clone { ab } else { crate::card::trigger::params::optional_move(ab, who, dest, updated)? }
                 }
                 _ => ab,
             };

@@ -1108,6 +1108,17 @@ fn animate_mods(p: &mut Params, svars: &BTreeMap<String, String>) -> Result<Vec<
     Ok(mods)
 }
 
+/// 进场复制的两种写法共用一次选择：可以不复制时，允许选零张。
+pub(crate) fn mark_entry_clone(ab: &mut crate::card::Ability, optional: bool) -> bool {
+    let Some(node) = ab.nodes.first_mut() else { return false };
+    let crate::card::Effect::Obj(e) = &mut node.effect else { return false };
+    let ObjEffect::Clone { choose: Some(_), target: Who::Defined(Defined::Itself), on_entry, entry_optional, .. } = e.as_mut() else { return false };
+    *on_entry = true;
+    *entry_optional = optional || node.optional;
+    node.optional = false;
+    true
+}
+
 /// `K:ETBReplacement:Copy:SVar名[:Optional]`：以……的复制品进场（707.9、614.1c）。
 /// 复制之后还可以接不问人的子异能（进场时另带指示物、记下复制了谁……）。
 /// 不是「从候选里选一个复制」的（别的牌以它的复制品进场、进场时先放逐一张牌……）按一般的进场替代读（card/effects/variants.rs）。
@@ -1116,30 +1127,19 @@ pub fn clone_on_entry(rest: &str, svars: &BTreeMap<String, String>) -> Result<cr
     let name = parts.next().unwrap_or("").trim();
     let body = svars.get(name).ok_or_else(|| bad(format!("找不到 {name}")))?;
     let mut ab = crate::card::ability::compile(body, svars)?;
-    let chooses = matches!(ab.nodes.first().map(|n| &n.effect), Some(crate::card::Effect::Obj(e)) if matches!(e.as_ref(), ObjEffect::Clone { choose: Some(_), target: Who::Defined(Defined::Itself), .. }));
-    if !chooses {
+    let extra = parts.next();
+    if !mark_entry_clone(&mut ab, extra == Some("Optional")) {
         return crate::card::effects::variants::etb_other(rest, svars);
     }
-    let optional = match parts.next() {
-        None => false,
-        Some("Optional") => true,
-        Some("Mandatory") => false,
-        Some(o) => return Err(bad(format!("进场复制的附加项 {o}"))),
-    };
+    if let Some(o) = extra.filter(|o| !matches!(*o, "Optional" | "Mandatory")) {
+        return Err(bad(format!("进场复制的附加项 {o}")));
+    }
     if parts.next().is_some() {
         return Err(bad("进场复制的附加项"));
     }
-    let node = &mut ab.nodes[0];
-    if node.condition.is_some() {
+    if ab.nodes[0].condition.is_some() {
         return Err(bad("进场复制的写法"));
     }
-    if let crate::card::Effect::Obj(e) = &mut node.effect {
-        if let ObjEffect::Clone { on_entry, entry_optional, .. } = e.as_mut() {
-            *on_entry = true;
-            *entry_optional = optional || node.optional;
-        }
-    }
-    node.optional = false;
     // 进场替代在换区中途执行，后面的子异能不能停下来问人
     if !ab.slots.is_empty() || ab.modes.is_some() || ab.needs_decisions() {
         return Err(bad("进场复制的子异能要问人"));

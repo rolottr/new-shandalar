@@ -194,7 +194,7 @@ impl Game {
         if self.entry_abilities_lost(card, None) {
             return Ok(None);
         }
-        let options = self.copy_candidates(&valid, zone, card, item.controller);
+        let options = self.entry_copy_candidates(&valid, zone, card, item.controller);
         let chosen = match answer {
             Some(Action::PickCards { cards }) => cards.first().copied(),
             Some(a) => return Err(EngineError::Illegal(format!("要选复制谁，不能 {a:?}"))),
@@ -217,16 +217,22 @@ impl Game {
         pool.into_iter().filter(|&id| self.card_matches(valid, id, source, you)).collect()
     }
 
+    // 同时进场的对象此时都还不在战场上。选项也用于 check_answer 校验。
+    fn entry_copy_candidates(&self, valid: &crate::card::ValidExpr, zone: Zone, entering: ObjectId, you: PlayerId) -> Vec<ObjectId> {
+        let mut options = self.copy_candidates(valid, zone, entering, you);
+        options.retain(|c| *c != entering && !self.tail.entering_now.contains(c) && !self.tail.entry_peers.contains(c));
+        options
+    }
+
     /// 进场复制在替代里执行：施放进场的用进场前选好的；别的方式进场（复活、闪烁、衍生物）当场问（事件中途提问，614.12），
     /// 要停下来问时先按「不复制」（必须复制的取第一个候选）往下走。
     pub(crate) fn entry_copy_target(&mut self, entering: ObjectId, valid: &crate::card::ValidExpr, zone: Zone, optional: bool) -> Option<ObjectId> {
         let asked = self.fx.entry_choice.take().filter(|(card, _)| self.obj(*card).moved_to == Some(entering));
         if let Some((_, chosen)) = asked {
-            return chosen.filter(|&c| self.obj(c).zone != Zone::Gone);
+            return chosen.filter(|&c| c != entering && self.obj(c).zone != Zone::Gone);
         }
         let you = self.obj(entering).controller;
-        // 同时进场的那几张这时还不在战场上，不能选
-        let options: Vec<ObjectId> = self.copy_candidates(valid, zone, entering, you).into_iter().filter(|&c| c != entering && !self.tail.entry_peers.contains(&c)).collect();
+        let options = self.entry_copy_candidates(valid, zone, entering, you);
         if options.is_empty() {
             return None;
         }
