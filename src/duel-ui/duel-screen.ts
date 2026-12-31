@@ -80,6 +80,8 @@ import {
   getBasicLandManaSymbol,
   getCardBackImageSrc,
   groupAttachments,
+  landPicker,
+  permanentLabel,
   tuckAttachments,
   isStackableBasicLand,
   parseManaSymbols,
@@ -100,6 +102,7 @@ import {
 } from './phase-ribbon';
 import { combatPrompt } from './combat-prompt';
 import { createSmartPriorityConfig, evaluateSmartPriority } from '../engine/smart-priority';
+import { packBattlefield, rememberBattlefield } from './battlefield-layout';
 import { DuelVfxLayer, frameBattlefield, type LocalRect } from './duel-vfx';
 import {
   HandOrderTracker,
@@ -294,6 +297,7 @@ export class DuelScreen {
   private selectedAttackerIds = new Set<ObjectId>();
   private selectedBlockerPairs = new Map<ObjectId, ObjectId>();
   private activeBlockerForAssign: ObjectId | null = null;
+  private combatFocus: ObjectId | null = null;
   private combatPauseUntil = 0;
   private readonly combatants = new Map<ObjectId, ObservablePermanent>();
   private damageAssignments = new Map<ObjectId | SeatId, number>();
@@ -765,6 +769,7 @@ export class DuelScreen {
     this.selectedAttackerIds.clear();
     this.selectedBlockerPairs.clear();
     this.activeBlockerForAssign = null;
+    this.combatFocus = null;
     this.damageAssignments.clear();
     this.selectedCardIds.clear();
     this.selectedMulliganBottomIds.clear();
@@ -1584,6 +1589,7 @@ export class DuelScreen {
     const oldGrid = this.modalHost.querySelector('.sh-choice-grid');
     const choiceScroll = oldGrid?.scrollTop;
     const modalScroll = oldGrid?.closest('.sh-modal')?.scrollTop;
+    const restoreField = rememberBattlefield(this.boardShell);
     const offsets = new Map<string, number>();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
       if (rail.scrollLeft && rail !== existingHandEl) offsets.set(rail.dataset.zone!, rail.scrollLeft);
@@ -1833,6 +1839,7 @@ export class DuelScreen {
       }, { passive: true });
       this.updateScrollLimits(rail);
     }
+    restoreField();
     const grid = this.modalHost.querySelector('.sh-choice-grid');
     const context = grid ? (typeof this.pileModalState === 'object' ? this.pileModalState : null) ??
       (dec?.kind === 'choose_targets' ? dec.requirements[this.targetRequirementIndex] : dec) : null;
@@ -1890,7 +1897,7 @@ export class DuelScreen {
   private renderOpponentHandBacksHtml(view: ObservableDuelView): string {
     const revealed = view.opponent.revealedHandCards;
     const hiddenCount = Math.max(0, view.opponent.handCount - revealed.length);
-    const maxShow = Math.min(hiddenCount, 9);
+    const maxShow = Math.min(hiddenCount, 5);
     const cardBack = getCardBackImageSrc();
 
     const parts: string[] = [];
@@ -1904,8 +1911,8 @@ export class DuelScreen {
         `<span class="sh-opp-card-back" aria-hidden="true"><img src="${escapeHtml(cardBack)}" alt="" draggable="false" /></span>`,
       );
     }
-    if (hiddenCount > maxShow) {
-      parts.push(`<span class="sh-opp-hand-extra">+${hiddenCount - maxShow}</span>`);
+    if (hiddenCount) {
+      parts.push(`<span class="sh-opp-hand-extra">×${hiddenCount}</span>`);
     }
     return parts.join('');
   }
@@ -2148,13 +2155,18 @@ export class DuelScreen {
 
     const attackers = view.battlefield.filter((p) => p.attackingSeat).map((p) => p.objectId);
     const { attachments, tucked } = groupAttachments(view.battlefield);
-    const withAttachments = (host: ObservablePermanent, slot: HTMLElement) =>
-      tuckAttachments(slot, host, attachments.get(host.objectId), (btn, card) => {
-        btn.classList.toggle('is-activatable', activatableIds.has(card.objectId));
-        btn.classList.toggle('is-legal-target', legalTargets.has(card.objectId));
-        btn.classList.toggle('is-selected-target', selectedTargets.has(card.objectId));
-        this.attachPermanentEvents(btn, card);
-      });
+    const pending = new Set(view.stack.flatMap(item => item.targets));
+    const bindCopy = (btn: HTMLButtonElement, card: ObservablePermanent) => {
+      btn.classList.toggle('is-activatable', activatableIds.has(card.objectId));
+      btn.classList.toggle('is-legal-target', legalTargets.has(card.objectId));
+      btn.classList.toggle('is-selected-target', selectedTargets.has(card.objectId));
+      btn.classList.toggle('is-pending-target', pending.has(card.objectId));
+      this.attachPermanentEvents(btn, card);
+    };
+    const withAttachments = (host: ObservablePermanent, slot: HTMLElement) => {
+      slot.classList.toggle('is-pending-target', pending.has(host.objectId));
+      return tuckAttachments(slot, host, attachments.get(host.objectId), bindCopy, this.renderedFaceHandles);
+    };
 
     const renderSeatBoard = (
       seat: SeatId,
@@ -2168,7 +2180,7 @@ export class DuelScreen {
 
       for (const p of seatPerms) {
         const isLand = p.typeLine.toLowerCase().includes('land');
-        if (isStackableBasicLand(p) && !attachments.has(p.objectId) && !legalTargets.has(p.objectId)) {
+        if (isStackableBasicLand(p) && !attachments.has(p.objectId)) {
           const stackKey = `${seat}:${p.cardName}:${p.tapped ? 'T' : 'U'}`;
           const arr = basicStackMap.get(stackKey) ?? [];
           arr.push(p);
@@ -2215,8 +2227,9 @@ export class DuelScreen {
 
         const slot = createLandStackElement(group, this.renderedFaceHandles);
         const btn = slot.querySelector<HTMLElement>('.sh-tcard') ?? slot;
-        this.attachPermanentEvents(btn, first, list);
-        landsContainer.appendChild(slot);
+        slot.classList.toggle('is-pending-target', list.some(p => pending.has(p.objectId)));
+        landsContainer.appendChild(list.length > 1 ? landPicker(slot, list, bindCopy) : slot);
+        this.attachPermanentEvents(btn, first, list.length);
       }
 
       // Render non-basic / enchanted lands at exact land card dimensions
@@ -2282,7 +2295,15 @@ export class DuelScreen {
         const assignment = this.selectedBlockerPairs.get(p.objectId);
         const opponents = p.attackingSeat ? [p.objectId] : assignment ? [assignment] : p.blockingIds ?? [];
         const groups = opponents.map((id) => attackers.indexOf(id) + 1).filter(Boolean);
-        if (groups.length) slot.dataset.combat = groups.map((n) => '#' + n).join(' ');
+        if (groups.length || this.activeBlockerForAssign === p.objectId) {
+          slot.dataset.combat = groups.map((n) => '#' + n).join(' ') || '?';
+          const pin = () => {
+            this.combatFocus = p.objectId;
+            this.renderSvgLines();
+          };
+          btn.addEventListener('focus', pin);
+          btn.addEventListener('click', pin, true);
+        }
         const lane = crowded && p.power === null ? landsContainer : permsContainer;
         lane.appendChild(withAttachments(p, slot));
       }
@@ -2358,8 +2379,10 @@ export class DuelScreen {
   private updateBoardScrollCues(): void {
     const field = this.boardShell.querySelector<HTMLElement>('.sh-felt-lanes');
     if (!field) return;
+    const restore = rememberBattlefield(field);
     field.querySelectorAll('.sh-board-scroll').forEach((el) => el.remove());
-    const rails = field.querySelectorAll<HTMLElement>('.sh-seat-board, .sh-lane');
+    packBattlefield(field);
+    const rails = field.querySelectorAll<HTMLElement>('.sh-seat-board');
     for (const rail of rails) {
       rail.classList.remove('has-overflow');
       const overflow = rail.clientWidth > 0 && rail.scrollWidth > rail.clientWidth + 1;
@@ -2383,6 +2406,7 @@ export class DuelScreen {
       }
       this.updateScrollLimits(rail);
     }
+    restore();
   }
 
   private updateScrollLimits(rail: HTMLElement): void {
@@ -2502,13 +2526,12 @@ export class DuelScreen {
   private attachPermanentEvents(
     el: HTMLElement,
     perm: ObservablePermanent,
-    stackList?: readonly ObservablePermanent[],
+    stackSize = 1,
   ): void {
     const updateZoom = (): void => {
       const entry = cardArtLoader.getEntry(perm.cardName);
-      const countNote = stackList && stackList.length > 1 ? `Stack of ${stackList.length}` : '';
       const liveNote = formatLivePermanentStatus(perm, entry, this.view?.battlefield);
-      const statusLine = [countNote, liveNote].filter(Boolean).join(' · ');
+      const statusLine = stackSize > 1 ? `Stack of ${stackSize} · ${liveNote}` : liveNote;
       this.setLeftZoom({
         objectId: perm.objectId,
         cardName: perm.cardName,
@@ -2529,6 +2552,8 @@ export class DuelScreen {
       this.mobileZoomModal.show(perm);
     });
 
+    if (stackSize > 1) return; // The pile picker routes a tap to an individual land.
+
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (!el.isConnected || this.gestures.consumeSuppressedClick()) return;
@@ -2544,11 +2569,8 @@ export class DuelScreen {
 
       if (dec.kind === 'choose_targets') {
         const req = dec.requirements[this.targetRequirementIndex];
-        const targetId =
-          stackList?.find((p) => req?.legalTargetIds.includes(p.objectId))?.objectId ??
-          perm.objectId;
-        if (req?.legalTargetIds.includes(targetId)) {
-          this.handlePickTarget(targetId);
+        if (req?.legalTargetIds.includes(perm.objectId)) {
+          this.handlePickTarget(perm.objectId);
           return;
         }
       }
@@ -2564,6 +2586,7 @@ export class DuelScreen {
         if (this.activeBlockerForAssign) {
           const legalForAttacker = dec.legalBlockersByAttacker[perm.objectId];
           if (legalForAttacker?.includes(this.activeBlockerForAssign)) {
+            this.combatFocus = this.activeBlockerForAssign;
             this.selectedBlockerPairs.set(this.activeBlockerForAssign, perm.objectId);
             this.activeBlockerForAssign = null;
             this.playSfx('swordClash');
@@ -2584,6 +2607,7 @@ export class DuelScreen {
             this.selectedBlockerPairs.delete(perm.objectId);
             this.activeBlockerForAssign = null;
           } else if (legalAttackersForThisBlocker.length === 1) {
+            this.combatFocus = perm.objectId;
             this.selectedBlockerPairs.set(perm.objectId, legalAttackersForThisBlocker[0]);
             this.activeBlockerForAssign = null;
             this.playSfx('swordClash');
@@ -2597,22 +2621,18 @@ export class DuelScreen {
       }
 
       if (dec.kind === 'priority') {
-        const candidateIds = stackList ? stackList.map((p) => p.objectId) : [perm.objectId];
-        for (const cid of candidateIds) {
-          const abilities = dec.legalActions.filter(
-            (a) =>
-              a.sourceId === cid &&
-              (a.kind === 'activate_ability' || a.kind === 'special_action'),
-          );
-          if (abilities.length === 1) {
-            this.activatePriorityAction(abilities[0]);
-            return;
-          }
-          if (abilities.length > 1) {
-            this.abilityPopoverObjectId = this.abilityPopoverObjectId === cid ? null : cid;
-            this.render();
-            return;
-          }
+        const abilities = dec.legalActions.filter(
+          (a) => a.sourceId === perm.objectId &&
+            (a.kind === 'activate_ability' || a.kind === 'special_action'),
+        );
+        if (abilities.length === 1) {
+          this.activatePriorityAction(abilities[0]);
+          return;
+        }
+        if (abilities.length > 1) {
+          this.abilityPopoverObjectId = this.abilityPopoverObjectId === perm.objectId ? null : perm.objectId;
+          this.render();
+          return;
         }
       }
 
@@ -4109,28 +4129,17 @@ export class DuelScreen {
       return r ? { x: r.cx, y: r.cy } : null;
     };
 
-    const topClearance = new Map<ObjectId, number>();
-    for (const card of this.view.battlefield) {
-      if (!card.attachedToId) continue;
-      const host = resolveRect(card.attachedToId);
-      const edge = resolveRect(card.objectId);
-      if (host && edge) topClearance.set(card.attachedToId, host.y - edge.y + 3);
-    }
-
     const edgePoint = (
       from: LocalRect,
       toX: number,
       toY: number,
-      preferSide?: 'left' | 'top' | 'bottom',
-      topClearance = 2,
+      preferSide?: 'left',
     ): { x: number; y: number } => {
       if (preferSide === 'left') return { x: from.x - 3, y: from.cy };
-      if (preferSide === 'top') return { x: from.cx, y: from.y - topClearance };
-      if (preferSide === 'bottom') return { x: from.cx, y: from.y + from.height + 20 };
       const dy = toY - from.cy;
       const dx = toX - from.cx;
       if (Math.abs(dy) >= Math.abs(dx) * 0.65) {
-        return { x: from.cx, y: dy > 0 ? from.y + from.height + 2 : from.y - topClearance };
+        return { x: from.cx, y: dy > 0 ? from.y + from.height + 2 : from.y - 2 };
       }
       return { x: dx > 0 ? from.x + from.width + 2 : from.x - 3, y: from.cy };
     };
@@ -4153,44 +4162,59 @@ export class DuelScreen {
       );
     };
 
-    const blocked = new Set(this.selectedBlockerPairs.values());
     const divider = this.boardShell.querySelector('.sh-felt-divider')?.getBoundingClientRect();
     const midline = divider ? divider.top - frame.rootRect.top : h / 2;
-
-    for (const p of this.view.battlefield) {
-      const tentative = this.selectedAttackerIds.has(p.objectId);
-      const from = resolveRect(p.objectId);
-      if (from && (p.attackingSeat || tentative) && !blocked.has(p.objectId) && !p.blockedByIds?.length) {
-        const down = p.attackingSeat === 'player';
-        const startY = down ? from.y + from.height + 19 : from.y - (topClearance.get(p.objectId) ?? 3);
-        const endY = down ? Math.max(midline, startY + 9) : Math.min(midline, startY - 9);
-        pushCurve(from.cx, startY, from.cx, endY, tentative ? 'is-attack is-tentative' : 'is-attack', 'sh-arrow-atk', 0);
-      }
-      if (p.blockingIds) {
-        const topPad = topClearance.get(p.objectId) ?? 2;
-        for (const atkId of p.blockingIds) {
-          const to = resolveRect(atkId);
-          if (from && to) {
-            const above = from.cy < to.cy;
-            const start = edgePoint(from, to.cx, to.cy, above ? 'bottom' : 'top', topPad);
-            const end = edgePoint(to, from.cx, from.cy, above ? 'top' : 'bottom', topClearance.get(atkId));
-            pushCurve(start.x, start.y, end.x, end.y, 'is-block', 'sh-arrow-blk', -0.14);
-          }
-        }
+    const pairs = this.view.battlefield.flatMap(p =>
+      (p.blockingIds ?? []).map(attacker => ({ blocker: p.objectId, attacker, tentative: false })));
+    if (this.decision?.kind === 'declare_blockers') {
+      for (const [blocker, attacker] of this.selectedBlockerPairs) {
+        pairs.push({ blocker, attacker, tentative: true });
       }
     }
+    const blocked = new Set(pairs.map(pair => pair.attacker));
+    const pin = this.activeBlockerForAssign ?? this.combatFocus;
+    const selected = pairs.find(pair => pair.blocker === pin || pair.attacker === pin) ??
+      (this.activeBlockerForAssign ? undefined : pairs.at(-1));
+    const combat = this.boardShell.querySelectorAll<HTMLElement>('.sh-card-slot[data-combat]');
+    for (const slot of combat) {
+      const id = slot.querySelector<HTMLElement>('[data-object-id]')?.dataset.objectId;
+      slot.classList.toggle('is-linked', !!id && (id === selected?.attacker || id === selected?.blocker ||
+        id === this.activeBlockerForAssign));
+    }
 
-    if (this.decision?.kind === 'declare_blockers') {
-      for (const [blkId, atkId] of this.selectedBlockerPairs.entries()) {
-        const from = resolveRect(blkId);
-        const to = resolveRect(atkId);
-        if (from && to) {
-          const topPad = topClearance.get(blkId) ?? 2;
-          const start = edgePoint(from, to.cx, to.cy, 'top', topPad);
-          const end = edgePoint(to, from.cx, from.cy, 'bottom');
-          pushCurve(start.x, start.y, end.x, end.y, 'is-block is-tentative', 'sh-arrow-blk', -0.14);
-        }
+    // Cut windows around the faces, captions and exposed artwork. A back-row
+    // link can continue across the divider without painting over a front row.
+    if (combat.length || this.selectedAttackerIds.size) {
+      const windows = Array.from(this.boardShell.querySelectorAll<HTMLElement>('.sh-lane > *'), group => {
+        const rect = group.getBoundingClientRect();
+        const caption = group.matches('.has-caption') || group.querySelector('.has-caption');
+        return `<rect x="${rect.left - frame.rootRect.left - 2}" y="${rect.top - frame.rootRect.top - 2}"
+          width="${rect.width + 4}" height="${rect.height + (caption ? 19 : 4)}" fill="black"/>`;
+      });
+      paths.push(`<mask id="sh-combat-mask"><rect width="${w}" height="${h}" fill="white"/>${windows.join('')}</mask>
+        <g mask="url(#sh-combat-mask)">`);
+      for (const p of this.view.battlefield) {
+        const tentative = this.selectedAttackerIds.has(p.objectId);
+        const from = resolveRect(p.objectId);
+        if (!from || !(p.attackingSeat || tentative) || blocked.has(p.objectId) || p.blockedByIds?.length) continue;
+        const down = p.attackingSeat === 'player';
+        const startY = down ? from.y + from.height + 3 : from.y - 3;
+        const cls = 'is-attack' + (tentative ? ' is-tentative' : '') + (selected ? ' is-muted' : '');
+        pushCurve(from.cx, startY, from.cx, midline, cls, 'sh-arrow-atk', 0);
       }
+      for (const pair of pairs) {
+        const from = resolveRect(pair.blocker);
+        const to = resolveRect(pair.attacker);
+        if (!from || !to) continue;
+        const down = from.cy < to.cy;
+        const ay = down ? from.y + from.height + 4 : from.y - 4;
+        const by = down ? to.y - 6 : to.y + to.height + 6;
+        const cls = pair === selected ? 'is-linked' : 'is-muted';
+        paths.push(`<path class="sh-svg-line is-block ${cls}${pair.tentative ? ' is-tentative' : ''}"
+          d="M ${from.cx} ${ay} C ${from.cx} ${midline} ${to.cx} ${midline} ${to.cx} ${by}"
+          marker-end="url(#sh-arrow-blk)"/>`);
+      }
+      paths.push('</g>');
     }
 
     const onStack = new Set(this.view.stack.map(item => item.objectId));
@@ -4363,6 +4387,7 @@ export class DuelScreen {
 
     if (intent.kind === 'block' && dec.kind === 'declare_blockers') {
       if (targetId && dec.legalBlockersByAttacker[targetId]?.includes(intent.objectId)) {
+        this.combatFocus = intent.objectId;
         this.selectedBlockerPairs.set(intent.objectId, targetId);
         this.activeBlockerForAssign = null;
         this.playSfx('swordClash');
@@ -4599,12 +4624,7 @@ export class DuelScreen {
     if (tid === 'player') return this.options.playerMeta?.name ?? 'You';
     if (tid === 'opponent') return this.options.opponentMeta?.name ?? 'Opponent';
     const perm = view.battlefield.find((p) => p.objectId === tid);
-    if (perm) {
-      const copies = view.battlefield.filter(p => p.cardName === perm.cardName);
-      if (copies.length < 2) return perm.cardName;
-      const side = perm.controller === 'player' ? 'Your' : 'Foe’s';
-      return `${side} ${perm.cardName} (${copies.indexOf(perm) + 1}/${copies.length})`;
-    }
+    if (perm) return permanentLabel(perm);
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);
     return this.describeTargetLabel(tid, view);
@@ -4622,7 +4642,7 @@ export class DuelScreen {
       const side = perm.controller === 'player' ? 'Your' : "Foe's";
       const pt =
         perm.power !== null && perm.toughness !== null ? ` ${perm.power}/${perm.toughness}` : '';
-      return `${side} ${perm.cardName}${pt}`;
+      return `${side} ${permanentLabel(perm)}${pt}`;
     }
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);

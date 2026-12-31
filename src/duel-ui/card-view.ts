@@ -315,18 +315,75 @@ export function groupAttachments(battlefield: readonly ObservablePermanent[]) {
   return { attachments, tucked };
 }
 
+// Use the permanent's own number so removing a copy never renumbers the rest.
+export function permanentLabel(card: ObservablePermanent): string {
+  return card.attachedToId || isStackableBasicLand(card)
+    ? `${card.cardName} #${card.objectId.replace(/^obj_/, '')}`
+    : card.cardName;
+}
+
+function bindPilePicker(trigger: HTMLButtonElement, list: HTMLElement, title: string): void {
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'sh-bevel-btn sh-pile-close';
+  close.textContent = 'Close';
+  const heading = document.createElement('strong');
+  heading.textContent = title;
+  list.classList.add('sh-pile-choices');
+  list.setAttribute('aria-label', title);
+  list.prepend(heading, close);
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    list.showPopover();
+    const choice = list.querySelector<HTMLButtonElement>('.is-legal-target, .is-activatable') ??
+      list.querySelector<HTMLButtonElement>('.sh-tcard');
+    choice?.focus();
+  });
+  list.addEventListener('beforetoggle', (event) => {
+    trigger.setAttribute('aria-expanded', String((event as ToggleEvent).newState === 'open'));
+  });
+  list.addEventListener('keydown', (event) => {
+    if (!list.matches(':popover-open')) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      list.hidePopover();
+      trigger.focus({ preventScroll: true });
+    }
+  });
+  list.addEventListener('focusout', (event) => {
+    if (list.matches(':popover-open') && event.relatedTarget instanceof Node && !list.contains(event.relatedTarget)) {
+      list.hidePopover();
+    }
+  });
+  list.addEventListener('click', (event) => {
+    if (!list.matches(':popover-open') || !(event.target instanceof Element && event.target.closest('button'))) return;
+    list.hidePopover();
+    trigger.focus({ preventScroll: true });
+  }, true);
+}
+
+type BindPermanent = (button: HTMLButtonElement, card: ObservablePermanent) => void;
+
 export function tuckAttachments(
   slot: HTMLElement,
   host: ObservablePermanent,
   cards: readonly Attachment[] | undefined,
-  bind: (button: HTMLButtonElement, card: ObservablePermanent) => void,
+  bind: BindPermanent,
+  faces: CardFaceHandle[],
 ): HTMLElement {
-  if (!cards) return slot;
+  if (!cards?.length) return slot;
   const group = document.createElement('div');
-  group.className = 'sh-enchanted' + (cards.length > 1 || slot.classList.contains('sh-card-slot--land') ? ' is-side' : '');
+  group.className = 'sh-enchanted';
   const row = document.createElement('div');
   row.className = 'sh-aura-row';
-  row.style.setProperty('--aura-rows', String(Math.min(cards.length, 3)));
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'sh-aura-more';
+  more.textContent = `Auras ×${cards.length}`;
+  more.setAttribute('aria-label', `${more.textContent} on ${host.cardName}`);
+  bindPilePicker(more, row, `Auras on ${host.cardName}`);
   for (const { card, parent } of cards) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -336,14 +393,40 @@ export function tuckAttachments(
     button.dataset.hostId = parent.objectId;
     button.dataset.color = card.colors[0] ?? '';
     const side = card.controller === 'player' ? 'Your' : 'Foe’s';
-    const prefix = card.controller === host.controller ? '' : side + ' ';
-    button.textContent = prefix + card.cardName + (parent === host ? '' : ' on ' + parent.cardName);
-    button.title = side + ' ' + card.cardName + ' on ' + parent.cardName;
+    if (card.controller !== host.controller) button.dataset.controller = card.controller === 'player' ? 'You' : 'Foe';
+    button.title = `${side} ${permanentLabel(card)} on ${permanentLabel(parent)}`;
     button.setAttribute('aria-label', button.title);
+    const title = document.createElement('span');
+    title.className = 'sh-aura-title';
+    title.textContent = permanentLabel(card) + (parent === host ? '' : ' on ' + permanentLabel(parent));
+    button.append(title);
+    faces.push(mountCardFace(button, card, 'tile'));
     bind(button, card);
     row.append(button);
   }
-  group.append(row, slot);
+  group.append(more, row, slot);
+  return group;
+}
+
+export function landPicker(slot: HTMLElement, cards: readonly ObservablePermanent[], bind: BindPermanent): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'sh-land-pile';
+  const list = document.createElement('div');
+  list.popover = 'auto';
+  const first = cards[0];
+  const state = first.tapped ? 'Tapped' : 'Untapped';
+  bindPilePicker(slot.querySelector('button')!, list, `${state} ${first.cardName} ×${cards.length}`);
+  for (const card of cards) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sh-tcard sh-land-choice';
+    button.dataset.objectId = card.objectId;
+    button.dataset.cardName = card.cardName;
+    button.textContent = `${permanentLabel(card)} · ${state}`;
+    bind(button, card);
+    list.append(button);
+  }
+  group.append(slot, list);
   return group;
 }
 
@@ -782,8 +865,9 @@ export function formatLivePermanentStatus(
     if (n !== 0) parts.push(`${ct} ×${n}`);
   }
   const host = perm.attachedToId && battlefield.find((p) => p.objectId === perm.attachedToId);
-  if (host) parts.push(`Attached to ${host.cardName}`);
-  const attachedNames = battlefield.filter((p) => p.attachedToId === perm.objectId).map((p) => p.cardName);
+  if (host || isStackableBasicLand(perm)) parts.unshift(permanentLabel(perm));
+  if (host) parts.push(`Attached to ${permanentLabel(host)} · ${perm.controller === 'player' ? 'Your Aura' : 'Foe’s Aura'}`);
+  const attachedNames = battlefield.filter((p) => p.attachedToId === perm.objectId).map(permanentLabel);
   if (attachedNames.length > 0) {
     parts.push(`Enchanted: ${attachedNames.join(', ')}`);
   }
