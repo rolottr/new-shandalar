@@ -698,8 +698,11 @@ export class OverworldRenderer {
     }
     const meta: Shandalar1997SheetEntry | null = getOverworldSheetMeta(this.manifest, sheetName);
     const rect = getFrameRectSafe(meta, frameIdx, 194, 134, 8);
-    const w = useFullCell ? rect.cellW : Math.max(1, rect.w);
-    const h = useFullCell ? rect.cellH : Math.max(1, rect.h);
+    // The painted fifth white ward fills its cell. The legacy sheet ends in a 3 × 1 marker.
+    const fullCell = useFullCell || (sheetName === 'domes1-5' && frameIdx === 24 &&
+      this.sheetImages.get(sheetName)?.getAttribute('src') === wards);
+    const w = fullCell ? rect.cellW : Math.max(1, rect.w);
+    const h = fullCell ? rect.cellH : Math.max(1, rect.h);
     const safeW = Math.min(w, src.pixelWidth - rect.x);
     const safeH = Math.min(h, src.pixelHeight - rect.y);
     if (safeW <= 0 || safeH <= 0) return null;
