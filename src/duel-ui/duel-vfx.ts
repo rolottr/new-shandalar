@@ -407,6 +407,7 @@ export class DuelVfxLayer {
     const y = target.cy;
     const options = [
       [x, target.y - 28], [x, target.y + target.height + 35],
+      [x, target.y + target.height + 73], [x, target.y - 73],
       [target.x + target.width + pad + 7, y], [target.x - pad - 7, y],
     ];
     // A compact avatar can border the zoom dock, life globe and hand.
@@ -416,7 +417,7 @@ export class DuelVfxLayer {
     }
     const origin = this.host.getBoundingClientRect();
     const blocked = [...this.masks, ...Array.from(
-      this.host.querySelectorAll('.sh-life-globe, .sh-fallen, .sh-dmg-floater'), el => {
+      this.host.querySelectorAll('.sh-profile-box, .sh-felt-status-bar, .sh-controls-dock, .sh-fallen, .sh-dmg-floater'), el => {
         const r = el.getBoundingClientRect();
         return { x: r.x - origin.x, y: r.y - origin.y, width: r.width, height: r.height };
       })];
