@@ -30,11 +30,11 @@ export function combatPrompt(
   };
   const last = [...pairs].at(-1);
   const group = last ? attackers.findIndex(p => p.objectId === last[1]) + 1 : 0;
-  let next = priority;
+  let next = priority.replace('Your priority · ', '');
   if (choosing) next = selected.size ? 'Confirm attack' : 'Pick attackers';
   if (blocking) {
     next = !Object.values(own.legalBlockersByAttacker).some(ids => ids.length) ? 'No legal blockers'
-      : activeBlocker ? 'Pick attacker' : last ? `${pairs.size} assigned · #${group}` : 'Pick blockers';
+      : activeBlocker ? 'Pick attacker' : last ? `${pairs.size} assigned · #${group}` : 'You block';
   }
   const pair = blocking && last && !activeBlocker ? `${name(last[0])} → ${name(last[1])}` : '';
   const summary = choosing ? count : `${count} · ${unblocked} unblocked`;

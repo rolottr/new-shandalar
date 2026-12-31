@@ -1646,11 +1646,14 @@ export class DuelScreen {
     const combat = combatPrompt(view, dec, this.combatants, this.selectedAttackerIds, this.selectedBlockerPairs,
       this.activeBlockerForAssign, reason);
     const automatic = dec?.kind === 'priority' && dec.seat === 'player' && !this.fullControl && this.shouldSmartAutoPass(dec);
-    const waiting = advancing || dec?.seat === 'opponent' || automatic;
+    const autoPayment = dec?.kind === 'choose_mana_payment' && !dec.canCancel && !this.fullControl &&
+      isUnambiguousManaPayment(dec.remainingCost, dec.availablePool);
+    const waiting = advancing || dec?.seat === 'opponent' || automatic || autoPayment;
+    const stopped = !!this.observing || (!waiting && dec?.seat === 'player' && dec.kind !== 'mulligan');
     this.waitSince = waiting ? this.waitSince ?? performance.now() : null;
     // Keep a continuous animation through short passes without delaying any decision.
     const waitDelay = this.waitSince == null ? 0 : 280 - (performance.now() - this.waitSince);
-    const wait = waiting ? '<span class="sh-wait-notice">Advancing…</span>' : '';
+    const wait = `<span class="sh-wait-notice">T${view.turnNumber} · ${view.activeSeat === 'player' ? 'Your turn' : 'Foe’s turn'}</span>`;
 
     const previewCardId = this.hoveredHandCardId;
     let autoTapPlan: AutoTapPlan | null = null;
@@ -1731,6 +1734,13 @@ export class DuelScreen {
     const stack = stackEntries(view, item => this.describeSpellTargets(item, view),
       activeTargetReq, this.selectedTargetsByReq[this.targetRequirementIndex] ?? []);
     const targeting = isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq);
+    const ribbon = phaseControl(view, this.phaseStops, this.fullControl, stopped);
+    const notice = targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view)
+      : waiting ? wait : combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : '');
+    const targetActions = targeting ? `<div class="sh-target-actions">
+      ${this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+      ${this.canCancelPlay ? '<button type="button" class="sh-bevel-btn" data-action="cancel-cast">Cancel</button>' : ''}
+    </div>` : '';
     const stackScroll = this.boardShell.querySelector('.sh-stack-cascade')?.scrollTop;
 
     const profile = (seat: SeatId) => {
@@ -1764,7 +1774,6 @@ export class DuelScreen {
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
         <aside class="sh-stone-column stone-frame" aria-label="Card Zoom and Duel Controls">
           ${profile('opponent')}
-          <div class="sh-compact-tools">${duelTools(this.battleLogOpen, !!ante)}</div>
           ${stack.length ? stackDock(stack) : `<div class="sh-zoom-dock" data-left-zoom="true">
             <button type="button" class="sh-zoom-frame stone-inset" data-action="open-zoom" aria-label="Inspect card">
               <div class="sh-zoom-face" data-left-zoom-host="true" aria-label="${escapeHtml(this.activeZoom?.cardName ?? 'Card Preview')}"></div>
@@ -1775,34 +1784,32 @@ export class DuelScreen {
 
           ${profile('player')}
           <div class="sh-controls-dock">
-            ${isTargeting ? '<button class="sh-bevel-btn sh-bevel-btn--done" disabled>Choose target</button>' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
+            ${targetActions || this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
           </div>
         </aside>
 
-        <!-- RIGHT MAIN PLAYFIELD: REAL 1997 MICROPROSE PLAYMAT -->
-        <section class="sh-tabletop" aria-label="Shandalar Duel Tabletop">
-          <!-- Phone-only compact beveled marble top bar (hidden on Desktop/Fold) -->
-          <header class="sh-phone-topbar stone-frame">
+        <header class="sh-duel-header">
+          <div class="sh-phone-topbar stone-frame">
             ${profile('opponent')}
-            ${duelTools(this.battleLogOpen, !!ante)}
-          </header>
+          </div>
 
           <!-- Subtle classic tabletop turn & rule strip -->
           <div class="sh-felt-status-bar">
-            ${targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
             <div class="sh-felt-turn-info">
-              ${phaseControl(view, this.fullControl)}
+              ${ribbon}
               <div class="sh-turn-notice" role="status">
-                ${combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : wait)}
+                ${notice}
                 ${this.canUndoManaNow() ? `<button type="button" class="sh-bevel-btn" data-action="undo-mana"
                   aria-label="Undo mana" title="Undo Mana (Z)">Undo <span class="sh-key-hint">[Z]</span></button>` : ''}
               </div>
             </div>
             ${stack.length ? stackSummary(stack) : ''}
             ${ruleSummary ? '<button type="button" class="sh-bevel-btn sh-rule-button" data-open-panel="rules" aria-haspopup="dialog">Rules</button>' : ''}
-            ${duelTools(this.battleLogOpen, !!ante)}
           </div>
+          ${duelTools(this.battleLogOpen, !!ante)}
+        </header>
 
+        <section class="sh-tabletop" aria-label="Shandalar Duel Tabletop">
           <!-- Playmat Battlefield Grid -->
           <div class="sh-felt-arena">
             ${this.battleLogOpen ? this.renderBattleLogHtml() : ''}
@@ -1831,7 +1838,7 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${isTargeting ? '<button class="sh-bevel-btn sh-phone-primary-btn" disabled>Target</button>' : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+              ${targetActions || this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
             </div>
           </div>
 
@@ -1987,10 +1994,10 @@ export class DuelScreen {
     const canPlay = dec.legalActions.some(a => a.kind !== 'pass' && !a.isManaAbility);
     if (view.stack.length) return canPlay ? 'Respond or pass' : 'Your priority · Pass';
     if (view.step === 'declare_attackers' && view.battlefield.some(p => p.attackingSeat)) {
-      return view.activeSeat === 'opponent' ? 'Pass to check blocks' : 'Pass to blocks';
+      return canPlay ? 'Play or pass' : 'Pass';
     }
     if (view.activeSeat === 'player' && view.step === 'main') {
-      return canPlay ? 'Your priority · Play or choose Done' : 'Your priority · Done';
+      return canPlay ? 'Play or choose Done' : 'Your priority · Done';
     }
     return canPlay ? 'Your priority · Play or pass' : 'Your priority · Pass';
   }
@@ -2083,17 +2090,15 @@ export class DuelScreen {
       ? ` · Pay ${renderManaCostHtml(payment.manaCost)}${selected.length ? ` · ${payment.damageEach} damage each${payment.damageEach === 0 ? ' ⚠' : ''}` : ''}`
       : '';
     return `
-      <div class="sh-target-bar stone-frame" tabindex="-1" role="region" aria-label="Select Target">
+      <div class="sh-target-bar" tabindex="-1" role="region" aria-label="Select Target">
         <div class="sh-target-bar-head">
           <span class="sh-target-bar-prompt" aria-live="polite">
-            ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
+            ${escapeHtml(prompt.replace(/^Choose target for /, stackTargets ? '' : 'Target · '))}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
             ${names ? `<strong>${escapeHtml(names)}</strong>` : ''}
           </span>
-          ${stackTargets ? '<button type="button" class="sh-bevel-btn" data-open-panel="stack">Stack targets</button>' : ''}
+          ${stackTargets ? '<button type="button" class="sh-bevel-btn" data-open-panel="stack" aria-label="Stack targets" aria-haspopup="dialog">Stack</button>' : ''}
           ${otherTargets.length ? '<button type="button" class="sh-bevel-btn" data-open-panel="targets">Targets</button>' : ''}
           ${this.targetRequirementIndex > 0 ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="prev-target">Back</button>' : ''}
-          ${this.renderPrimaryActionButtonHtml(dec, view, req, true)}
-          ${this.canCancelPlay ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm sh-target-cancel-btn" data-action="cancel-cast">Cancel</button>' : ''}
         </div>
       </div>
     `;
