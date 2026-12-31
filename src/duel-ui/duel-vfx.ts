@@ -22,6 +22,7 @@ export interface BattlefieldFrameSnapshot {
 interface ActiveEffect {
   start: number;
   duration: number;
+  impact?: { at: number; deliver: (skipped: boolean) => void };
   update: (t: number, pen: CanvasRenderingContext2D) => void;
 }
 
@@ -95,7 +96,8 @@ export function frameBattlefield(rootEl: HTMLElement): BattlefieldFrameSnapshot 
 const ink = (color: number) => '#' + color.toString(16).padStart(6, '0');
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
-const hitTime = 230;
+const hitTime = 255;
+const strikeTime = 570;
 
 function edge(from: LocalRect, to: LocalRect) {
   const x = to.cx - from.cx;
@@ -126,12 +128,12 @@ function shards(c: CanvasRenderingContext2D, t: number, color: number, count: nu
   c.globalAlpha = 1 - t ** 1.4;
   for (let i = 0; i < count; i++) {
     c.rotate(2 * Math.PI / count);
-    const r = 3 + easeOut(t) * (15 + (i % 3) * 9);
-    const length = (1 - t) * (11 + i % 4 * 3);
+    const r = 5 + easeOut(t) * (22 + (i % 3) * 13);
+    const length = (1 - t) * (18 + i % 4 * 4);
     c.fillStyle = i % 2 ? '#fff4ce' : ink(color);
     c.beginPath();
     c.moveTo(r, 0);
-    c.lineTo(r + 3, -2.2 * (1 - t));
+    c.lineTo(r + 3, -3.5 * (1 - t));
     c.lineTo(r + length, 0);
     c.lineTo(r + 3, 1.4 * (1 - t));
     c.fill();
@@ -139,10 +141,11 @@ function shards(c: CanvasRenderingContext2D, t: number, color: number, count: nu
   c.restore();
 }
 
-// One demand-driven overlay. No extra WebGL context, cloned card faces,
+// One demand-driven overlay. No extra WebGL context,
 // simulation timers or input locks. All coordinates are CSS pixels.
 export class DuelVfxLayer {
   private readonly canvas = document.createElement('canvas');
+  private readonly departing = document.createElement('div');
   private readonly floaters = document.createElement('div');
   private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly observer = new ResizeObserver(() => this.resize());
@@ -158,7 +161,9 @@ export class DuelVfxLayer {
     this.floaters.className = 'sh-vfx-floater-layer';
     this.canvas.setAttribute('aria-hidden', 'true');
     this.floaters.setAttribute('aria-hidden', 'true');
-    host.append(this.canvas, this.floaters);
+    this.departing.className = 'sh-vfx-departures';
+    this.departing.inert = true;
+    host.append(this.departing, this.canvas, this.floaters);
     this.motion.addEventListener('change', this.clear);
     this.observer.observe(host);
     this.resize();
@@ -187,7 +192,9 @@ export class DuelVfxLayer {
   private readonly clear = () => {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    for (const effect of this.effects) effect.impact?.deliver(true);
     this.effects.length = 0;
+    this.departing.replaceChildren();
     this.cast = undefined;
     for (const a of this.animations) a.cancel();
     this.animations.clear();
@@ -206,6 +213,10 @@ export class DuelVfxLayer {
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.effects = this.effects.filter(fx => {
       const t = clamp((now - fx.start) / fx.duration);
+      if (fx.impact && now >= fx.impact.at) {
+        fx.impact.deliver(false);
+        fx.impact = undefined;
+      }
       if (t >= 1) return false;
       c.save();
       fx.update(t, c);
@@ -220,7 +231,7 @@ export class DuelVfxLayer {
 
   private add(ms: number, update: ActiveEffect['update']) {
     if (!this.scale) return;
-    const effect = { start: performance.now(), duration: ms * this.scale, update };
+    const effect: ActiveEffect = { start: performance.now(), duration: ms * this.scale, update };
     this.effects.push(effect);
     if (!this.raf) this.raf = requestAnimationFrame(this.tick);
     return effect;
@@ -231,6 +242,32 @@ export class DuelVfxLayer {
     const animation = el.animate(frames, { duration: ms * this.scale, easing: 'linear' });
     this.animations.add(animation);
     animation.onfinish = animation.oncancel = () => this.animations.delete(animation);
+    return animation;
+  }
+
+  // Keep only the rendered face of a casualty, in its pre-step position.
+  // The actual slot and all its interaction targets leave with the engine step.
+  depart(card: HTMLElement, rect: LocalRect) {
+    if (!this.scale) return;
+    const face = card.querySelector('.sh-cface-root');
+    if (!face) return;
+    const shell = document.createElement('div');
+    shell.className = 'sh-fallen';
+    shell.style.cssText = `left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
+    const copy = face.cloneNode(true) as HTMLElement;
+    if (card.classList.contains('is-tapped')) {
+      copy.style.cssText = `width:${rect.height}px;height:${rect.width}px;transform-origin:top left;transform:translateX(${rect.width}px) rotate(90deg)`;
+    }
+    shell.append(copy);
+    this.departing.append(shell);
+    const animation = this.animate(shell, [
+      { offset: 0, opacity: 1, transform: 'none' },
+      { offset: hitTime / strikeTime, opacity: 1, transform: 'none' },
+      { offset: 0.53, opacity: 1, transform: 'scale(.94) rotate(-4deg)' },
+      { offset: 0.65, opacity: 1, transform: 'scale(1) rotate(2deg)' },
+      { offset: 1, opacity: 0, transform: 'translateY(14px) rotate(9deg) scale(.73)' },
+    ], strikeTime);
+    animation?.addEventListener('finish', () => shell.remove(), { once: true });
   }
 
   playAutoTapPulse(rects: readonly LocalRect[], color: ManaSymbol) {
@@ -254,7 +291,8 @@ export class DuelVfxLayer {
     if (effect) this.cast = { id, from, effect };
   }
 
-  playStrike(from: LocalRect, to: LocalRect, color: ManaSymbol, combat: boolean, spellId?: string) {
+  playStrike(from: LocalRect, to: LocalRect, color: ManaSymbol, combat: boolean,
+    spellId: string | undefined, contact?: (skipped: boolean) => void) {
     // Auto-pass may have already removed the stack. Redirect an unfinished
     // cast from the played card instead of firing two overlapping shots.
     const cast = this.cast;
@@ -262,7 +300,10 @@ export class DuelVfxLayer {
       this.effects = this.effects.filter(effect => effect !== cast.effect);
       from = cast.from;
     }
-    this.travel(from, to, color, combat ? 'combat' : 'spell');
+    const effect = this.travel(from, to, color, combat ? 'combat' : 'spell');
+    if (!contact) return;
+    if (!effect) return contact(true);
+    effect.impact = { at: effect.start + hitTime * this.scale, deliver: contact };
   }
 
   private travel(from: LocalRect, to: LocalRect, color: ManaSymbol, kind: 'cast' | 'combat' | 'spell') {
@@ -276,39 +317,44 @@ export class DuelVfxLayer {
     // Curve towards the open felt, away from the inspection column.
     const arc = (combat ? 0.045 : 0.14) * length * (dy > 0 ? -1 : 1);
     const bend = (p: number) => arc * 4 * p * (1 - p);
-    const duration = kind === 'cast' ? 350 : 480;
+    const duration = kind === 'cast' ? 370 : strikeTime;
     return this.add(duration, (t, c) => {
       const ms = t * duration;
-      const progress = clamp((ms - 55) / (hitTime - 55));
+      const anticipation = combat ? 106 : 45;
+      const progress = clamp((ms - anticipation) / (hitTime - anticipation));
       const head = combat ? progress ** 1.65 : progress * (0.63 + 0.37 * progress);
       const recovery = clamp((ms - hitTime) / (duration - hitTime));
-      if (ms < 120) corners(c, from, ms / 120, combat ? 0xffbd82 : pal.primary);
+      if (ms < anticipation + 65) corners(c, from, ms / (anticipation + 65), combat ? 0xffbd82 : pal.primary);
       c.globalAlpha = 1;
       c.save();
       c.translate(start.x, start.y);
       c.rotate(Math.atan2(dy, dx));
-      if (length > 5 && recovery < 0.6) {
-        const tail = Math.max(0, head - Math.min(0.65, 145 / length) * (1 - recovery / 0.6));
+      if (length > 5 && recovery < 0.6 && ms >= anticipation) {
+        const tail = Math.max(0, head - Math.min(0.88, 192 / length) * (1 - recovery / 0.6));
         c.beginPath();
         c.moveTo(length * tail, bend(tail));
         c.quadraticCurveTo(length * (head + tail) / 2, bend(tail) + 2 * arc * (head - tail) * (1 - 2 * tail),
           length * head, bend(head));
         c.lineCap = 'round';
         c.globalAlpha = 1 - recovery / 0.6;
-        c.lineWidth = combat ? 4 : 5;
+        c.lineWidth = combat ? 10 : 8;
         c.strokeStyle = ink(pal.glow);
         c.stroke();
-        c.lineWidth = 1.7;
+        c.lineWidth = combat ? 4 : 3;
         c.strokeStyle = ink(pal.secondary);
         c.stroke();
         c.save();
         c.translate(length * head, bend(head));
         c.rotate(Math.atan2(4 * arc * (1 - 2 * head), length));
+        const size = Math.min(1.65, Math.max(1.08, from.width / 58));
+        c.scale(size, size);
         c.fillStyle = ink(pal.primary);
         c.strokeStyle = '#fff4d8';
         c.beginPath();
         if (combat) {
-          c.moveTo(-26, -8); c.lineTo(3, 0); c.lineTo(-26, 8); c.lineTo(-16, 0);
+          c.moveTo(-26, -10); c.lineTo(3, 0); c.lineTo(-26, 10); c.lineTo(-16, 0);
+          c.closePath();
+          c.moveTo(-37, -8); c.lineTo(-26, 0); c.lineTo(-37, 8);
         } else {
           c.moveTo(-18, 0); c.lineTo(-4, -5); c.lineTo(4, 0); c.lineTo(-4, 5);
           c.moveTo(-15, -6); c.quadraticCurveTo(-25, -10, -38, -3);
@@ -321,7 +367,15 @@ export class DuelVfxLayer {
       if (ms >= hitTime) {
         c.translate(length, 0);
         c.globalAlpha = 1;
-        if (kind !== 'cast') shards(c, recovery, pal.primary, combat ? 11 : 7);
+        if (kind !== 'cast') {
+          shards(c, recovery, pal.primary, combat ? 13 : 9);
+          c.globalAlpha = (1 - recovery) ** 2;
+          c.strokeStyle = ink(pal.secondary);
+          c.lineWidth = 4 * (1 - recovery);
+          c.beginPath();
+          c.arc(0, 0, 6 + 37 * easeOut(recovery), 0, Math.PI * 2);
+          c.stroke();
+        }
       }
       c.restore();
       if (ms >= hitTime) corners(c, to, recovery, pal.secondary);
@@ -329,21 +383,44 @@ export class DuelVfxLayer {
   }
 
   playFloatingNumber(
-    target: LocalRect, amount: number, kind: 'damage' | 'heal' | 'mana_burn' | 'prevented', strike = false,
+    target: LocalRect, amount: number, kind: 'damage' | 'heal' | 'mana_burn' | 'prevented',
   ) {
-    if (!this.scale) return;
     const badge = document.createElement('div');
     badge.className = `sh-dmg-floater sh-dmg-floater--${kind}${amount >= 3 ? ' is-heavy' : ''}`;
     badge.textContent = kind === 'heal' ? `+${amount}` : kind === 'prevented' ? `Blocked ${amount}`
       : kind === 'mana_burn' ? `-${amount} BURN` : `-${amount}`;
-    const pad = kind === 'prevented' || kind === 'mana_burn' ? 58 : 25;
-    badge.style.left = `${Math.max(pad, Math.min(this.host.clientWidth - pad, target.cx))}px`;
-    // Keep the opponent's life globe and phone turn strip visible.
-    const top = target.y > 55 ? target.y - 23 : target.y + target.height + 88;
-    badge.style.top = `${top}px`;
-    badge.style.animationDuration = `${740 * this.scale}ms`;
-    badge.style.animationDelay = `${(strike ? hitTime : 0) * this.scale}ms`;
-    badge.addEventListener('animationend', () => badge.remove(), { once: true });
+    const pad = kind === 'prevented' || kind === 'mana_burn' ? 58 : 26;
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    const x = target.cx;
+    const y = target.cy;
+    const options = [
+      [x, target.y - 28], [x, target.y + target.height + 35],
+      [target.x + target.width + pad + 7, y], [target.x - pad - 7, y],
+    ];
+    // A compact avatar can border the zoom dock, life globe and hand.
+    // Search outwards into the vacant felt before falling back to its edge.
+    for (let d = 72; d < 340; d += 36) {
+      options.push([x, y + d], [x + d, y + 80], [x + d, y - 70]);
+    }
+    const origin = this.host.getBoundingClientRect();
+    const blocked = [...this.masks, ...Array.from(
+      this.host.querySelectorAll('.sh-life-globe, .sh-fallen, .sh-dmg-floater'), el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x - origin.x, y: r.y - origin.y, width: r.width, height: r.height };
+      })];
+    const [left, top] = options.find(([u, v]) => u > pad && u < w - pad && v > 32 && v < h - 24 &&
+      !blocked.some(r => r.width && u + pad > r.x && u - pad < r.x + r.width &&
+        v + 22 > r.y && v - 32 < r.y + r.height)) ?? options[1];
+    badge.style.left = `${Math.max(pad, Math.min(w - pad, left))}px`;
+    badge.style.top = `${Math.max(32, Math.min(h - 24, top))}px`;
+    if (this.scale) {
+      badge.style.animationDuration = `${720 * this.scale}ms`;
+      badge.addEventListener('animationend', () => badge.remove(), { once: true });
+    } else {
+      badge.style.animation = 'none';
+      window.setTimeout(() => badge.remove(), 480);
+    }
     this.floaters.append(badge);
   }
 
@@ -362,20 +439,21 @@ export class DuelVfxLayer {
     if (!face || !this.scale) return;
     const dx = to.cx - from.cx;
     const dy = to.cy - from.cy;
-    const k = Math.min(10, from.width * 0.14) / Math.max(1, Math.hypot(dx, dy));
+    const k = Math.min(20, from.width * 0.24) / Math.max(1, Math.hypot(dx, dy));
     const tapped = attacker.classList.contains('is-tapped');
     const pose = (offset: number, distance: number) => ({
       offset, translate: `${(tapped ? dy : dx) * k * distance}px ${(tapped ? -dx : dy) * k * distance}px`,
     });
     this.animate(face, [
-      pose(0, 0), pose(0.23, -0.4), pose(0.43, 1), pose(0.54, 1), pose(0.78, -0.08), pose(1, 0),
-    ], 480);
+      pose(0, 0), pose(0.18, -0.55), pose(0.38, 1), pose(0.49, 1), pose(0.73, -0.16), pose(1, 0),
+    ], strikeTime);
   }
 
   destroy() {
     this.clear();
     this.observer.disconnect();
     this.motion.removeEventListener('change', this.clear);
+    this.departing.remove();
     this.canvas.remove();
     this.floaters.remove();
   }

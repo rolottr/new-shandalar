@@ -2,7 +2,8 @@ import { castSheet } from './atlas';
 
 const TAU = Math.PI * 2;
 export const heroStride = 64;
-export const heroFrames = 16;
+const travelFrames = 16;
+export const heroHeight = 64;
 export const idleFrames = 12;
 const recovery = 0.16;
 
@@ -24,14 +25,14 @@ export class Footing {
   }
 
   frame(time: number, reduced: boolean, hero = true) {
-    const count = hero ? heroFrames : 8;
-    if (reduced) return count;
+    const count = travelFrames;
     if (this.rest < 0.045) return Math.round(this.phase * count) % count;
+    if (reduced) return count;
     if (this.rest < recovery) {
       const lead = this.phase < 0.5 ? 0 : 1;
       return count + idleFrames + lead * 2 + Number(this.rest > 0.10);
     }
-    const cycle = (time / (hero ? 3.2 : 3.8) + this.seed) % 1;
+    const cycle = (time / (hero ? 2.8 : 3.1) + this.seed) % 1;
     return count + Math.floor(cycle * idleFrames);
   }
 }
@@ -39,7 +40,7 @@ export class Footing {
 export function strideFor(name: string) {
   if (name.endsWith('_kht') || name.startsWith('dg_')) return 78;
   if (name.endsWith('_wrm') || name.endsWith('_djn')) return 88;
-  return 52;
+  return 44;
 }
 
 type Pen = CanvasRenderingContext2D;
@@ -60,22 +61,22 @@ function bone(c: Pen, img: HTMLImageElement, row: number,
   c.restore();
 }
 
-// The two painted hero sheets share a 132 x 168 master. Boots, breeches,
-// sleeves and head are cut from its standing key, never from a previous pose.
+// The two painted hero sheets share a 132 x 168 master. Project the boots
+// along the facing vector in master pixels, with a five-interval support phase.
 function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number) {
-  const idle = frame >= heroFrames && frame < heroFrames + idleFrames;
-  const stopping = frame >= heroFrames + idleFrames;
+  const idle = frame >= travelFrames && frame < travelFrames + idleFrames;
+  const stopping = frame >= travelFrames + idleFrames;
   const strength = idle ? 0 : stopping ? (frame % 2 ? 0.18 : 0.48) : 1;
-  const phase = stopping ? (frame < heroFrames + idleFrames + 2 ? 0.12 : 0.62) : frame / heroFrames;
-  const breath = idle ? Math.sin((frame - heroFrames) * TAU / idleFrames) : 0;
+  const phase = stopping ? (frame < travelFrames + idleFrames + 2 ? 0.12 : 0.62) : frame / travelFrames;
+  const breath = idle ? Math.sin((frame - travelFrames) * TAU / idleFrames) : 0;
   const look = idle ? Math.max(0, -breath) ** 2 : 0;
   const side = Math.sin(row * Math.PI / 4);
   const depth = Math.cos(row * Math.PI / 4);
   const swing = Math.cos(TAU * (phase + 0.045)) * strength;
   const load = Math.sin(2 * TAU * phase);
   const hipY = 91 + strength * (2 + 4.5 * load);
-  const hipX = 66 + depth * swing * 2;
-  const lean = -side * strength * 5 - 1.6 * look;
+  const hipX = 66 + depth * swing * 2 + 3 * breath;
+  const lean = -side * strength * 3 - 6 * look;
   const y = row * 168;
 
   function leg(sign: number) {
@@ -83,103 +84,120 @@ function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number) {
     // Five intervals of support, then toe-off, fold, pass and heel strike.
     const flight = Math.max(0, (t - 5 / 16) / (11 / 16));
     const lift = strength * Math.sin(Math.PI * flight);
-    const reach = strength * (t <= 5 / 16 ? 30 - 192 * t
-      : -30 * Math.cos(Math.PI * flight) - 10 * Math.sin(TAU * flight));
+    const reach = strength * (t <= 5 / 16 ? 30 - heroStride * 3 * t
+      : -30 * Math.cos(Math.PI * flight) - (10 - 8 * Math.abs(depth)) * Math.sin(TAU * flight));
     const rootX = hipX + sign * (9 - 5 * side * strength);
     const footX = 66 + sign * (17 - 14 * side * strength) - side * reach;
-    const footY = 153 - lift * (15 + 8 * Math.cos(Math.PI * flight))
-      + (depth * reach - Math.abs(depth) * 30 * strength) * 0.13;
+    // A planted foot must move opposite the full projected displacement.
+    // The extra clearance below the original cell accommodates downhill toes.
+    const footY = 153 + depth * reach - Math.abs(depth) * strength * 3
+      - lift * (15 + 8 * Math.cos(Math.PI * flight)) * (1 - 0.74 * Math.abs(depth));
     const kneeX = (rootX + footX) / 2 - side * (3 + 13 * lift + 4 * strength * load);
     const kneeY = (hipY + footY) / 2 - lift * 5;
     const sx = sign === 1 ? 78 : 54;
     bone(c, img, row, sx, 104, sx, 125, 21, 0, rootX, hipY - 1, kneeX, kneeY + 3);
-    bone(c, img, row, sx + sign * 2, 123, sx + sign * 5, 153, 26, 3,
-      kneeX, kneeY, footX, footY);
-  }
-
-  function arm(sign: number) {
-    const shoulderX = hipX + sign * (17 - 10 * side) + lean * 0.6;
-    const shoulderY = hipY - 31 - 1.8 * breath;
-    const drive = sign * swing;
-    const elbowX = shoulderX + sign * (5 - side * 4) + side * (14 * drive + 5 * strength);
-    const elbowY = shoulderY + 20 - 5 * drive * drive - breath;
-    const handX = elbowX + side * (8 * drive - 12 * strength) + sign * breath * 2;
-    const handY = elbowY + 24 - side * strength * (10 - 10 * drive) - sign * drive * depth * 6;
-    const sx = 66 + sign * 19;
-    bone(c, img, 0, sx, 60, sx + 3 * sign, 85, 15, 3,
-      shoulderX, shoulderY - 4, elbowX, elbowY + 3);
-    bone(c, img, 0, sx + 5 * sign, 84, sx + 5 * sign, 108, 11, 3,
-      elbowX, elbowY, handX, handY);
+    // Keep soles flat and fixed in length as the shin changes angle.
+    const ankleY = footY - 11;
+    const ankleX = footX + side * 2;
+    bone(c, img, row, sx + sign * 2, 123, sx + sign * 4, 144, 26, 3,
+      kneeX, kneeY, ankleX, ankleY + 2);
+    c.drawImage(img, sx + sign * 5 - 13, y + 142, 26, 12, footX - 13, ankleY, 26, 12);
   }
 
   if (!idle) {
-    arm(-1);
     leg(-1);
-    // The away sleeve and boot sit under the torso shadow in profile.
     c.save();
     c.globalCompositeOperation = 'source-atop';
     c.fillStyle = `rgba(14, 8, 24, ${0.42 * side * strength})`;
-    c.fillRect(0, 0, 132, 168);
+    c.fillRect(0, 0, 132, heroHeight * 3);
     c.restore();
     leg(1);
   } else {
-    c.drawImage(img, 0, y + 107, 132, 47, 0, 107, 132, 47);
+    // Shift weight through the breeches and knees. The boots stay planted.
+    const knee = 1.8 * breath - 2 * look;
+    c.save();
+    c.translate(3 * breath, 100);
+    c.transform(1, 0, (knee - 3 * breath) / 24, 1, 0, 0);
+    c.drawImage(img, 0, y + 100, 132, 25, 0, 0, 132, 25);
+    c.restore();
+    c.save();
+    c.translate(knee, 124);
+    c.transform(1, 0, -knee / 18, 1, 0, 0);
+    c.drawImage(img, 0, y + 124, 132, 19, 0, 0, 132, 19);
+    c.restore();
+    c.drawImage(img, 0, y + 142, 132, 12, 0, 142, 132, 12);
   }
+
+  // Retain the directional sleeve, hand, braid and sash silhouettes as a
+  // single painted key. Drive the opposing arm forward at heel strike.
+  const key = idle || stopping ? 0 : 1 + Math.floor((phase * 16 + 2) / 4) % 4;
+  const x = key * 132;
   c.save();
   c.translate(hipX, hipY);
-  c.transform(1, 0, -lean / 58, 1 + breath * 0.044, 0, 0);
+  c.transform(1, 0, -lean / 58, 1 + breath * 0.079, 0, 0);
   c.translate(-66, -91);
-  if (idle) {
-    c.drawImage(img, 0, y + 51, 132, 58, 0, 51, 132, 58);
-  } else {
-    // At full profile the neutral hand overlaps the belt. The first
-    // contact key exposes the side of the tunic behind the swinging arm.
-    const source = row === 2 ? 132 : 0;
-    const inset = row === 2 ? 54 : 51;
-    c.drawImage(img, source + inset, y + 51, 132 - 2 * inset, 46, inset, 51, 132 - 2 * inset, 46);
-  }
+  const upper = key === 3 && row === 2 ? 49 : 53;
+  c.drawImage(img, x, y + 51, 132, upper, 0, 51, 132, upper);
   c.translate(65, 53);
-  c.rotate(0.12 * look);
-  c.drawImage(img, 35, y + 22, 62, 33, -30 - 2 * look, -31, 62, 33);
+  c.rotate(0.16 * look);
+  const glance = look > 0.6 ? (row < 2 ? row + 1 : row - 1) : row;
+  c.drawImage(img, 35, glance * 168 + 22, 62, 33, -30 - 2 * look, -31, 62, 33);
   c.restore();
-  if (!idle) arm(1);
 }
 
 // Roamers keep their individual painted action keys. Stagger compression at
 // a contact and extension at the pass, leaving hems and planted toes behind.
 function creaturePose(c: Pen, img: HTMLImageElement, row: number, frame: number, name: string) {
   const { w, h } = castSheet(name)!;
-  const idle = frame >= 8 && frame < 8 + idleFrames;
-  const stop = frame >= 8 + idleFrames;
-  const passing = frame === 8 + idleFrames ? 2 : 4;
-  const col = idle || (stop && frame % 2) ? 0 : stop ? passing : 1 + Math.floor(frame / 2);
-  const t = idle ? (frame - 8) * TAU / idleFrames : frame * TAU / 8;
+  const idle = frame >= travelFrames && frame < travelFrames + idleFrames;
+  const stop = frame >= travelFrames + idleFrames;
+  const passing = frame === travelFrames + idleFrames ? 2 : 4;
+  const col = idle || (stop && frame % 2) ? 0 : stop ? passing : 1 + Math.floor(frame / 4);
+  const t = idle ? (frame - travelFrames) * TAU / idleFrames : frame * TAU / travelFrames;
   const breath = idle ? Math.sin(t) : stop ? -0.5 : -Math.sin(t * 2 + 0.25);
   const serpentine = name.endsWith('_wrm') || name.endsWith('_djn');
-  const bend = serpentine ? 2.8 : name.startsWith('dg_') ? 1.8 : 1;
-  const rise = breath * (idle ? 1.1 : 1.55);
-  const tilt = Math.sin(t - 0.55) * bend;
-  const lag = Math.sin(t - 1.3) * (serpentine ? 2 : 0.7);
-  const step = !idle && !stop && !serpentine ? (frame % 2 - 0.5) * strideFor(name) / 8 : 0;
+  const dragon = name.startsWith('dg_');
+  const mounted = name.endsWith('_kht');
+  const bend = serpentine ? 6 : dragon ? 4 : mounted ? 2 : 2.7;
+  const rise = breath * (idle ? 2.2 : mounted ? 4.1 : 3.1);
+  const reach = idle ? Math.max(0, -breath) ** 2 : 0;
+  const tilt = Math.sin(t - 0.55) * bend - reach * 2;
+  const lag = Math.sin(t - 1.3) * (serpentine ? 4 : mounted ? 1.4 : 1.8);
+  const step = !idle && !stop && !serpentine ? (frame % 4 - 1.5) * strideFor(name) / 16 : 0;
   const push = Math.sin(row * Math.PI / 4) * step;
   const hinge = Math.floor(h * 0.46);
-  const draw = (y: number, height: number, dx: number, dy: number, shear: number, stretch: number) => {
+  const draw = (y: number, height: number, dx: number, dy: number, shear: number, stretch: number,
+    source = col) => {
     c.save();
     c.transform(1, 0, shear, stretch, dx, dy);
-    c.drawImage(img, col * w * 2, (row * h + y) * 2, w * 2, height * 2, 0, 0, w, height);
+    c.drawImage(img, source * w * 2, (row * h + y) * 2, w * 2, height * 2, 0, 0, w, height);
     c.restore();
   };
   const neck = Math.floor(h * 0.28);
-  draw(0, neck + 1, tilt, -rise, (lag - tilt) / neck, 1);
-  draw(neck, hinge - neck + 1, lag, neck - rise, -lag / (hinge - neck), 1);
-  draw(hinge, h - hinge, 0, hinge - rise, push / (h - hinge), 1 + rise / (h - hinge));
+  // A watching creature dips its head before it looks aside. Mounted
+  // riders settle into the saddle while the mount reaches extension.
+  const dip = 2.6 * reach + (mounted ? Math.cos(2 * t - 0.7) * 1.5 : 0);
+  // The head and shoulders carry a second painted gesture: the rider
+  // shifts rein, the wizard raises a hand, the dragon opens its wings.
+  const gesture = idle && reach > 0.55 ? (dragon ? 2 : mounted ? 1 : 3) : col;
+  draw(0, neck + 1, tilt, -rise + dip, (lag - tilt) / neck, 1 - dip / neck, gesture);
+  draw(neck, hinge - neck + 1, lag, neck - rise, -lag / (hinge - neck), 1, gesture);
+  const plant = Math.cos(row * Math.PI / 4) * step;
+  draw(hinge, h - hinge, 0, hinge - rise, push / (h - hinge), 1 + (rise - plant) / (h - hinge));
+}
+
+export function poseSize(name: string) {
+  const { w, h } = castSheet(name)!;
+  if (name.startsWith('ego_')) return { w, h: heroHeight, pad: 0, density: 2 };
+  // Allow for the horse's reaching hoof and the wind-up of a tall crest.
+  // Limit a full 32-frame strip to the mobile texture budget of 4096.
+  return { w: w + 16, h: h + 16, pad: 8, density: w > 68 ? 1 : 1.5 };
 }
 
 export function poseStrip(img: HTMLImageElement, name: string, row: number) {
   const hero = name.startsWith('ego_');
-  const count = (hero ? heroFrames : 8) + idleFrames + 4;
-  const { w, h } = castSheet(name)!;
-  const density = hero ? 2 : 1.5;
+  const count = travelFrames + idleFrames + 4;
+  const { w, h, pad, density } = poseSize(name);
   const canvas = document.createElement('canvas');
   canvas.width = w * count * density;
   canvas.height = h * density;
@@ -195,6 +213,7 @@ export function poseStrip(img: HTMLImageElement, name: string, row: number) {
       c.scale(1 / 3, 1 / 3);
       heroPose(c, img, row, i);
     } else {
+      c.translate(pad, pad);
       creaturePose(c, img, row, i, name);
     }
     c.restore();

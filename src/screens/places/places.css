@@ -146,11 +146,12 @@
     position: absolute;
     top: 3%;
     left: 3%;
-    width: clamp(7px, 1.2cqw, 15px);
+    width: clamp(13px, 1.7cqw, 22px);
     aspect-ratio: 1.85;
     background: linear-gradient(165deg, #edc368 40%, #aa6527 51%, #734116);
     border-radius: 95% 0 95% 0;
-    animation: market-leaf 8s linear infinite -3s;
+    box-shadow: inset 1px 1px #fff3ac, 0 1px 2px #351906;
+    animation: market-leaf 6s linear infinite -3s;
   }
 
   .s97-town-viewport-vignette i:nth-child(2) { left: 14%; animation-delay: -7.3s; }
@@ -159,7 +160,7 @@
   .s97-town-viewport-vignette i:nth-child(5) { left: 7%; animation-delay: -2.2s; }
   .s97-town-viewport-vignette i:nth-child(even) {
     background: linear-gradient(160deg, #d6dd70 40%, #798532 50%, #43502b);
-    animation-duration: 10.5s;
+    animation-duration: 7.7s;
   }
 
   [data-town-color="B"] .s97-town-viewport-vignette i {
@@ -189,4 +190,67 @@
   0% { opacity: 0; transform: scale(.2, .15); }
   8% { opacity: .85; }
   37%, 100% { opacity: 0; transform: scale(2.8, 1.2); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .market-flock {
+    position: absolute;
+    top: 16%;
+    width: clamp(24px, 3.2cqw, 43px);
+    height: 8px;
+    color: #362634;
+    animation: cross-rooftops 14s linear infinite -2.7s;
+    filter: drop-shadow(0 1px 0 #f7dfb0ae);
+  }
+  .market-flock b {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    --wing: 660ms;
+  }
+  .market-flock b:nth-child(2) { left: -132%; top: -150%; scale: .76; --wing: 585ms; }
+  .market-flock b:nth-child(3) { left: -242%; top: 90%; scale: .62; --wing: 510ms; }
+  .market-flock b::before, .market-flock b::after {
+    content: "";
+    position: absolute;
+    width: 58%;
+    height: 170%;
+    background: currentColor;
+    clip-path: polygon(0 0, 60% 19%, 100% 83%, 93% 100%, 53% 44%);
+    transform-origin: 95% 92%;
+    animation: beat-wing var(--wing) ease-in-out infinite;
+  }
+  .market-flock b::after { left: 36%; scale: -1 1; }
+  [data-town-color="U"] .market-flock {
+    color: #fffae4;
+    filter: drop-shadow(0 1px 1px #143349);
+  }
+  [data-town-color="B"] .s97-town-viewport-vignette::before {
+    content: "";
+    position: absolute;
+    inset: -120px -30px;
+    background: linear-gradient(110deg, transparent 46%, #cee1fe8a 48% 51%, transparent 53%) 9px 5px / 17px 36px no-repeat;
+    width: 40px;
+    height: 65px;
+    top: 0;
+    left: 0;
+    filter: drop-shadow(12cqw 29cqh #cee1fe) drop-shadow(33cqw 11cqh #cee1fe) drop-shadow(42cqw 31cqh #cee1fe);
+    animation: market-shower 1.45s linear infinite;
+  }
+}
+@keyframes cross-rooftops {
+  0% { transform: translate(-12cqw, 6cqh) rotate(-12deg); }
+  21% { transform: translate(22cqw, -6cqh) rotate(4deg); }
+  35% { transform: translate(45cqw, 1cqh) rotate(8deg); }
+  53% { transform: translate(76cqw, -8cqh) rotate(-11deg); }
+  79%, 100% { transform: translate(140cqw, 2cqh); }
+}
+@keyframes beat-wing {
+  0%, 100% { transform: scaleY(.95); }
+  32% { transform: scaleY(-.46); }
+  76% { transform: scaleY(.74); }
+}
+@keyframes market-shower {
+  from { transform: translate(18cqw, -81cqh); }
+  to { transform: translate(-4cqw, 102cqh); }
 }

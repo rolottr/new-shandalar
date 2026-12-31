@@ -1,6 +1,6 @@
 import { groupD8, Rectangle, Texture, CanvasSource } from 'pixi.js';
 import { castFrame, castSheet } from './atlas.ts';
-import { poseStrip } from './motion';
+import { poseSize, poseStrip } from './motion';
 
 export function actorTexture(source: CanvasSource, name: string, index: number): Texture | null {
   const sheet = castSheet(name);
@@ -20,7 +20,8 @@ export function poseTexture(
   img: HTMLImageElement, name: string, dir: number, pose: number,
   sources: Map<string, CanvasSource>, textures: Map<string, Texture>,
 ) {
-  const { w, h, mapTop } = castSheet(name)!;
+  const { w, h, pad } = poseSize(name);
+  const mapTop = castSheet(name)!.mapTop - pad;
   const { row, mirror } = castFrame(name, dir * 5);
   const strip = `motion:${name}:${row}`;
   const key = `${strip}:${pose}:${mirror}`;

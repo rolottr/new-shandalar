@@ -315,6 +315,7 @@ export class DuelScreen {
     return dec?.seat === 'player' && 'canCancel' in dec && dec.canCancel === true;
   }
 
+  private readonly pendingLife = new Map<SeatId, number>();
   private prevLife: Record<SeatId, number> = { player: 20, opponent: 20 };
   private opponentStartingLife = 20;
 
@@ -905,6 +906,16 @@ export class DuelScreen {
         this.pauseMenuOpen = true;
         this.menuOpenedAt = performance.now();
       }
+      const represented = new Set(this.view?.battlefield.map(p => p.objectId));
+      for (const ev of result.events) {
+        if (ev.type !== 'damage_dealt' || represented.has(ev.targetId) || !prevPermIds.has(ev.targetId)) continue;
+        const old = frameBefore.byObjectId.get(ev.targetId);
+        const card = this.boardShell.querySelector<HTMLElement>(`.sh-lane [data-object-id="${CSS.escape(ev.targetId)}"]`);
+        if (old && card) {
+          this.vfx.depart(card, old);
+          represented.add(ev.targetId);
+        }
+      }
       this.renderStep(result.events);
       const frameAfter = frameBattlefield(this.root);
       this.vfx.frame(frameAfter);
@@ -1259,7 +1270,21 @@ export class DuelScreen {
           if (strike) {
             const perm = this.view?.battlefield.find(p => p.objectId === ev.sourceId);
             const color = source ? cardArtLoader.getEntry(source.cardName)?.colors[0] : perm?.colors[0];
-            this.vfx.playStrike(from, to, ev.isCombat ? 'R' : color ?? 'C', ev.isCombat, source?.objectId);
+            const seat = ev.targetId === 'player' || ev.targetId === 'opponent' ? ev.targetId : null;
+            if (seat) {
+              this.pendingLife.set(seat, this.prevLife[seat]);
+              this.showLife(seat, this.prevLife[seat]);
+            }
+            this.vfx.playStrike(from, to, ev.isCombat ? 'R' : color ?? 'C', ev.isCombat, source?.objectId, skipped => {
+              if (seat && this.pendingLife.has(seat) && this.view) {
+                const life = seat === 'player' ? this.view.self.life : this.view.opponent.life;
+                const previous = this.pendingLife.get(seat)!;
+                this.pendingLife.delete(seat);
+                this.showLife(seat, life);
+                if (!skipped) this.animateLifeDelta(seat, life - previous);
+              }
+              this.vfx.playFloatingNumber(to, ev.amount, 'damage');
+            });
             if (ev.isCombat) {
               const attacker = this.boardShell.querySelector<HTMLElement>(
                 `.sh-lane [data-object-id="${ev.sourceId}"]`,
@@ -1268,7 +1293,7 @@ export class DuelScreen {
               this.playSfx('swordClash');
             }
           }
-          if (to) this.vfx.playFloatingNumber(to, ev.amount, 'damage', strike);
+          if (to && !strike) this.vfx.playFloatingNumber(to, ev.amount, 'damage');
           if (ev.targetId === 'player' || ev.targetId === 'opponent') {
             this.playSfx('playerHurt');
           }
@@ -1307,8 +1332,16 @@ export class DuelScreen {
     }
   }
 
+  private showLife(seat: SeatId, value: number): void {
+    this.root.querySelectorAll<HTMLElement>(`[data-life-value="${seat}"]`).forEach(el => {
+      el.textContent = String(value);
+      el.classList.toggle('is-critical', value <= 5);
+    });
+  }
+
   private animateLifeDelta(seat: SeatId, delta: number): void {
-    if (delta === 0) return;
+    if (delta === 0 || this.pendingLife.has(seat) || this.speedMode === 'instant' ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     this.root.querySelectorAll<HTMLElement>(`[data-life-value="${seat}"]`).forEach((el) => {
       el.classList.remove('is-life-up', 'is-life-down');
       void el.offsetWidth;
@@ -1751,6 +1784,7 @@ export class DuelScreen {
     const profile = (seat: SeatId) => {
       const own = seat === 'player';
       const side = own ? view.self : view.opponent;
+      const life = this.pendingLife.get(seat) ?? side.life;
       const name = escapeHtml(own ? playerName : oppName);
       const legal = own ? playerLegalTarget : oppLegalTarget;
       const selected = own ? playerSelectedTarget : oppSelectedTarget;
@@ -1762,8 +1796,8 @@ export class DuelScreen {
             aria-label="${name}, ${side.life} life${active ? ', active turn' : ''}">
             ${own ? playerPortraitHtml : oppPortraitHtml}
           </button>
-          <span class="sh-life-globe${side.life <= 5 ? ' is-critical' : ''}${target}"
-            data-life-value="${seat}" data-seat-target="${seat}">${side.life}</span>
+          <span class="sh-life-globe${life <= 5 ? ' is-critical' : ''}${target}"
+            data-life-value="${seat}" data-seat-target="${seat}">${life}</span>
         </div>
         <div class="sh-profile-body">
           <span class="sh-profile-name" title="${name}">${name}</span>

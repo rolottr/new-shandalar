@@ -163,7 +163,7 @@ export const AMULET_FRAME_INDEX: Record<ManaColor, number> = {
 /** Exact `16faces.png` portrait indices (137x169 cells, 7 cols x 2 rows) for player colors */
 export const PLAYER_FACE_INDEX: Record<ManaColor, number> = {
   W: 6, // Radiant white sorceress/paladin (female)
-  U: 3, // Blue astral sorceress (female)
+  U: 2, // Match the female blue map and dungeon figure
   B: 1, // Dark knight/warlock (male)
   R: 0, // Red fire sorceress (female)
   G: 10, // Green woodland druid (male)

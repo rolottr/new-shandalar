@@ -2,7 +2,7 @@ import { drawWeather } from './painted-world/weather';
 import { drawWorldProp, landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
 import { paintGround, paintedRoads } from './painted-world/ground.ts';
 import wards from './painted-world/wards.webp';
-import { Footing, heroFrames, heroStride, strideFor } from '../cast/motion';
+import { Footing, heroStride, strideFor } from '../cast/motion';
 import { actorTexture, poseTexture } from '../cast/map-texture.ts';
 import { castSheet, castUrl } from '../cast/atlas.ts';
 import {
@@ -498,11 +498,11 @@ export class OverworldRenderer {
           const x = town.x * ISO_SCALE;
           const y = town.y * ISO_SCALE;
           if (!this.isIsoPointNearCamera(x, y, 0.1)) continue;
-          for (let i = 0; i < 7; i++) {
-            const t = (this.elapsed / 3.8 + x * 0.012 + i / 7) % 1;
+          for (let i = 0; i < 9; i++) {
+            const t = (this.elapsed / 3.4 + x * 0.012 + i / 9) % 1;
             const drift = t * (16 + 7 * Math.sin(this.elapsed * 2 - 7 * t));
-            this.weather.ellipse(x + 13 + drift, y - 36 - 62 * t, 3 + t * 8, 6 + t * 6)
-              .fill({ color: 0xf0e3c9, alpha: 0.32 * Math.sin(Math.PI * t) * (1 - t) });
+            this.weather.ellipse(x + 13 + drift, y - 36 - 81 * t, 5 + t * 12, 8 + t * 7)
+              .fill({ color: 0xf0e3c9, alpha: 0.55 * Math.sin(Math.PI * t) * (1 - t) });
           }
         }
       }
@@ -1739,7 +1739,7 @@ export class OverworldRenderer {
     );
     const shadow = this.getSpriteFrameTexture(this.playerShadowSheet, this.playerDir8 * 5, true);
     if (shadow) this.playerShadowSprite.texture = shadow;
-    this.playerShadowSprite.alpha = pose >= heroFrames ? 1 : 0.94 + Math.sin(pose * Math.PI / 4) * 0.06;
+    this.playerShadowSprite.alpha = 1;
 
     // Subtle Quickening emerald ground ring only when Quickening spell is active
     this.playerFx.clear();
@@ -2070,6 +2070,8 @@ export class OverworldRenderer {
         for (let s = 1; s <= count; s++) {
           const t = s / count;
           const pt = { x: ax + (bx - ax) * t, y: ay + (by - ay) * t };
+          if (this.playerContainer && Math.abs(pt.x - this.playerContainer.x) < 23 &&
+              pt.y > this.playerContainer.y - 72 && pt.y < this.playerContainer.y + 12) continue;
           if (isDanger) dangerDots.push(pt);
           else safeDots.push(pt);
         }
