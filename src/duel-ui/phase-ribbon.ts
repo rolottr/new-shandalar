@@ -250,7 +250,7 @@ const track = [
   ['UNT', 'untap', 'Untap'], ['UPK', 'upkeep', 'Upkeep'], ['DRW', 'draw', 'Draw'],
   ['M1', 'main', 'Main 1'], ['BEG', 'beginning_of_combat', 'Combat', 'Begin combat'],
   ['ATK', 'declare_attackers', 'Attack', 'Declare attackers'],
-  ['BLK', 'declare_blockers', 'Block', 'Declare blockers'],
+  ['BLK', 'declare_blockers', 'Blocks', 'Declare blockers'],
   ['FST', 'first_strike_damage', '1st strike', 'First strike damage'],
   ['DMG', 'combat_damage', 'Damage', 'Combat damage'],
   ['CE', 'end_of_combat', 'End combat'],
@@ -335,18 +335,17 @@ export function changeStopMode(key: string, mode: string, stops: Set<string>): v
   saveStops(stops);
 }
 
-export type RibbonStop = Pick<ObservableDuelView, 'phase' | 'step' | 'activeSeat' | 'turnNumber'>;
-
 const combatSteps = track.filter(([, step]) => step.endsWith('combat') || step.endsWith('damage') ||
   step === 'declare_attackers' || step === 'declare_blockers');
 
-export function phaseControl(stop: RibbonStop | null, stops: Set<string>, hold: boolean, waiting: boolean): string {
-  const seat = stop?.activeSeat ?? 'player';
-  const combat = stop?.phase === 'combat';
-  const current = stop && currentStep(stop);
-  const whose = seat === 'player' ? 'You' : 'Foe';
-  const context = stop ? `T${stop.turnNumber} · ${whose}` : '';
-  const title = [waiting && 'Advancing · Last stop', context, current?.[3] ?? current?.[2],
+export function phaseControl(view: ObservableDuelView, stops: Set<string>, hold: boolean, stopped: boolean): string {
+  const seat = view.activeSeat;
+  const combat = stopped && view.phase === 'combat';
+  const current = stopped ? currentStep(view) : null;
+  const who = seat === 'player' ? 'You' : 'Foe';
+  const owner = seat === 'player' ? 'Your turn' : 'Foe’s turn';
+  const context = combat ? `<span class="sh-phase-owner">${owner}</span><span class="sh-phase-seat">${who}</span>` : who;
+  const title = [`T${view.turnNumber} · ${owner}`, current?.[3] ?? current?.[2],
     hold && 'Holding priority', 'Edit phase stops'].filter(Boolean).join(' · ');
   const cells = track.map(phase => {
     const [id, step, label, name = label] = phase;
@@ -361,8 +360,8 @@ export function phaseControl(stop: RibbonStop | null, stops: Set<string>, hold: 
       `<i class="sh-stop-mark" data-mode="${mode}">${mode === 'attacks' ? '?' : mode === 'play' ? '◆' : 'Ⅱ'}</i>`).join('');
     return `<span class="sh-phase-step${battle ? ' is-battle' : ''}${active ? ' is-current' : ''}"
       data-phase-stop="${key}" title="${name} · ${[...modes].map(mode => labels[mode]).join(' / ')}"
-      ${active && !waiting ? 'aria-current="step"' : ''}>
-      ${icons[id]}${active ? `<span class="sh-phase-label"><span class="sh-phase-turn">${context}${hold ? ' ✋' : ''}</span>${label}</span>` : ''}
+      ${active ? 'aria-current="step"' : ''}>
+      ${icons[id]}${active ? `<span class="sh-phase-label"><span class="sh-phase-turn">T${view.turnNumber} · ${context}${hold ? ' ✋' : ''}</span>${label}</span>` : ''}
       <span class="sh-stop-marks">${marks}</span>
     </span>`;
   }).join('');

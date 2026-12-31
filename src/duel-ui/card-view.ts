@@ -388,7 +388,7 @@ export function tuckAttachments(
   more.className = 'sh-aura-more';
   const count = document.createElement('span');
   count.className = 'sh-aura-title';
-  count.textContent = `×${cards.length}`;
+  count.textContent = `Auras ×${cards.length}`;
   more.append(count);
   more.setAttribute('aria-label', `Choose among ${cards.length} Auras on ${permanentLabel(host, battlefield)}`);
   if (cards.length > 1) faces.push(mountCardFace(more, cards[0].card, 'tile'));

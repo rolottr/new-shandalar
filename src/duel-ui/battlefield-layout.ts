@@ -25,7 +25,8 @@ const FULL_FACE = Math.ceil(HIT * 7 / 5);
 
 function sizeGroup(group: Group, height: number, limit: number, reserveRotation = false) {
   const square = reserveRotation && group.creature;
-  const minHost = Math.max(HIT, Math.min(FULL_FACE, height - MIN_PEEK));
+  const hostSpace = group.tapped && group.count > 1 ? 96 : FULL_FACE;
+  const minHost = Math.max(HIT, Math.min(hostSpace, height - MIN_PEEK));
   const folded = group.count > 1 && height < minHost + group.count * MIN_PEEK;
   const layers = folded ? 1 : group.count;
   const peek = layers ? Math.max(0, Math.min(42, Math.floor((height - minHost) / layers))) : 0;

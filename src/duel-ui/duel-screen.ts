@@ -97,7 +97,7 @@ import { pileTargetCards, renderCardChoices } from './card-choices';
 import { abilityPanel, isRepeatChoice, repeatPanel, antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
 import './feedback.css';
 import {
-  changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride, type RibbonStop,
+  changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride,
   readStops, restoreDefaultStops, saveStops, stopKey,
 } from './phase-ribbon';
 import { combatPrompt } from './combat-prompt';
@@ -258,7 +258,6 @@ export class DuelScreen {
   private pausePanel: 'options' | 'stops' | 'combat' = 'options';
   private phaseProgress: 'pending' | 'acted' | 'passed' = 'pending';
   private advancing = false;
-  private ribbonStop: RibbonStop | null = null;
   private waitSince: number | null = null;
   private observing: {
     previous: ObservableDuelView | null;
@@ -1647,18 +1646,14 @@ export class DuelScreen {
     const combat = combatPrompt(view, dec, this.combatants, this.selectedAttackerIds, this.selectedBlockerPairs,
       this.activeBlockerForAssign, reason);
     const automatic = dec?.kind === 'priority' && dec.seat === 'player' && !this.fullControl && this.shouldSmartAutoPass(dec);
-    const waiting = advancing || dec?.seat === 'opponent' || automatic;
-    // Keep the entire last stop stable while automatic exchanges repaint the table.
     const autoPayment = dec?.kind === 'choose_mana_payment' && !dec.canCancel && !this.fullControl &&
       isUnambiguousManaPayment(dec.remainingCost, dec.availablePool);
-    if (this.observing || (!waiting && !autoPayment && dec?.seat === 'player' && dec.kind !== 'mulligan')) {
-      const { phase, step, activeSeat, turnNumber } = view;
-      this.ribbonStop = { phase, step, activeSeat, turnNumber };
-    }
+    const waiting = advancing || dec?.seat === 'opponent' || automatic || autoPayment;
+    const stopped = !!this.observing || (!waiting && dec?.seat === 'player' && dec.kind !== 'mulligan');
     this.waitSince = waiting ? this.waitSince ?? performance.now() : null;
     // Keep a continuous animation through short passes without delaying any decision.
     const waitDelay = this.waitSince == null ? 0 : 280 - (performance.now() - this.waitSince);
-    const wait = waiting ? '<span class="sh-wait-notice">Advancing…</span>' : '';
+    const wait = `<span class="sh-wait-notice">T${view.turnNumber} · ${view.activeSeat === 'player' ? 'Your turn' : 'Foe’s turn'}</span>`;
 
     const previewCardId = this.hoveredHandCardId;
     let autoTapPlan: AutoTapPlan | null = null;
@@ -1739,7 +1734,13 @@ export class DuelScreen {
     const stack = stackEntries(view, item => this.describeSpellTargets(item, view),
       activeTargetReq, this.selectedTargetsByReq[this.targetRequirementIndex] ?? []);
     const targeting = isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq);
-    const ribbon = phaseControl(this.ribbonStop, this.phaseStops, this.fullControl, waiting || autoPayment);
+    const ribbon = phaseControl(view, this.phaseStops, this.fullControl, stopped);
+    const notice = targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view)
+      : waiting ? wait : combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : '');
+    const targetActions = targeting ? `<div class="sh-target-actions">
+      ${this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+      ${this.canCancelPlay ? '<button type="button" class="sh-bevel-btn" data-action="cancel-cast">Cancel</button>' : ''}
+    </div>` : '';
     const stackScroll = this.boardShell.querySelector('.sh-stack-cascade')?.scrollTop;
 
     const profile = (seat: SeatId) => {
@@ -1784,7 +1785,7 @@ export class DuelScreen {
 
           ${profile('player')}
           <div class="sh-controls-dock">
-            ${isTargeting ? ribbon : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
+            ${targetActions || this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq)}
           </div>
         </aside>
 
@@ -1798,11 +1799,10 @@ export class DuelScreen {
 
           <!-- Subtle classic tabletop turn & rule strip -->
           <div class="sh-felt-status-bar">
-            ${targeting ? this.renderDirectTargetBarHtml(dec, activeTargetReq, view) : ''}
             <div class="sh-felt-turn-info">
-              ${isTargeting ? '' : ribbon}
+              ${ribbon}
               <div class="sh-turn-notice" role="status">
-                ${waiting ? wait : combat?.prompt ?? (reason ? `<b class="sh-stop-status">${reason}</b>` : '')}
+                ${notice}
                 ${this.canUndoManaNow() ? `<button type="button" class="sh-bevel-btn" data-action="undo-mana"
                   aria-label="Undo mana" title="Undo Mana (Z)">Undo <span class="sh-key-hint">[Z]</span></button>` : ''}
               </div>
@@ -1840,7 +1840,7 @@ export class DuelScreen {
           <div class="sh-phone-playerbar stone-frame">
             ${profile('player')}
             <div class="sh-phone-player-actions">
-              ${isTargeting ? ribbon : this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
+              ${targetActions || this.renderPrimaryActionButtonHtml(dec, view, activeTargetReq, true)}
             </div>
           </div>
 
@@ -1996,10 +1996,10 @@ export class DuelScreen {
     const canPlay = dec.legalActions.some(a => a.kind !== 'pass' && !a.isManaAbility);
     if (view.stack.length) return canPlay ? 'Respond or pass' : 'Your priority · Pass';
     if (view.step === 'declare_attackers' && view.battlefield.some(p => p.attackingSeat)) {
-      return view.activeSeat === 'opponent' ? 'Pass to check blocks' : 'Pass to blocks';
+      return canPlay ? 'Play or pass' : 'Pass';
     }
     if (view.activeSeat === 'player' && view.step === 'main') {
-      return canPlay ? 'Your priority · Play or choose Done' : 'Your priority · Done';
+      return canPlay ? 'Play or choose Done' : 'Your priority · Done';
     }
     return canPlay ? 'Your priority · Play or pass' : 'Your priority · Pass';
   }
@@ -2092,17 +2092,15 @@ export class DuelScreen {
       ? ` · Pay ${renderManaCostHtml(payment.manaCost)}${selected.length ? ` · ${payment.damageEach} damage each${payment.damageEach === 0 ? ' ⚠' : ''}` : ''}`
       : '';
     return `
-      <div class="sh-target-bar stone-frame" tabindex="-1" role="region" aria-label="Select Target">
+      <div class="sh-target-bar" tabindex="-1" role="region" aria-label="Select Target">
         <div class="sh-target-bar-head">
           <span class="sh-target-bar-prompt" aria-live="polite">
-            ${escapeHtml(prompt)}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
+            ${escapeHtml(prompt.replace(/^Choose target for /, stackTargets ? '' : 'Target · '))}${step} · ${selected.length}/${req.maxTargets}${cost}${payment && req.maxTargets === 1 && req.legalTargetIds.length > 1 ? ' · +1 mana per extra target' : ''}
             ${names ? `<strong>${escapeHtml(names)}</strong>` : ''}
           </span>
-          ${stackTargets ? '<button type="button" class="sh-bevel-btn" data-open-panel="stack">Stack targets</button>' : ''}
+          ${stackTargets ? '<button type="button" class="sh-bevel-btn" data-open-panel="stack" aria-label="Stack targets" aria-haspopup="dialog">Stack</button>' : ''}
           ${otherTargets.length ? '<button type="button" class="sh-bevel-btn" data-open-panel="targets">Targets</button>' : ''}
           ${this.targetRequirementIndex > 0 ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm" data-action="prev-target">Back</button>' : ''}
-          ${this.renderPrimaryActionButtonHtml(dec, view, req, true)}
-          ${this.canCancelPlay ? '<button type="button" class="sh-bevel-btn sh-bevel-btn--sm sh-target-cancel-btn" data-action="cancel-cast">Cancel</button>' : ''}
         </div>
       </div>
     `;

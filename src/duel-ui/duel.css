@@ -914,11 +914,6 @@
   padding: 0;
   container: ribbon / inline-size;
 }
-.sh-controls-dock .sh-turn-step { flex: 0 0 44px; }
-.sh-phone-player-actions .sh-turn-step {
-  flex: none;
-  width: clamp(125px, 100vw - 225px, 275px);
-}
 .sh-phase-ribbon .sh-phase-step {
   position: relative;
   display: flex;
@@ -965,10 +960,17 @@
   border-radius: 0 0 2px 2px;
 }
 .sh-stop-mark[data-mode="attacks"] { color: #ffdd76; background: #382008; font-size: 11px; }
-@container ribbon (max-width: 328px) {
+@container ribbon (max-width: 444px) {
   .sh-phase-ribbon.is-combat .sh-phase-step:not(.is-battle) { display: none; }
+}
+@container ribbon (max-width: 328px) {
   .sh-phase-ribbon .is-current { padding-inline: 5px; font-size: 13px; gap: 2px; }
   .sh-phase-ribbon .sh-phase-icon { width: 21px; }
+}
+.sh-phase-seat { display: none; }
+@container ribbon (max-width: 250px) {
+  .sh-phase-seat { display: inline; }
+  .sh-phase-owner { display: none; }
 }
 @container ribbon (max-width: 220px) {
   .sh-phase-ribbon .is-current .sh-phase-icon { width: 16px; }
@@ -1033,7 +1035,10 @@
   min-width: 44px;
 }
 @container turn (max-width: 620px) {
-  .sh-turn-step.is-combat { flex-basis: clamp(150px, 100% - 205px, 63%); }
+  .sh-turn-step.is-combat { flex-basis: min(63%, 100% - 160px); }
+  .sh-turn-step.is-combat:has(+ .sh-turn-notice [data-action="attack-all"]) {
+    flex-basis: clamp(150px, 100% - 205px, 63%);
+  }
   .sh-combat-prompt .sh-bevel-btn {
     width: 44px;
     padding: 0 2px;
@@ -1140,10 +1145,9 @@
 }
 .sh-wait-notice {
   color: #d6c59c;
-  font-family: var(--sh-font-body);
-  font-style: italic;
+  font: 14px/1.1 var(--sh-font-num);
   /* A fast pass replaces this node before the message becomes visible. */
-  animation: sh-show-wait 100ms var(--wait-delay) linear backwards;
+  animation: sh-show-wait 0s var(--wait-delay) backwards;
 }
 .sh-pass-placeholder { animation: sh-hide-pass 0s var(--wait-delay) forwards; }
 @keyframes sh-hide-pass { to { visibility: hidden; } }
@@ -1509,11 +1513,12 @@
   z-index: 1;
   inset: 1px 1px auto;
   padding: 1px;
-  background: #100d07cc;
+  background: #100d07;
   text-shadow: 0 1px 2px #000;
   pointer-events: none;
 }
-.sh-aura-row:not([popover]) .sh-aura-title {
+:is(.sh-aura-tuck, .sh-aura-more) .sh-vface-header { display: none; }
+.sh-aura-row:not([popover]) .sh-aura-title, .sh-aura-more .sh-aura-title {
   font-size: clamp(8px, 12cqi, 12px);
   letter-spacing: -.02em;
   white-space: nowrap;
@@ -1521,12 +1526,7 @@
   text-overflow: ellipsis;
 }
 .sh-aura-row:not([popover]) .sh-aura-title span { display: none; }
-.sh-aura-more .sh-aura-title {
-  inset: 2px 2px auto auto;
-  padding: 2px 4px;
-  background: #241807;
-  font: bold 13px/1 Georgia, serif;
-}
+.sh-aura-more .sh-aura-title { font: bold clamp(8px, 17cqi, 12px)/1.05 var(--sh-font-num); }
 .sh-aura-tuck[data-controller]::after {
   content: attr(data-controller);
   position: absolute;
@@ -2145,7 +2145,10 @@
   white-space: nowrap;
   min-width: 0;
 }
-.sh-zoom-modal-face .sh-vface.is-inspect .sh-vface-rulesbox { overflow: hidden; }
+.sh-zoom-modal .sh-zoom-modal-face .sh-vface.is-inspect .sh-vface-rulesbox {
+  overflow: hidden;
+  font-size: min(5cqi, 18px);
+}
 @container sh-vface (max-width: 280px) {
   .sh-zoom-modal-face .sh-vface.is-inspect:not(.is-rules-xl) .sh-vface-artwell { height: 46.3%; }
   .sh-zoom-modal-face .sh-vface.is-inspect:not(.is-rules-xl) .sh-vface-typebar { top: 59.1%; }
@@ -2369,7 +2372,6 @@
   .sh-zoom-status { min-height: 19px; padding: 1px 5px; }
 }
 
-.sh-target-cancel-btn { min-height: 32px; }
 .sh-seat-board .sh-tcard.is-legal-target { outline: 3px solid #f2d488; }
 .sh-seat-board .sh-tcard.is-selected-target { outline-color: #e64632; }
 .sh-seat-board.has-overflow { margin-inline: 28px; }
