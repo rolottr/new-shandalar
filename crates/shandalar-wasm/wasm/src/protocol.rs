@@ -512,6 +512,7 @@ pub struct DamageAssignmentDto {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlayerChoiceDto {
+    Concede,
     CancelInteraction,
     UndoMana,
     #[serde(rename_all = "camelCase")]
@@ -779,9 +780,9 @@ pub struct DuelOutcomeDto {
     pub turns_played: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opponent_life_lost: Option<i32>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub cards_gained: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub cards_lost: Vec<String>,
 }
 

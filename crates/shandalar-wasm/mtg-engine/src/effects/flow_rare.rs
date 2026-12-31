@@ -2172,9 +2172,15 @@ impl Game {
                 if let Some(card) = from {
                     self.move_object(card, Zone::Graveyard, MoveOpts::default());
                 }
-            } else if let (Some(a), Some(b)) = (from, to) {
-                self.flow3_set_owner(a, payer);
-                self.flow3_set_owner(b, you);
+            } else {
+                // Bronze Tablet ruling, 2008-08-01. The target still changes
+                // owner when the Tablet left play in response.
+                if let Some(card) = from {
+                    self.flow3_set_owner(card, payer);
+                }
+                if let Some(card) = to {
+                    self.flow3_set_owner(card, you);
+                }
             }
         } else if paid {
             self.pay_life(payer, 10);

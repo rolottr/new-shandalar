@@ -456,6 +456,7 @@ pub struct Game {
     pub(crate) counter_takes: Vec<crate::decision::CounterTake>,
     /// 对局结束时的赢家（全员同时输＝平局，赢家为空）。
     pub game_over: Option<Vec<PlayerId>>,
+    pub conceded: Option<PlayerId>,
     pub(crate) events: Vec<Event>,
     /// 正在执行的替代效果（防止同一替代对同一事件用两次，616.5）
     pub(crate) replacing: Vec<(ObjectId, usize)>,
@@ -594,6 +595,7 @@ impl Game {
             resolving: None,
             counter_takes: vec![],
             game_over: None,
+            conceded: None,
             events: vec![],
             replacing: vec![],
             progress: 0,

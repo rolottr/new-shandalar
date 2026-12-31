@@ -3333,8 +3333,11 @@ export class DuelScreen {
         <span><small>${label}</small>${escapeHtml(name)}</span>
       </button>`;
     const cards: string[] = [];
+    const reclaimed = [...(loot?.reclaimedCards ?? (loot?.nemesisReclaimed ? [loot.nemesisReclaimed] : []))];
     for (const name of loot?.cardsWon ?? []) {
-      const label = loot?.reclaimedCards?.includes(name) || loot?.nemesisReclaimed === name ? 'Reclaimed'
+      const index = reclaimed.indexOf(name);
+      if (index >= 0) reclaimed.splice(index, 1);
+      const label = index >= 0 ? 'Reclaimed'
         : this.options.ante?.opponentCardName === name ? 'Ante won' : 'Card won';
       cards.push(cardPrize(name, label));
     }
@@ -4055,18 +4058,7 @@ export class DuelScreen {
         this.pauseMenuOpen = false;
         this.concedeConfirmPending = false;
         if (!this.view || this.duelSettled || this.view.outcome) return;
-        const outcome: DuelOutcome = {
-          winner: 'opponent',
-          reason: 'Player conceded the duel.',
-          finalLife: {
-            player: this.view?.self.life ?? 0,
-            opponent: this.view?.opponent.life ?? 20,
-          },
-          turnsPlayed: this.view?.turnNumber ?? 1,
-        };
-        this.view = { ...this.view, outcome };
-        this.decision = null;
-        void this.handleOutcomeReached(outcome);
+        void this.submitChoice({ kind: 'concede' });
         break;
       }
       case 'confirm-modes':

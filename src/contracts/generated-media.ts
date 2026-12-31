@@ -16,7 +16,7 @@ export type CompactSheetTuple =
 
 export const PACK_REVISION = "f692a1c7" as const;
 
-export const PROD_WASM_URL = "/wasm/71877f6c/shandalar_engine.wasm" as const;
+export const PROD_WASM_URL = "/wasm/19987869/shandalar_engine.wasm" as const;
 
 export const PROD_DATA_URLS = {
   "pack0Manifest": "/data/cf023bf0/pack0.manifest.json",

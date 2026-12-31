@@ -562,6 +562,10 @@ impl DuelSession {
             return self.err_result("GAME_OVER", "Duel has already ended");
         }
 
+        if matches!(choice, PlayerChoiceDto::Concede) {
+            return self.submit_engine(PlayerId(0), Action::Concede);
+        }
+
         // Only the bridge's unsubmitted choices are cancellable. Resolution
         // prompts may look identical, but the game has already advanced.
         if matches!(choice, PlayerChoiceDto::CancelInteraction) {

@@ -1128,6 +1128,7 @@ fn map_choices(c: &Choices, f: &mut impl FnMut(ObjectId) -> Option<ObjectId>) ->
 /// 把动作里出现的每个对象编号过一遍 `f`（换成角色下标，或从角色换回当前编号）。
 fn map_ids(a: &Action, f: &mut impl FnMut(ObjectId) -> Option<ObjectId>) -> Option<Action> {
     Some(match a {
+        Action::Concede => Action::Concede,
         Action::Pass => Action::Pass,
         Action::PlayLand { card, back } => Action::PlayLand { card: f(*card)?, back: *back },
         Action::Cast { card, choices } => Action::Cast { card: f(*card)?, choices: map_choices(choices, f)? },

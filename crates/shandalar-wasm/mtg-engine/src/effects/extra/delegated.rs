@@ -142,7 +142,7 @@ impl Game {
         let Some(new) = self.who_at(&to, src, ctl, self.obj(src).x, &ctx).into_iter().next() else { return false };
         // Eye for an Eye leaves the original recipient unchanged but also
         // deals damage to the chosen source's controller.
-        if new == target && then.nodes.is_empty() {
+        if new == target && (self.legacy_card_rules || then.nodes.is_empty()) {
             return false;
         }
         self.replacing.push((src, i));

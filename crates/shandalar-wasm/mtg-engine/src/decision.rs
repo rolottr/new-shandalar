@@ -537,6 +537,7 @@ impl Choices {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Action {
+    Concede,
     Pass,
     /// `back`：两面都是地的模态双面牌（通路）下背面。只有一面是地的照规则下那一面，不看它（712.12）
     PlayLand {
@@ -585,7 +586,7 @@ impl Action {
         let mut out = Vec::new();
         let targets = |out: &mut Vec<ObjectId>, ts: &[Target]| out.extend(ts.iter().filter_map(|t| if let Target::Object(o) = t { Some(*o) } else { None }));
         match self {
-            Action::Pass | Action::PickOptions { .. } | Action::PickNumber { .. } | Action::Allocate { .. } | Action::NameCard { .. } => {}
+            Action::Concede | Action::Pass | Action::PickOptions { .. } | Action::PickNumber { .. } | Action::Allocate { .. } | Action::NameCard { .. } => {}
             Action::PlayLand { card, .. } | Action::MulliganExile { card } => out.push(*card),
             Action::Cast { card: o, choices } | Action::Activate { source: o, choices, .. } => {
                 out.push(*o);

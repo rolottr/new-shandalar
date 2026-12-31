@@ -339,6 +339,7 @@ export interface DamageAssignment {
 }
 
 export type PlayerChoice =
+  | { readonly kind: 'concede' }
   | { readonly kind: 'cancel_interaction' }
   | { readonly kind: 'undo_mana' }
   | { readonly kind: 'mulligan'; readonly keep: boolean; readonly bottomCardIds?: readonly ObjectId[] }

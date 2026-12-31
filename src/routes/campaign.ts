@@ -993,7 +993,7 @@ export class CampaignRouter {
           displayName: arch.name,
           startingLife: enemyLife,
           // A nemesis carries the lost card separately from their normal deck.
-          deck: encounter.nemesisCards.length && encounter.enemyAnteCard
+          deck: !encounter.lairSite && encounter.nemesisCards.length && encounter.enemyAnteCard
             ? [...arch.deck, { cardName: encounter.enemyAnteCard, count: 1 }]
             : arch.deck,
           anteCard: encounter.enemyAnteCard ?? undefined,
@@ -1288,7 +1288,7 @@ export class CampaignRouter {
             ctx.playerAnteCard || ctx.enemyAnteCard || nemesisRecord
               ? {
                   playerCardName: ctx.playerAnteCard ?? undefined,
-                  opponentCardName: nemesisRecord?.cardName ?? ctx.enemyAnteCard ?? undefined,
+                  opponentCardName: ctx.enemyAnteCard ?? nemesisRecord?.cardName ?? undefined,
                   isNemesisReclaim: Boolean(nemesisRecord),
                   nemesisCardName: nemesisRecord?.cardName,
                 }
@@ -1367,7 +1367,7 @@ export class CampaignRouter {
         s.activeDuel = null;
       });
       const summary = computeCanonicalBanishmentSummary(campaignStore.requireState());
-      campaignStore.triggerVictory(summary);
+      campaignStore.triggerVictory({ ...summary, arzakonDefeated: won });
       return {
         arzakonBaseYears: summary.baseYears,
         arzakonTotalYears: summary.totalBanishmentYears,
@@ -1449,7 +1449,10 @@ export class CampaignRouter {
       }
 
       if (reclaimedRecords.length > 0) {
-        let settledWager = ctx.enemyAnteCard && gains.includes(ctx.enemyAnteCard) ? ctx.enemyAnteCard : null;
+        // A roamer wagers the first stolen card itself. A lair guard
+        // wagers a separate card from its deck, even if the names match.
+        const lairGuard = ctx.lairSiteId || ctx.overworldEntityId?.startsWith('lair-guard-');
+        let settledWager = !lairGuard && ctx.enemyAnteCard && gains.includes(ctx.enemyAnteCard) ? ctx.enemyAnteCard : null;
         for (const rec of reclaimedRecords) {
           if (rec.cardName === settledWager) {
             settledWager = null;

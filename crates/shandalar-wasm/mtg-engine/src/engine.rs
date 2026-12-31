@@ -149,6 +149,22 @@ impl Game {
     /// 回答当前问题。不合法就原样退回，局面不动。
     pub fn submit(&mut self, player: PlayerId, action: Action) -> Result<Vec<Event>, EngineError> {
         mtg_meter::bump(mtg_meter::Work::Submit);
+        if matches!(action, Action::Concede) {
+            if self.game_over.is_some() {
+                return Err(EngineError::GameOver);
+            }
+            if self.players.len() != 2 || player.index() >= 2 {
+                return Err(EngineError::Illegal("Concession requires a duel".into()));
+            }
+            // A concession ends a duel immediately. Never answer a pending
+            // wager or resolve another spell on the conceding player's behalf.
+            let winners = vec![PlayerId(1 - player.0)];
+            self.mid = Default::default();
+            self.player_mut(player).lost = true;
+            self.conceded = Some(player);
+            self.game_over = Some(winners.clone());
+            return Ok(vec![Event::PlayerLost { player }, Event::GameOver { winners }]);
+        }
         // 外部传进来的对象编号先核：不在本局对象表里（别的局面、副本推演里新建的）就退回，不能往下走到取对象时越界
         if let Some(bad) = action.object_ids().into_iter().find(|o| o.index() >= self.objects.len()) {
             return Err(EngineError::Illegal(format!("本局没有对象 {}", bad.0)));

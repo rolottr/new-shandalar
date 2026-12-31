@@ -531,6 +531,11 @@ impl Game {
     pub(crate) fn finish_blockers(&mut self, player: PlayerId, blocks: Vec<(ObjectId, ObjectId)>) {
         // Banding adds combat pairs after declaration. Triggers must see the
         // whole band, but only the declared blocks incur blocking costs.
+        if self.legacy_card_rules {
+            self.emit(Event::BlockersDeclared { player, blocks });
+            self.ask_next_defender();
+            return;
+        }
         let mut expanded = blocks.clone();
         if let Some(combat) = &self.combat {
             for &(blocker, attacker) in &combat.blocks {

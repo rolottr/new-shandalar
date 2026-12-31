@@ -495,7 +495,11 @@ pub fn build_outcome(
     };
     let p0 = g.player(PlayerId(0));
     let p1 = g.player(PlayerId(1));
-    let reason = if p0.lost && p1.lost {
+    let reason = if g.conceded == Some(p0.id) {
+        "Player conceded the duel.".to_string()
+    } else if g.conceded == Some(p1.id) {
+        "Opponent conceded the duel.".to_string()
+    } else if p0.lost && p1.lost {
         "Simultaneous game loss".to_string()
     } else if p1.drew_from_empty {
         "Opponent decked out".to_string()
