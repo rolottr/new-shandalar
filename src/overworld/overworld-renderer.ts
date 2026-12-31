@@ -23,7 +23,6 @@ import type {
   CampaignState,
   OverworldEnemyEntity,
   TownState,
-  WorldSiteState,
 } from '../contracts/campaign.ts';
 import type { ComputedPath } from './pathfinding.ts';
 import type { OverworldSimulation, OverworldVfxEvent } from './overworld-sim.ts';
@@ -400,7 +399,7 @@ export class OverworldRenderer {
           bestId = town.id;
         }
       }
-      for (const site of world.sites) {
+      for (const site of this.sim.activeSites.values()) {
         const d = Math.hypot(simX - site.x, simY - site.y);
         if (d < bestDist) {
           bestDist = d;
@@ -443,7 +442,7 @@ export class OverworldRenderer {
         testBox(town.id, town.x, town.y, 74, 115, 38);
       }
     }
-    for (const site of world.sites) {
+    for (const site of this.sim.activeSites.values()) {
       if (site.kind === 'castle') {
         testBox(site.id, site.x, site.y, 76, 125, 40);
       } else {
@@ -1512,6 +1511,7 @@ export class OverworldRenderer {
     };
 
     for (const lm of this.sim.map.landmarks) {
+      if (lm.kind === 'lair' && !this.sim.activeSites.has(lm.id)) continue;
       const isoX = Math.round(lm.worldX * ISO_SCALE);
       const isoY = Math.round(lm.worldY * ISO_SCALE);
       const spec = getLandmark1997Sprite(lm.kind, lm.color, lm.id, false);
@@ -1822,7 +1822,15 @@ export class OverworldRenderer {
         entry.shadow.stroke({ width: 1.8, color: 0xd93a2b, alpha: 0.78 });
       }
 
-      if (hasNemesis) {
+      const hunted = state.activeQuests.some(q =>
+        !q.completed && q.kind === 'slay_roamer' && q.targetEntityId === r.entityId
+      );
+      entry.marker.scale.set(hunted ? 1.35 : 1);
+      entry.marker.y = hunted ? -78 : -58;
+      if (hunted) {
+        entry.marker.text = `◆ ${this.sim.getEnemyArchetype(r.archetypeId).name}`;
+        entry.marker.visible = true;
+      } else if (hasNemesis) {
         entry.marker.text = 'NEMESIS';
         entry.marker.visible = true;
       } else if (r.isSiegeArmy) {
@@ -1867,7 +1875,7 @@ export class OverworldRenderer {
     }
 
     const townById = new Map<string, TownState>(world.towns.map((t) => [t.id, t]));
-    const siteById = new Map<string, WorldSiteState>(world.sites.map((s) => [s.id, s]));
+    const siteById = this.sim.activeSites;
 
     for (const entry of this.landmarks.values()) {
       if (entry.id === 'sanctum-arzakon') {

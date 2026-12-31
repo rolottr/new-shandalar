@@ -19,6 +19,7 @@ import {
   type TownState,
   type WorldMagicDef,
 } from '../contracts/index.ts';
+import { questDirections } from '../state/quests.ts';
 import { campaignStore } from '../state/index.ts';
 import {
   ALL_MANA_COLORS,
@@ -367,7 +368,9 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
       if (q.reward.gold > 0) parts.push(`${q.reward.gold} Gold`);
       if (q.reward.cardName) parts.push(`Rare Card: ${q.reward.cardName}`);
       if (q.reward.amuletColor) parts.push(`${COLOR_LABELS[q.reward.amuletColor]} Amulet`);
-      if (q.reward.manaLinkTownId || q.reward.bonusLife) {
+      if (q.reward.manaLinkTownId && st.manaLinkedTownIds.includes(q.reward.manaLinkTownId)) {
+        parts.push('Mana Link already held');
+      } else if (q.reward.manaLinkTownId || q.reward.bonusLife) {
         parts.push(`+${q.reward.bonusLife ?? 1} Max Life Mana Link`);
       }
       return parts.join(' | ');
@@ -439,6 +442,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
                           <div style="flex:1 1 320px">
                             <strong class="font-display">${escapeHtml(q.title)}</strong>
                             <p style="margin:3px 0;font-size:0.86rem">${escapeHtml(q.description)}</p>
+                            <p style="margin:3px 0;font-size:0.86rem"><strong>${escapeHtml(questDirections(st, q))}</strong></p>
                             <div style="font-size:0.82rem;color:var(--s97-parchment-muted)">
                               <strong>Reward:</strong> ${escapeHtml(formatRewardLine(q))}
                             </div>

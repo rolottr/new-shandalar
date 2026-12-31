@@ -33,6 +33,7 @@ import {
   type Pack0Manifest,
   type WorldMagicId,
 } from '../contracts/content.ts';
+import { questDirections } from '../state/quests.ts';
 import { PrngManager } from '../state/prng.ts';
 import { OverworldRenderer, type TargetingMode } from './overworld-renderer.ts';
 import {
@@ -311,6 +312,7 @@ export class OverworldScreen {
             site.cleared = old.cleared || this.state.clearedDungeons.includes(site.dungeonId);
             site.discovered = old.discovered || site.cleared;
             site.advantageRevealed = old.advantageRevealed;
+            site.expedition = old.expedition;
           }
         }
         worldState.quickeningDaysRemaining = prevWorld.quickeningDaysRemaining;
@@ -1132,6 +1134,11 @@ export class OverworldScreen {
       return;
     }
 
+    const enemy = this.renderer?.pickEnemyAt(worldX, worldY + 22, 46);
+    if (enemy && this.sim.bountyTarget(enemy.entityId)) {
+      this.sim.commandWalkTo(enemy.x, enemy.y, enemy.entityId);
+      return;
+    }
     const lmId = this.renderer?.pickLandmarkAt(worldX, worldY) ?? null;
     if (lmId) {
       const dest = this.findLandmarkCoords(lmId);
@@ -1377,7 +1384,7 @@ export class OverworldScreen {
       !enc.isArzakon;
 
     const canThunder =
-      !enc.isArzakon &&
+      !enc.isArzakon && !enc.isLair &&
       !arch.isBoss &&
       this.sim.hasWorldMagic('staff_of_thunder') &&
       this.state.amulets.R >= 1;
@@ -1438,6 +1445,7 @@ export class OverworldScreen {
             </div>
           </div>
 
+          ${this.sim.bountyTarget(enc.entity.entityId) ? '<div class="ow-enc-notice">◆ Quest target — win this duel.</div>' : ''}
           ${noticeHtml}
           ${anteHtml}
         </div>
@@ -1579,7 +1587,13 @@ export class OverworldScreen {
         ? `<p class="ow-empty">No active quests. Visit a Village or City Tavern to accept commissions.</p>`
         : quests
             .map((q) => {
-              const locId = q.completed ? q.originTownId : q.targetTownId ?? q.targetDungeonId ?? q.originTownId;
+              const locId = q.completed ? q.originTownId
+                : q.kind === 'slay_roamer' ? q.targetEntityId : q.targetTownId ?? q.targetDungeonId;
+              const foe = q.kind === 'slay_roamer' && !q.completed
+                ? this.state.world?.roamers.find(r => r.entityId === locId) : undefined;
+              const directions = foe?.defeated && foe.respawnDay
+                ? `Banished until day ${foe.respawnDay}. Return then to duel this foe.`
+                : questDirections(this.state, q);
               return `
                 <div class="ow-scroll-row">
                   <div class="ow-scroll-row-head">
@@ -1587,9 +1601,14 @@ export class OverworldScreen {
                     <span class="tabular-nums">${q.completed ? 'Complete' : `${q.progressCount}/${q.targetCount}`}</span>
                   </div>
                   <p>${escapeHtml(q.description)}</p>
+                  <strong>${escapeHtml(directions)}</strong>
                   <div class="ow-scroll-row-foot">
-                    <span>Reward: ${q.reward.gold}g${q.reward.manaLinkTownId ? ' + Mana Link' : ''}${q.reward.cardName ? ` + ${escapeHtml(q.reward.cardName)}` : ''}</span>
-                    <button type="button" class="ornate-btn ow-mini-btn" data-locate="${locId}">Locate</button>
+                    <span>Reward: ${q.reward.gold}g${q.reward.manaLinkTownId && !this.state.manaLinkedTownIds.includes(q.reward.manaLinkTownId) ? ' + Mana Link' : ''}${q.reward.amuletColor ? ' + Amulet' : ''}${q.reward.cardName ? ` + ${escapeHtml(q.reward.cardName)}` : ''}</span>
+                    ${!locId ? `<button type="button" class="ornate-btn ow-mini-btn" data-dismiss="${escapeHtml(q.id)}">Dismiss</button>` : ''}
+                    ${locId && !foe?.defeated ? `
+                      <button type="button" class="ornate-btn ow-mini-btn" data-locate="${escapeHtml(locId)}">Locate</button>
+                      <button type="button" class="ornate-btn ow-mini-btn" data-walk="${escapeHtml(locId)}">Walk</button>
+                    ` : ''}
                   </div>
                 </div>
               `;
@@ -1656,6 +1675,23 @@ export class OverworldScreen {
       if (target === this.questsOverlayEl || target.closest('[data-qclose]')) {
         this.questsOverlayEl.hidden = true;
         if (!this.state.pausedOnExit) this.sim.setPaused(false);
+        return;
+      }
+      const dismissId = target.closest<HTMLElement>('[data-dismiss]')?.dataset.dismiss;
+      if (dismissId) {
+        this.state.activeQuests = quests.filter(q => q.id !== dismissId);
+        this.callbacks.onStateMutated?.();
+        this.openQuestsModal();
+        return;
+      }
+      const walkId = target.closest<HTMLElement>('[data-walk]')?.dataset.walk;
+      if (walkId) {
+        const coords = this.findLandmarkCoords(walkId);
+        this.questsOverlayEl.hidden = true;
+        this.renderer?.snapCameraToPlayer();
+        if (!this.sim.commandWalkTo(coords.x, coords.y, walkId)) {
+          this.showToast('No path to this target.', 'warn');
+        }
         return;
       }
       const locBtn = target.closest<HTMLElement>('[data-locate]');
@@ -1942,6 +1978,8 @@ export class OverworldScreen {
   private findLandmarkCoords(id: string): { x: number; y: number } {
     const world = this.state.world;
     if (world) {
+      const foe = this.sim.bountyTarget(id);
+      if (foe) return foe;
       if (id === 'sanctum-arzakon') return world.arzakonSanctumPos;
       const t = world.towns.find((x) => x.id === id);
       if (t) return { x: t.x, y: t.y };
@@ -1956,6 +1994,8 @@ export class OverworldScreen {
   private findLandmarkLabel(id: string): string | null {
     const world = this.state.world;
     if (world) {
+      const foe = this.sim.bountyTarget(id);
+      if (foe) return this.sim.getEnemyArchetype(foe.archetypeId).name;
       if (id === 'sanctum-arzakon') return "Arzakon's Sanctum";
       const t = world.towns.find((x) => x.id === id);
       if (t) return t.name;
