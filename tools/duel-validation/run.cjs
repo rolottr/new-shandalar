@@ -1,7 +1,8 @@
 const fs = require('fs'),
   { chromium } = require(process.cwd() + '/node_modules/playwright'),
   D = process.cwd() + '/.validation/' + (process.env.RUN || 'initial'),
-  assets = fs.readdirSync('dist/assets');
+  dist = process.env.DIST || 'dist',
+  assets = fs.readdirSync(dist + '/assets');
 let browser, p, ctx, id, desktop;
 const file = (s) =>
   '/assets/' + assets.find((x) => x.startsWith(s + '-') && x.endsWith('.js'));
@@ -54,14 +55,19 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         r.failure()?.errorText,
       );
   });
-  await p.goto('http://127.0.0.1:42193/', { waitUntil: 'load' });
+  await p.goto('http://127.0.0.1:' + (process.env.PORT || 42193) + '/', {
+    waitUntil: 'load',
+  });
   await wait(50);
   const seat = (seat, startingHand, card) => ({
     seat,
-    startingLife: 20,
+    startingLife: (seat === 'player' ? opt.life : opt.olife) ?? 20,
     startingHand,
-    stackedLibrary: Array(25).fill(card),
-    deck: [{ cardName: card, count: 25 }],
+    anteCard: seat === 'player' ? opt.stake : opt.ostake,
+    stackedLibrary: Array.isArray(card) ? card : Array(25).fill(card),
+    deck: Array.isArray(card)
+      ? card.map((cardName) => ({ cardName, count: 1 }))
+      : [{ cardName: card, count: 25 }],
   });
   const perms = (arr, controller) =>
     arr.map((cardName) => ({
@@ -304,8 +310,16 @@ const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
 }).trim();
 const hash = (file) =>
   crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const wasm = hash('public/wasm/shandalar_engine.wasm'),
-  packHash = hash('public/data/pack0_cards.txt');
+const builtFile = (name) => {
+  const paths = fs
+    .readdirSync(dist, { recursive: true })
+    .filter((x) => x.endsWith('/' + name));
+  if (paths.length !== 1) throw Error('Missing or stale asset ' + name);
+  return dist + '/' + paths[0];
+};
+const wasm = hash(builtFile('shandalar_engine.wasm')),
+  packHash = hash(builtFile('pack0_cards.txt')),
+  duelUI = hash(dist + file('duel-ui'));
 fs.mkdirSync(D, { recursive: true });
 const path = D + '/ledger.json',
   ledger = fs.existsSync(path)
@@ -423,6 +437,7 @@ run(async () => {
       !process.argv.slice(2).length &&
       entry.status === 'pass' &&
       entry.history.at(-1)?.wasm === wasm &&
+      entry.history.at(-1)?.duelUI === duelUI &&
       entry.history.at(-1)?.packHash === packHash
     )
       continue;
@@ -431,6 +446,7 @@ run(async () => {
       commit,
       wasm,
       packHash,
+      duelUI,
       started: new Date(),
       rules: card.rules,
       files: [],

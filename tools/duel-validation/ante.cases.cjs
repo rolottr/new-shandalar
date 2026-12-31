@@ -104,6 +104,41 @@ module.exports = ({
         [20, base.self.ante.length + 1, base.self.libraryCount - 1],
       );
     await shot('after');
+    if (id === 98 || id === 102) {
+      await setup([...pay, mountain], [], [name, shock], {
+        ...opt,
+        stake: bear,
+        ostake: 'Gray Ogre',
+        olife: 3,
+      });
+      await main();
+      await shot('stakes');
+      await cast(name);
+      if (id === 98) {
+        const ids = (await decision()).requirements[0].legalTargetIds;
+        check('two possible ante cards', ids.length, 2);
+        await tap(
+          '[data-pick-target]:visible',
+          ids.indexOf((await view()).opponent.ante[0].objectId),
+        );
+        if ((await kind()) === 'choose_targets') await pass();
+      }
+      await resolve();
+      let v = await view();
+      check(
+        'new stakes',
+        [v.self.ante.length, v.opponent.ante.length],
+        id === 98 ? [2, 0] : [2, 2],
+      );
+      await shot('stakes-after');
+      await spell(shock, 'opponent');
+      check(
+        'settled once',
+        (await view()).outcome?.cardsGained,
+        id === 98 ? ['Gray Ogre'] : ['Gray Ogre', 'Gray Ogre'],
+      );
+      await shot('ended');
+    }
   });
   add([53, 388], async ({ id, name }) => {
     await setup([name, ...lands(4)], [ring, forest], [bear], opt);
@@ -125,9 +160,15 @@ module.exports = ({
     if (id === 53) {
       check(
         'both exiled or payment',
-        v.opponent.exile.some((c) => c.cardName === ring) &&
-          (v.opponent.life === 10 ||
-            v.self.exile.some((c) => c.cardName === name)),
+        (v.opponent.exile.some((c) => c.cardName === ring) &&
+          v.opponent.life === 10 &&
+          v.self.graveyard.some((c) => c.cardName === name)) ||
+          (v.self.exile.some(
+            (c) => c.cardName === ring && c.owner === 'player',
+          ) &&
+            v.opponent.exile.some(
+              (c) => c.cardName === name && c.owner === 'opponent',
+            )),
         true,
       );
       check('does not steal on battlefield', !!(await perm(ring)), false);

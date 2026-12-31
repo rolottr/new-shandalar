@@ -99,6 +99,18 @@ module.exports = ({
       if (a.length)
         check('reciprocal', await ctrl(a[0]), valid ? 'opponent' : 'player');
     }
+    await setup([bear, island], [name, orc], ['Unsummon']);
+    if ((await view()).stack.length) {
+      await cast('Unsummon');
+      await choose(orc);
+      await shot('invalidate');
+      await resolve();
+      check(
+        'invalidated pair',
+        [await ctrl(bear), await ctrl(orc)],
+        ['player', undefined],
+      );
+    } else check('eligible trigger', false, true);
     let options = new Set();
     for (let seed of [1, 2, 7, 41, 97, 777]) {
       const a = [forest, ring, 'Hill Giant'],
@@ -118,10 +130,10 @@ module.exports = ({
     check('different seeds', options.size > 1, true);
   });
   add([289], async ({ name }) => {
-    for (let seed of [1, 2, 7, 13]) {
+    for (let seed of [1, 2, 3, 8, 13]) {
       await setup([name, ...lands(3)], [], h, {
         seed,
-        lib: seed === 2 || seed === 13 ? forest : bear,
+        lib: forest,
         olib: seed === 13 ? island : angel,
       });
       await activate();
@@ -145,7 +157,23 @@ module.exports = ({
         ),
         true,
       );
-      if (seed === 13) check('no creatures', copies.length, 0);
+      check(
+        'independent flips',
+        copies.map((c) => c.controller).sort(),
+        {
+          1: [],
+          2: ['opponent', 'player'],
+          3: ['player'],
+          8: ['opponent'],
+          13: [],
+        }[seed],
+      );
+      for (let c of copies)
+        check(
+          'angel token copy',
+          [c.cardName, c.power, c.toughness, c.keywords, c.isToken],
+          [angel, 4, 4, ['Flying', 'Vigilance'], true],
+        );
     }
   });
   add([73], async ({ name }) => {
@@ -161,8 +189,11 @@ module.exports = ({
       await cast(name);
       await shot('stack');
       await pass();
-      if ((await kind()) === 'yes_no')
-        await (mode === 'decline' ? no() : yes());
+      check(
+        'optional picker only if legal',
+        await kind(),
+        mode === 'empty' ? 'priority' : 'choose_cards',
+      );
       if ((await kind()) === 'choose_cards') {
         const opts = (await decision()).legalCardIds;
         check(
@@ -171,7 +202,9 @@ module.exports = ({
           mode === 'empty' ? 0 : 2,
         );
         await shot('choice');
-        if (opts.length) await pick(0);
+        check('optional', (await decision()).minCards, 0);
+        if (mode === 'decline') await tap('[data-action=confirm-cards]');
+        else if (opts.length) await pick(0);
       }
       await shot('result');
       if (mode === 'accept') {
@@ -188,6 +221,25 @@ module.exports = ({
           [name],
         );
     }
+    await setup(lands(8), [angel], [name, name]);
+    await main();
+    await cast(name);
+    await pass();
+    await pick(0);
+    const original = (await perm(angel, 'player')).objectId;
+    await cast(name);
+    await pass();
+    const n = (await decision()).legalCardIds.indexOf(original);
+    await shot('copy-clone');
+    if (n >= 0) await pick(n);
+    check(
+      'copied previous Clone',
+      (await bf())
+        .filter((c) => c.controller === 'player' && c.cardName === angel)
+        .map((c) => c.power),
+      [4, 4],
+    );
+    await shot('after');
   });
   add([82], async ({ name }) => {
     for (let mode of ['ring', 'zero', 'empty']) {

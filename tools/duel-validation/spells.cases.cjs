@@ -61,7 +61,8 @@ module.exports = ({
   const x = async (n) => {
     let d = await decision();
     if (d.kind === 'choose_x_value') {
-      for (let i = d.minX; i < n; i++) await tap('[data-x-delta="1"]');
+      for (let i = Math.max(1, d.minX); i < n; i++)
+        await tap('[data-x-delta="1"]');
       await tap('[data-action=confirm-x]');
     }
   };
@@ -183,7 +184,7 @@ module.exports = ({
   });
   add([445, 453, 401], async ({ name, id }) => {
     await setup(
-      lands(3, id === 445 ? mountain : island),
+      lands(3, id === 401 ? island : mountain),
       [],
       [name, giant, bear],
       { oh: [angel] },
@@ -315,28 +316,40 @@ module.exports = ({
       id === 100 ? swamp : id === 231 ? forest : id === 155 ? mountain : island;
     const base = id === 100 ? growth : id === 231 ? 'Dark Ritual' : shock;
     await setup(
-      [...lands(4, color), mountain, swamp, forest, bear],
+      [
+        ...lands(4, color),
+        mountain,
+        swamp,
+        forest,
+        bear,
+        ...([100, 231].includes(id) ? [name] : []),
+      ],
       [],
-      [name, base],
+      [100, 231].includes(id) ? [base] : [name, base],
     );
     await main();
     await cast(base);
     if (base !== 'Dark Ritual')
       await choose(base === growth ? bear : 'opponent');
-    await cast(name);
+    if ([100, 231].includes(id)) await activate(name);
+    else await cast(name);
     await x(1);
     if ((await kind()) === 'choose_targets') {
-      await tap('[data-open-panel=stack]:visible');
       await tap('[data-pick-target]:visible');
       if ((await kind()) === 'choose_targets') await pass();
     }
     if ((await kind()) === 'yes_no') await no();
     await shot('stack');
+    if (id === 155 || id === 305) {
+      await pass();
+      if ((await kind()) === 'yes_no') await no();
+      if ((await kind()) === 'choose_targets') await choose('opponent');
+    }
     await resolve();
     check('resolved stack', await life(), id === 155 ? [20, 14] : [20, 20]);
     check(
       'spell spent',
-      (await view()).self.graveyard.some((c) => c.cardName === name),
+      (await view()).self.graveyard.some((c) => c.cardName === base),
       true,
     );
     if (id === 100) check('no growth', await stats(bear), [2, 2]);
