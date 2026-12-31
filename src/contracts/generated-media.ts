@@ -14,14 +14,14 @@ export type CompactSheetTuple =
   | readonly [number, number, number, number]
   | readonly [number, number, number, number, readonly (readonly [number, number])[]];
 
-export const PACK_REVISION = "b5c25aef" as const;
+export const PACK_REVISION = "dd350221" as const;
 
 export const PROD_WASM_URL = "/wasm/f881a9b8/shandalar_engine.wasm" as const;
 
 export const PROD_DATA_URLS = {
   "pack0Manifest": "/data/cf023bf0/pack0.manifest.json",
-  "pack0CardsTxt": "/data/c3ce092a/pack0_cards.txt",
-  "pack0Display": "/data/bd41a79a/pack0-display.json",
+  "pack0CardsTxt": "/data/eeebf9b5/pack0_cards.txt",
+  "pack0Display": "/data/7fb24bec/pack0-display.json",
   "shandalar1997Manifest": "/data/c46e441c/shandalar1997-manifest.json"
 } as const;
 

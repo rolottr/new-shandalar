@@ -168,7 +168,7 @@ impl Game {
     }
 
     /// 目标位的附加限制（要由某位牌手操控、同一操控者）。`chosen` 是前面目标位已经选好的目标。
-    fn tail_target_rules_ok(&self, ab: &Ability, slot: usize, t: Target, src: ObjectId, you: PlayerId, ctx: &TriggerCtx, chosen: &[Vec<Target>]) -> bool {
+    pub(crate) fn tail_target_rules_ok(&self, ab: &Ability, slot: usize, t: Target, src: ObjectId, you: PlayerId, ctx: &TriggerCtx, chosen: &[Vec<Target>]) -> bool {
         let ctl_of = |t: Target| match t {
             Target::Player(p) => p,
             Target::Object(o) => self.obj(o).controller,

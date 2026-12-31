@@ -88,7 +88,14 @@ impl Game {
                 objs.dedup();
                 if let [a, b] = objs[..] {
                     let (ca, cb) = (self.obj(a).controller, self.obj(b).controller);
-                    if ca != cb {
+                    // A response can remove the shared type even when both targets are still
+                    // legal individually. Both transfers must be possible before either (701.12).
+                    if let (Some(ab), Who::Slot(i)) = (&item.ability, second) {
+                        if !self.tail_target_rules_ok(ab, *i, Target::Object(b), src, you, &item.ctx, &item.targets[..*i]) {
+                            return Ok(NodeResult::Done);
+                        }
+                    }
+                    if ca != cb && !self.stx_cant_gain_control(a, cb) && !self.stx_cant_gain_control(b, ca) {
                         for (t, c) in [(a, cb), (b, ca)] {
                             let timestamp = self.next_timestamp();
                             self.fx.control.push(ControlFx { source: self.resolving_source(), timestamp, target: t, controller: c, until: vec![], check: None });

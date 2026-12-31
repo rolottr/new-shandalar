@@ -486,7 +486,20 @@ impl Game {
                     self.legal_targets(slot, src, ctl)
                 };
                 // 目标的附加限制（「那位牌手操控的目标生物」，效果长尾）
-                let options = self.tail_filter_targets(&ab, slot_index, options, src, ctl, &placing.trigger.ctx, &placing.targets);
+                let mut options = self.tail_filter_targets(&ab, slot_index, options, src, ctl, &placing.trigger.ctx, &placing.targets);
+                // Power Struggle: sample a legal first target uniformly, then a matching second
+                // target. Sampling pairs instead would favor types with more opposing permanents.
+                if slot_index == 0 && ab.slots.len() == 2
+                    && Game::fxp_rules(&ab, 0).any(|r| matches!(r, crate::card::effects::params::TargetRuleKind::Random))
+                    && ab.nodes.iter().any(|n| matches!(&n.effect, Effect::Obj(e) if matches!(e.swaps_control(), Some((Some(Who::Slot(0)), Who::Slot(1))))))
+                {
+                    let _aiming = crate::track::TargetingAbilityGuard::enter(src, false);
+                    let others = self.legal_targets(&ab.slots[1], src, ctl);
+                    options.retain(|&first| {
+                        let chosen = [vec![first]];
+                        others.iter().any(|&second| self.tail_target_rules_ok(&ab, 1, second, src, ctl, &placing.trigger.ctx, &chosen))
+                    });
+                }
                 // 「另一个目标」（TargetUnique$）：前面目标位选过的不能再选
                 let options: Vec<Target> = if slot.count.as_ref().is_some_and(|c| c.unique) {
                     options.into_iter().filter(|t| !placing.targets.iter().flatten().any(|u| u == t)).collect()

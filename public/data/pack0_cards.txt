@@ -3631,22 +3631,19 @@ Oracle:Assign X -0/-1 counters randomly among creatures in play.
 Name:Pandora's Box
 ManaCost:5
 Types:Artifact
-A:AB$ GenericChoice | Cost$ 3 T | Defined$ You | AtRandom$ True | Choices$ DBYou,DBOpp | SpellDescription$ Put a random creature from a library onto the battlefield under a random player's control.
-SVar:DBYou:DB$ ChooseCard | Defined$ You | ChoiceZone$ Library | Choices$ Creature | AtRandom$ True | Mandatory$ True | RememberChosen$ True | SubAbility$ DBPutYou
-SVar:DBPutYou:DB$ ChangeZone | Defined$ Remembered | Origin$ Library | Destination$ Battlefield | GainControl$ True | SubAbility$ DBClean
-SVar:DBOpp:DB$ ChooseCard | Defined$ Opponent | ChoiceZone$ Library | Choices$ Creature | AtRandom$ True | Mandatory$ True | RememberChosen$ True | SubAbility$ DBPutOpp
-SVar:DBPutOpp:DB$ ChangeZone | Defined$ Remembered | Origin$ Library | Destination$ Battlefield | SubAbility$ DBClean
-SVar:DBClean:DB$ Cleanup | ClearRemembered$ True
-Oracle:{3}, {T}: Choose a creature card at random from all creatures in both players' decks and put a copy of it into play under a random player's control.
+A:AB$ ChooseCard | Cost$ 3 T | ChoiceZone$ Library | Choices$ Creature | AtRandom$ True | Mandatory$ True | SubAbility$ DBFlip | SpellDescription$ Choose one creature card at random from all players' libraries. For each player, flip a coin. On heads, that player creates a token that's a copy of the chosen card.
+SVar:DBFlip:DB$ FlipCoin | ConditionDefined$ ChosenCard | ConditionPresent$ Creature | NoCall$ True | ForEachPlayer$ Player | HeadsSubAbility$ DBCopy | SubAbility$ DBClean
+SVar:DBCopy:DB$ CopyPermanent | Defined$ ChosenCard | Controller$ RememberedPlayer
+SVar:DBClean:DB$ Cleanup | ClearChosenCard$ True
+Oracle:{3}, {T}: Choose one creature card at random from all players' libraries. For each player, flip a coin. On heads, that player creates a token that's a copy of the chosen card.
 @@@@ card
 Name:Power Struggle
 ManaCost:2 U U U
 Types:Enchantment
-T:Mode$ Phase | Phase$ Upkeep | TriggerZones$ Battlefield | Execute$ TrigStruggle | TriggerDescription$ At the beginning of each player's upkeep, exchange control of a random artifact, creature, or land that player controls with a random permanent an opponent controls.
-SVar:TrigStruggle:DB$ ChooseCard | Defined$ TriggeredPlayer | Choices$ Artifact.ControlledBy TriggeredPlayer,Creature.ControlledBy TriggeredPlayer,Land.ControlledBy TriggeredPlayer | AtRandom$ True | Mandatory$ True | RememberChosen$ True | SubAbility$ DBGive
-SVar:DBGive:DB$ GainControl | Defined$ Remembered | NewController$ Opponent | SubAbility$ DBClean
-SVar:DBClean:DB$ Cleanup | ClearRemembered$ True
-Oracle:During each player's upkeep, exchange control of a random artifact, creature, or land that player controls with a random permanent of the same type an opponent controls.
+T:Mode$ Phase | Phase$ Upkeep | TriggerZones$ Battlefield | Execute$ TrigStruggle | TriggerDescription$ At the beginning of each player's upkeep, that player exchanges control of a random target artifact, creature, or land they control and a random target permanent of the same type an opponent controls.
+SVar:TrigStruggle:DB$ BlankLine | ValidTgts$ Artifact,Creature,Land | TargetsWithDefinedController$ ActivePlayer | TargetsAtRandom$ True | SubAbility$ DBExchange
+SVar:DBExchange:DB$ ExchangeControl | Defined$ ParentTarget | ValidTgts$ Permanent | TargetsWithDefinedController$ NonActivePlayer | TargetsWithSharedCardType$ ParentTarget | TargetsWithSharedTypes$ Artifact,Creature,Land | TargetsAtRandom$ True
+Oracle:At the beginning of each player's upkeep, that player exchanges control of a random target artifact, creature, or land they control and a random target permanent of the same type an opponent controls.
 @@@@ card
 Name:Whimsy
 ManaCost:X U U
