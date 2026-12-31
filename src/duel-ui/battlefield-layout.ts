@@ -13,6 +13,7 @@ function readGroups(seat: HTMLElement) {
       element, slot, auras,
       count: auras?.querySelectorAll('.sh-aura-tuck').length ?? 0,
       land: slot.classList.contains('sh-card-slot--land'),
+      creature: !!slot.querySelector('.sh-perm--creature'),
       tapped: slot.classList.contains('is-tapped'),
     };
   });
@@ -21,12 +22,14 @@ type Group = ReturnType<typeof readGroups>[number];
 
 const auraHeight = (count: number) => count * (HIT + 3) - 3;
 
-function sizeGroup(group: Group, height: number, limit: number, fold: boolean) {
-  const face = Math.min(limit, group.tapped ? Math.floor(height * 7 / 5) : height);
+function sizeGroup(group: Group, height: number, limit: number, fold: boolean, reserveRotation = false) {
+  const square = reserveRotation && group.creature;
+  const face = Math.min(limit, group.tapped && !square ? Math.floor(height * 7 / 5) : height);
   const width = Math.max(HIT, group.tapped ? face : Math.ceil(face * 5 / 7));
   const folded = fold || auraHeight(group.count) > height;
   const edge = !group.count ? 0 : folded ? 54 : 114;
-  return { ...group, face, width: width + edge, folded, edge };
+  const inset = square ? (face - width) / 2 : 0;
+  return { ...group, face, width: width + edge + 2 * inset, folded, edge, inset };
 }
 type Tile = ReturnType<typeof sizeGroup>;
 
@@ -71,6 +74,15 @@ function fitRows(groups: Group[], room: number, height: number, permLimit: numbe
     const tiles = size(n);
     const separate = wrap(tiles, room, true);
     if (separate.length <= n) return separate;
+    // On a mixed row, leave room for creatures to turn sideways in place
+    // if we can keep full touch targets and the same number of rows.
+    const heightPerRow = rowHeight(n);
+    if (both && heightPerRow >= fullHitFace) {
+      const reserved = groups.map(group => sizeGroup(group, heightPerRow,
+        group.land ? landLimit : permLimit, false, true));
+      const stable = wrap(reserved, room, false);
+      if (stable.length <= n) return stable;
+    }
     const mixed = wrap(tiles, room, false);
     if (mixed.length <= n) return mixed;
     // Keep resolved art exposed if the next row would force a picker.
@@ -113,13 +125,13 @@ function packSeat(seat: HTMLElement, width: number, height: number) {
   const pitch = (height + GAP - 2 * INSET) / rows.length;
   rows.forEach((row, i) => {
     let x = INSET + Math.floor((contentWidth - widths[i]) / 2);
-    for (const { element, slot, auras, face, width, folded, edge, tapped } of row) {
-      element.style.left = x + 'px';
+    for (const { element, slot, auras, face, width, folded, edge, tapped, inset } of row) {
+      element.style.left = x + inset + 'px';
       element.style.top = Math.round(INSET + i * pitch + (pitch - GAP) / 2) + 'px';
       slot.style.setProperty('--face-h', face + 'px');
       const visibleH = Math.max(HIT, tapped ? face * 5 / 7 : face);
       const caption = slot.dataset.name && (tapped || face < 110) && pitch - GAP >= visibleH + 30;
-      slot.classList.toggle('has-caption', !!caption && (width - edge >= 75 || row.length === 1));
+      slot.classList.toggle('has-caption', !!caption && (width - edge - 2 * inset >= 75 || row.length === 1));
       slot.style.setProperty('--caption-w', row.length === 1 ? '158px' : '100%');
       if (auras) {
         element.style.setProperty('--edge-w', edge + 'px');

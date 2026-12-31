@@ -319,7 +319,7 @@ export function groupAttachments(battlefield: readonly ObservablePermanent[]) {
 export function permanentLabel(card: ObservablePermanent, battlefield: readonly ObservablePermanent[]): string {
   const copies = battlefield.filter(p => p.cardName === card.cardName);
   const index = copies.findIndex(p => p.objectId === card.objectId);
-  return copies.length > 1 && index >= 0 ? `${card.cardName} (${index + 1}/${copies.length})` : card.cardName;
+  return copies.length > 1 && index >= 0 ? `${card.cardName} (Copy\u00a0${index + 1})` : card.cardName;
 }
 
 function bindPilePicker(trigger: HTMLButtonElement, list: HTMLElement, title: string, quickTap?: () => void): void {

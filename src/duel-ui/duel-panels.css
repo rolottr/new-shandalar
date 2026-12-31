@@ -270,6 +270,7 @@
 }
 .sh-intent-rules p { margin: 0; }
 .sh-intent-rules p + p { margin-top: 6px; }
+.sh-intent-rules .sh-sacrifice { color: #861f0f; text-decoration: underline; }
 .sh-repeat-count { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .sh-repeat-count input {
   width: 90px;

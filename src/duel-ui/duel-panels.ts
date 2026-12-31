@@ -11,7 +11,9 @@ export function isRepeatChoice(dec: DuelDecision | null): dec is NumberChoice & 
 
 function abilityRules(name: string): string {
   const lines = cardArtLoader.getOracleText(name)?.split('\n').filter(line => line.includes(':')) ?? [];
-  return renderOracleTextHtml(lines.join('\n'));
+  // Emphasize the printed consequence without inferring an activation count.
+  const text = lines.join('\n').replace(/\. (?=If [^.\n]*\bsacrifice\b)/gi, '.\n');
+  return renderOracleTextHtml(text).replace(/\bsacrifice\b/gi, '<strong class="sh-sacrifice">$&</strong>');
 }
 
 export function abilityPanel(name: string, actions: readonly LegalActionOption[]): string {
