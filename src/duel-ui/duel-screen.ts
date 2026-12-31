@@ -906,20 +906,22 @@ export class DuelScreen {
         this.pauseMenuOpen = true;
         this.menuOpenedAt = performance.now();
       }
-      const represented = new Set(this.view?.battlefield.map(p => p.objectId));
+      const casualties = new Map<ObjectId, HTMLElement>();
       for (const ev of result.events) {
-        if (ev.type !== 'damage_dealt' || represented.has(ev.targetId) || !prevPermIds.has(ev.targetId)) continue;
-        const old = frameBefore.byObjectId.get(ev.targetId);
+        if (ev.type !== 'damage_dealt' || !prevPermIds.has(ev.targetId) ||
+            this.view?.battlefield.some(card => card.objectId === ev.targetId)) continue;
         const card = this.boardShell.querySelector<HTMLElement>(`.sh-lane [data-object-id="${CSS.escape(ev.targetId)}"]`);
-        if (old && card) {
-          this.vfx.depart(card, old);
-          represented.add(ev.targetId);
-        }
+        if (card) casualties.set(ev.targetId, card);
       }
       this.renderStep(result.events);
       const frameAfter = frameBattlefield(this.root);
       this.vfx.frame(frameAfter);
-      this.triggerEventJuice(result.events, frameBefore, frameAfter, priorStack, prevHandRect);
+      const positions = new Map(frameBefore.byObjectId);
+      for (const [id, card] of casualties) {
+        const old = positions.get(id);
+        if (old) positions.set(id, this.vfx.depart(card, old));
+      }
+      this.triggerEventJuice(result.events, { ...frameBefore, byObjectId: positions }, frameAfter, priorStack, prevHandRect);
 
       // Juicy card flight from hand -> newly entered battlefield slot
       if (this.view) {

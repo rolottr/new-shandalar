@@ -245,12 +245,21 @@ export class DuelVfxLayer {
     return animation;
   }
 
-  // Keep only the rendered face of a casualty, in its pre-step position.
+  // Keep only the rendered face of a casualty through contact.
   // The actual slot and all its interaction targets leave with the engine step.
   depart(card: HTMLElement, rect: LocalRect) {
-    if (!this.scale) return;
+    if (!this.scale) return rect;
     const face = card.querySelector('.sh-cface-root');
-    if (!face) return;
+    if (!face) return rect;
+    // A surviving neighbour can recenter into the vacated slot. Settle
+    // beside it during the wind-up and aim both strikes at that position.
+    const lane = this.masks.filter(r => r.y < rect.y + rect.height && r.y + r.height > rect.y);
+    const shifts = lane.flatMap(r => [r.x - rect.width - 8 - rect.x, r.x + r.width + 8 - rect.x]);
+    const dx = [0, ...shifts.sort((a, b) => Math.abs(a) - Math.abs(b))].find(d =>
+      Math.abs(d) <= rect.width && rect.x + d >= 0 && rect.x + d + rect.width <= this.host.clientWidth &&
+      lane.every(r => rect.x + d + rect.width <= r.x || rect.x + d >= r.x + r.width)) ?? 0;
+    rect = { ...rect, x: rect.x + dx, cx: rect.cx + dx };
+    this.masks = [...this.masks, rect];
     const shell = document.createElement('div');
     shell.className = 'sh-fallen';
     shell.style.cssText = `left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
@@ -261,13 +270,15 @@ export class DuelVfxLayer {
     shell.append(copy);
     this.departing.append(shell);
     const animation = this.animate(shell, [
-      { offset: 0, opacity: 1, transform: 'none' },
+      { offset: 0, opacity: 1, transform: `translateX(${-dx}px)` },
+      { offset: 0.18, opacity: 1, transform: 'none' },
       { offset: hitTime / strikeTime, opacity: 1, transform: 'none' },
       { offset: 0.53, opacity: 1, transform: 'scale(.94) rotate(-4deg)' },
       { offset: 0.65, opacity: 1, transform: 'scale(1) rotate(2deg)' },
       { offset: 1, opacity: 0, transform: 'translateY(14px) rotate(9deg) scale(.73)' },
     ], strikeTime);
     animation?.addEventListener('finish', () => shell.remove(), { once: true });
+    return rect;
   }
 
   playAutoTapPulse(rects: readonly LocalRect[], color: ManaSymbol) {
