@@ -484,6 +484,19 @@ for (const f of fs
   .readdirSync(__dirname)
   .filter((s) => s.endsWith('.cases.cjs')))
   require('./' + f)(api);
+require('./edges.cjs')({
+  ...api,
+  add(ids, extra) {
+    for (const id of ids) {
+      const first = cases.get(id);
+      if (!first) throw Error('missing base scenario ' + id);
+      cases.set(id, async (card) => {
+        await first(card);
+        await extra(card);
+      });
+    }
+  },
+});
 run(async () => {
   if (process.env.SAVE_MODE)
     return require('./saves.cjs')({
