@@ -8,3 +8,5 @@ crates/*/target/
 .vite/
 .env
 .env.local
+
+.validation/
