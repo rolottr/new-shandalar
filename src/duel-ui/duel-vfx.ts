@@ -245,29 +245,54 @@ export class DuelVfxLayer {
     return animation;
   }
 
-  // Keep only the rendered face of a casualty through contact.
-  // The actual slot and all its interaction targets leave with the engine step.
-  depart(face: HTMLElement, tapped: boolean, rect: LocalRect) {
-    if (!this.scale) return rect;
-    // The remaining lane can recenter horizontally, or the lands can
-    // expand vertically when the last creature dies. Reserve a clear slot.
-    const old = rect;
-    const column = this.masks.filter(r => r.x < rect.x + rect.width && r.x + r.width > rect.x);
-    const top = Math.max(0, ...column.filter(r => r.cy < rect.cy).map(r => r.y + r.height + 16));
-    const bottom = Math.min(this.host.clientHeight, ...column.filter(r => r.cy >= rect.cy).map(r => r.y - 16));
-    if (bottom - top >= rect.height * 0.68) {
-      const height = Math.min(rect.height, bottom - top);
-      const width = rect.width * height / rect.height;
-      const y = Math.max(top, Math.min(bottom - height, rect.cy - height / 2));
-      rect = { ...rect, x: rect.cx - width / 2, y, cy: y + height / 2, width, height };
-    } else {
-      const lane = this.masks.filter(r => r.y < rect.y + rect.height && r.y + r.height > rect.y);
-      const gaps = lane.flatMap(r => [r.x - rect.width - 10, r.x + r.width + 10]);
-      const x = gaps.sort((a, b) => Math.abs(a - rect.x) - Math.abs(b - rect.x)).find(u =>
-        Math.abs(u - rect.x) < 2 * rect.width && u >= 0 && u + rect.width <= this.host.clientWidth &&
-        lane.every(r => u + rect.width <= r.x || u >= r.x + r.width));
-      if (x != null) rect = { ...rect, x, cx: x + rect.width / 2 };
+  // Search along the former row first. The survivors may have recentered
+  // into the old slot, so the copy must already be clear on its first frame.
+  private departureSlot(old: LocalRect): LocalRect | null {
+    const field = this.host.querySelector('.sh-felt-lanes')?.getBoundingClientRect();
+    if (!field) return null;
+    const origin = this.host.getBoundingClientRect();
+    const left = field.left - origin.left + 5;
+    const right = field.right - origin.left - 5;
+    const top = field.top - origin.top + 5;
+    const bottom = field.bottom - origin.top - 5;
+    const gap = 25; // leave room for a 20px lunge and the contact rim
+    const ordered = [...this.masks].sort((a, b) => a.x - b.x);
+    for (const scale of [1, 0.82, 0.64, 0.48]) {
+      const width = old.width * scale;
+      const height = old.height * scale;
+      const rows = new Set([old.cy - height / 2, top, bottom - height,
+        ...ordered.flatMap(r => [r.y - gap - height, r.y + r.height + gap])]);
+      let best: LocalRect | null = null;
+      let distance = Infinity;
+      for (const y of rows) {
+        if (y < top || y + height > bottom) continue;
+        const lane = ordered.filter(r => r.y < y + height + gap && r.y + r.height + gap > y);
+        let start = left;
+        // Project the former center into each unobstructed horizontal span.
+        for (let i = 0; i <= lane.length; i++) {
+          const end = i === lane.length ? right : Math.min(right, lane[i].x - gap);
+          if (end - start >= width) {
+            const x = Math.max(start, Math.min(old.cx - width / 2, end - width));
+            const cx = x + width / 2;
+            const cy = y + height / 2;
+            const d = Math.hypot(cx - old.cx, 2 * (cy - old.cy));
+            if (d < distance) {
+              best = { x, y, width, height, cx, cy };
+              distance = d;
+            }
+          }
+          if (i < lane.length) start = Math.max(start, lane[i].x + lane[i].width + gap);
+        }
+      }
+      if (best && (distance <= 1.65 * old.width || scale === 0.48)) return best;
     }
+    return null;
+  }
+
+  depart(face: HTMLElement, tapped: boolean, old: LocalRect) {
+    if (!this.scale) return old;
+    const rect = this.departureSlot(old);
+    if (!rect) return old;
     this.masks = [...this.masks, rect];
     const shell = document.createElement('div');
     shell.className = 'sh-fallen';
@@ -278,9 +303,7 @@ export class DuelVfxLayer {
     shell.append(face);
     this.departing.append(shell);
     const animation = this.animate(shell, [
-      { offset: 0, opacity: 1, transform:
-        `translate(${old.cx - rect.cx}px, ${old.cy - rect.cy}px) scale(${old.width / rect.width})` },
-      { offset: 0.18, opacity: 1, transform: 'none' },
+      { offset: 0, opacity: 1, transform: 'none' },
       { offset: hitTime / strikeTime, opacity: 1, transform: 'none' },
       { offset: 0.53, opacity: 1, transform: 'scale(.94) rotate(-4deg)' },
       { offset: 0.65, opacity: 1, transform: 'scale(1) rotate(2deg)' },
@@ -462,8 +485,14 @@ export class DuelVfxLayer {
     const dy = to.cy - from.cy;
     const k = Math.min(20, from.width * 0.24) / Math.max(1, Math.hypot(dx, dy));
     const tapped = attacker.classList.contains('is-tapped');
+    // Transfer the backing and combat rim to the moving face. The button
+    // remains in place for targeting, keyboard focus and the next input.
+    const { boxShadow, backgroundColor, borderRadius } = getComputedStyle(attacker);
+    const clear = { boxShadow: 'none', backgroundColor: 'transparent' };
+    this.animate(attacker, [clear, clear], strikeTime);
     const pose = (offset: number, distance: number) => ({
-      offset, translate: `${(tapped ? dy : dx) * k * distance}px ${(tapped ? -dx : dy) * k * distance}px`,
+      offset, boxShadow, backgroundColor, borderRadius,
+      translate: `${(tapped ? dy : dx) * k * distance}px ${(tapped ? -dx : dy) * k * distance}px`,
     });
     this.animate(face, [
       pose(0, 0), pose(0.18, -0.55), pose(0.38, 1), pose(0.49, 1), pose(0.73, -0.16), pose(1, 0),

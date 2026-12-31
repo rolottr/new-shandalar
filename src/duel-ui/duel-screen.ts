@@ -1225,6 +1225,14 @@ export class DuelScreen {
       return after.byObjectId.get(id) ?? before.byObjectId.get(id) ?? null;
     };
 
+    // A drain's damage and gain are separate events in one resolution.
+    // Bind both displays to the same contact even if the gain arrives first.
+    const gains = events.filter(ev => ev.type === 'life_changed').filter(ev => ev.delta > 0);
+    const showGain = (gain: typeof gains[number]) => {
+      const rect = resolveRect(gain.seat);
+      if (rect) this.vfx.playFloatingNumber(rect, gain.delta, 'heal');
+    };
+
     for (const ev of events) {
       switch (ev.type) {
         case 'mana_added': {
@@ -1278,19 +1286,25 @@ export class DuelScreen {
             const perm = this.view?.battlefield.find(p => p.objectId === ev.sourceId);
             const color = source ? cardArtLoader.getEntry(source.cardName)?.colors[0] : perm?.colors[0];
             const seat = ev.targetId === 'player' || ev.targetId === 'opponent' ? ev.targetId : null;
-            if (seat) {
-              this.pendingLife.set(seat, this.prevLife[seat]);
-              this.showLife(seat, this.prevLife[seat]);
+            const linked = ev.isCombat ? [] : gains.splice(0);
+            const seats = new Set(linked.map(gain => gain.seat));
+            if (seat) seats.add(seat);
+            for (const id of seats) {
+              if (this.pendingLife.has(id)) continue;
+              this.pendingLife.set(id, this.prevLife[id]);
+              this.showLife(id, this.prevLife[id]);
             }
             this.vfx.playStrike(from, to, ev.isCombat ? 'R' : color ?? 'C', ev.isCombat, source?.objectId, skipped => {
-              if (seat && this.pendingLife.has(seat) && this.view) {
-                const life = seat === 'player' ? this.view.self.life : this.view.opponent.life;
-                const previous = this.pendingLife.get(seat)!;
-                this.pendingLife.delete(seat);
-                this.showLife(seat, life);
-                if (!skipped) this.animateLifeDelta(seat, life - previous);
+              for (const id of seats) {
+                const previous = this.pendingLife.get(id);
+                if (previous === undefined || !this.view) continue;
+                const life = id === 'player' ? this.view.self.life : this.view.opponent.life;
+                this.pendingLife.delete(id);
+                this.showLife(id, life);
+                if (!skipped) this.animateLifeDelta(id, life - previous);
               }
               this.vfx.playFloatingNumber(to, ev.amount, 'damage');
+              linked.forEach(showGain);
             });
             if (ev.isCombat) {
               const attacker = this.boardShell.querySelector<HTMLElement>(
@@ -1312,11 +1326,7 @@ export class DuelScreen {
           break;
         }
         case 'life_changed': {
-          if (ev.delta > 0) {
-            const rect = resolveRect(ev.seat);
-            if (rect) this.vfx.playFloatingNumber(rect, ev.delta, 'heal');
-            this.playSfx('heal');
-          }
+          if (ev.delta > 0) this.playSfx('heal');
           break;
         }
         case 'zone_changed': {
@@ -1329,6 +1339,7 @@ export class DuelScreen {
       }
     }
 
+    gains.forEach(showGain);
     if (this.view) {
       this.animateLifeDelta('player', this.view.self.life - this.prevLife.player);
       this.animateLifeDelta('opponent', this.view.opponent.life - this.prevLife.opponent);
