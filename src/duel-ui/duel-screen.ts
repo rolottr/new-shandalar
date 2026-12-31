@@ -18,14 +18,15 @@
  *   two-step target picker tray, and tap-to-zoom Card Modal.
  */
 
+import { castUrl } from '../cast/atlas.ts';
+import { namedOpponents } from '../cast/opponents.ts';
 import type { DuelLogEntry as LogEntry } from '../contracts/campaign';
+import { duelScenes } from '../screens/places/results.ts';
 import {
   shandalar1997DuelUrl,
-  shandalar1997ScreenUrl,
   shandalar1997LifePatternForColor,
   shandalar1997MarbleFaceForColor,
   shandalar1997PlaymatForColor,
-  shandalar1997SpriteUrl,
   type SfxId,
   type VoiceStingerId,
 } from '../contracts/assets';
@@ -344,7 +345,6 @@ export class DuelScreen {
     this.root.setAttribute('data-duel-screen', 'true');
     this.root.setAttribute('data-screen', 'duel');
 
-    // Authentic 1997 MicroProse Shandalar duel assets (ZERO AI .webp backgrounds!)
     const playmatColor = resolvePlaymatColor(
       options.arena,
       options.opponentMeta?.color,
@@ -3383,7 +3383,7 @@ export class DuelScreen {
     const draw = outcome.winner === 'draw';
     const title = banished ? 'Arzakon Banished' : won ? 'Victory' : draw ? 'Duel Drawn' : 'Defeat';
     const result = banished || won ? 'victory' : draw ? 'draw' : 'defeat';
-    const scene = { victory: 'wingame', draw: 'winbak01', defeat: 'losedul2' }[result];
+    const scene = duelScenes[result];
     const cause = describeOutcome(outcome.reason, opponentName);
     const portrait = (seat: SeatId, name: string, html: string) => `
       <div class="sh-final-mage${seat === outcome.winner ? ' is-winner' : ''}">
@@ -3421,7 +3421,7 @@ export class DuelScreen {
     return `
       <div class="sh-modal-backdrop sh-outcome-backdrop">
         <div class="sh-modal sh-outcome-frame is-${result}" role="dialog" aria-modal="true" aria-labelledby="sh-result">
-          <div class="sh-finale" style="--scene:url('${shandalar1997ScreenUrl(scene)}')">
+          <div class="sh-finale" style="--scene:url('${scene}')">
             ${portrait('player', playerName, playerPortrait)}
             <div class="sh-verdict">
               <h2 id="sh-result">${title}</h2>
@@ -5185,10 +5185,6 @@ function resolve1997FaceIndex(
   return 2;
 }
 
-/**
- * Renders an authentic 1997 MicroProse Shandalar portrait (`16faces.png` 7x2 sprite sheet
- * or `5thwiz.png` for Arzakon) with crisp pixel-art scaling and zero AI `.webp` portraits.
- */
 function render1997PortraitHtml(
   name: string,
   color: ManaColor | 'multicolor',
@@ -5196,12 +5192,16 @@ function render1997PortraitHtml(
   isArzakon: boolean,
 ): string {
   if (isArzakon) {
-    return `<img class="sh-portrait-img sh-portrait-img--arzakon pixel-art" src="${escapeHtml(shandalar1997SpriteUrl('5thwiz'))}" alt="${escapeHtml(name)}" draggable="false" />`;
+    return `<img class="sh-portrait-img sh-portrait-img--arzakon" style="image-rendering:auto" src="${escapeHtml(castUrl('5thwiz'))}" alt="${escapeHtml(name)}" draggable="false" />`;
   }
-  const idx = resolve1997FaceIndex(name, color, isEnemy);
+  const portrait = isEnemy ? namedOpponents.get(name)?.portrait : undefined;
+  if (typeof portrait === 'string') {
+    return `<span class="sh-portrait-crop"><img class="sh-portrait-img" style="image-rendering:auto" src="${escapeHtml(castUrl(portrait))}" alt="${escapeHtml(name)}" draggable="false" /></span>`;
+  }
+  const idx = portrait ?? resolve1997FaceIndex(name, color, isEnemy);
   const col = idx % 7;
   const row = Math.floor(idx / 7);
   const tx = ((-col / 7) * 100).toFixed(4);
   const ty = ((-row / 2) * 100).toFixed(4);
-  return `<span class="sh-portrait-crop"><img class="sh-portrait-sheet pixel-art" src="${escapeHtml(shandalar1997SpriteUrl('16faces'))}" alt="${escapeHtml(name)}" style="transform:translate(${tx}%, ${ty}%);" draggable="false" /></span>`;
+  return `<span class="sh-portrait-crop"><img class="sh-portrait-sheet" src="${escapeHtml(castUrl('16faces'))}" alt="${escapeHtml(name)}" style="image-rendering:auto;transform:translate(${tx}%, ${ty}%);" draggable="false" /></span>`;
 }

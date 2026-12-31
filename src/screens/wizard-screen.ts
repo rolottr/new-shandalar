@@ -6,9 +6,9 @@
  * or imports `src/content/*`.
  */
 
+import { castUrl } from '../cast/atlas.ts';
 import {
   DIFFICULTY_CONFIGS,
-  shandalar1997SpriteUrl,
   type AudioManagerPort,
   type DifficultyId,
   type ManaColor,
@@ -105,12 +105,12 @@ function render1997Portrait(faceIndex: number, widthPx: number, heightPx: number
   const bgH = Math.round(338 * scaleY);
   const posX = -Math.round(col * 137 * scaleX);
   const posY = -Math.round(row * 169 * scaleY);
-  const url = shandalar1997SpriteUrl('16faces');
+  const url = castUrl('16faces');
   return `<span
     class="s97-pixel-portrait"
     role="img"
     aria-label="${escapeHtml(alt)}"
-    style="display:inline-block;width:${widthPx}px;height:${heightPx}px;background-image:url('${url}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px;background-repeat:no-repeat;image-rendering:pixelated;flex-shrink:0;"
+    style="display:inline-block;width:${widthPx}px;height:${heightPx}px;background-image:url('${url}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px;background-repeat:no-repeat;image-rendering:auto;flex-shrink:0;"
   ></span>`;
 }
 

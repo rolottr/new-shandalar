@@ -1,15 +1,13 @@
 /**
  * New Shandalar — Authentic 1997 MicroProse Town & Village Screen (`town-screen.ts`).
  *
- * Uses 100% real 1997 MicroProse assets: `village.png`, `city.png`, `buycards.png`,
- * `wiseman3.png`, `worlds.png` (12 World Magic icons), `amsprite.png` (5 Amulets),
- * and real 5:7 4ED/Beta Scryfall cards with left permanent Card Zoom.
+ * The viewport vignette carries the town painting beneath the service overlays.
  */
 
+import { castUrl } from '../cast/atlas.ts';
 import {
   BASIC_LAND_NAMES,
   RESTRICTED_POWER_CARDS,
-  shandalar1997ScreenUrl,
   type ActiveQuest,
   type AudioManagerPort,
   type CampaignState,
@@ -383,7 +381,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
         </div>
 
         <div class="s97-scroll-body">
-          <div class="s97-wiseman-banner">
+          <div class="s97-wiseman-banner" style="--tavern-sage:url('${castUrl('sage')}');image-rendering:auto">
             <strong class="font-display" style="color:var(--s97-gold);font-size:1.02rem">Tavern Wise Man</strong>
             <p style="margin:0;max-width:440px;font-size:0.86rem;color:var(--s97-ink)">
               Pay the Wise Man to learn where a hidden Power Nine relic or dungeon enchantment lies.
@@ -593,7 +591,6 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
     const st = getState();
     const town = getTown(st);
     const maxLife = st.baseLife + st.manaLinkedTownIds.length;
-    const sceneUrl = shandalar1997ScreenUrl(town.kind === 'city' ? 'city' : 'village');
 
     let overlayHtml = '';
     if (activeOverlay === 'buy') overlayHtml = renderBuyOverlay(st, town);
@@ -603,7 +600,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
     else if (activeOverlay === 'guild') overlayHtml = renderGuildOverlay(st, town);
 
     props.container.innerHTML = `
-      <main class="s97-screen" data-screen="town" data-town-kind="${town.kind}">
+      <main class="s97-screen" data-screen="town" data-town-kind="${town.kind}" data-town-color="${escapeHtml(town.color)}">
         <header class="s97-town-topbar">
           <div class="s97-town-title-group">
             ${renderColorPip(town.color)}
@@ -624,7 +621,7 @@ export function mountTownScreen(props: TownScreenProps): ScreenHandle {
           </div>
         </header>
 
-        <section class="s97-town-viewport" style="background-image: url('${escapeHtml(sceneUrl)}')">
+        <section class="s97-town-viewport">
           <div class="s97-town-viewport-vignette"></div>
           ${overlayHtml}
         </section>

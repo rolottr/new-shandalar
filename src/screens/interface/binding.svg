@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+  <defs>
+    <g id="clasp">
+      <path d="M1 1h22v3h-7l-4 4H8v4l-4 4v7H1Z" fill="#171c1c"/>
+      <path d="M2 2h20l-7 2-4 3H7v4l-3 4-2 7Z" fill="#966333"/>
+      <path d="M2 2h18L9 4 5 5 2 17Z" fill="#eac783"/>
+      <path d="M4 4h6L6 6 4 10Z" fill="#fff1ba"/>
+      <path d="M6 6h7l-3 3-1 1-3 3Z" fill="#392f23"/>
+      <path d="m6 6 5 1-4 4Z" fill="#d3a566"/>
+      <path d="M12 5h8l-5 2Z" fill="#c59859"/>
+      <path d="M5 12v8l2-5Z" fill="#9a764b"/>
+    </g>
+  </defs>
+  <path d="M0 0h72v72H0Z M4 4v64h64V4Z" fill-rule="evenodd" fill="#121619"/>
+  <path d="M1 1h70v70H1Z M3 3v66h66V3Z" fill-rule="evenodd" fill="#8f693e"/>
+  <path d="M1 1h70v1H2v69H1Z" fill="#d0aa70"/>
+  <path d="M3 70h66V3h1v68H3Z" fill="#654728"/>
+  <use href="#clasp"/>
+  <use href="#clasp" transform="translate(72 0) scale(-1 1)"/>
+  <use href="#clasp" transform="translate(0 72) scale(1 -1)"/>
+  <use href="#clasp" transform="translate(72 72) scale(-1 -1)"/>
+</svg>

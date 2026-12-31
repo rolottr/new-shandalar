@@ -1,17 +1,11 @@
-/**
- * New Shandalar — Authentic 1997 MicroProse UI & Sprite Helpers (`src/screens/ui-helpers.ts`).
- *
- * Uses ONLY real extracted 1997 MicroProse Shandalar assets (`public/assets/shandalar1997/*`)
- * and routes ALL card surfaces through the shared `src/cards` dual-mode renderer
- * (`Classic Full Card` default + live `Vector Frame (Cut Art)` option).
- * Zero AI art, zero emojis, zero speculative card scans.
- */
-
+import { castUrl } from '../cast/atlas.ts';
 import './card-hosts.css';
+import stones from './interface/stones.webp';
+import spells from './interface/spells.webp';
+import temple from './interface/temple.webp';
 import {
   BASIC_LAND_NAMES,
   RESTRICTED_POWER_CARDS,
-  shandalar1997SpriteUrl,
   type CampaignState,
   type ManaColor,
   type Pack0CardEntry,
@@ -152,10 +146,6 @@ export function renderColorPip(color: ManaColor, size: 'sm' | 'md' = 'md'): stri
   return `<span class="s97-mana s97-mana--${color} ${sizeCls}" title="${COLOR_LABELS[color]}">${color}</span>`;
 }
 
-/**
- * Slices a crisp pixel-art frame from any uniform 1997 MicroProse sprite sheet
- * using CSS background-position & background-size (zero AI art, zero blur).
- */
 export function renderSpriteSlice(options: {
   url: string;
   cols: number;
@@ -167,6 +157,7 @@ export function renderSpriteSlice(options: {
   displayH: number;
   title?: string;
   className?: string;
+  smooth?: boolean;
 }): string {
   const col = options.frameIndex % options.cols;
   const row = Math.floor(options.frameIndex / options.cols);
@@ -178,10 +169,9 @@ export function renderSpriteSlice(options: {
   const titleAttr = options.title
     ? ` title="${escapeHtml(options.title)}" aria-label="${escapeHtml(options.title)}"`
     : '';
-  return `<span class="${cls}" role="img"${titleAttr} style="width:${options.displayW}px;height:${options.displayH}px;background-image:url('${escapeHtml(options.url)}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px"></span>`;
+  return `<span class="${cls}" role="img"${titleAttr} style="width:${options.displayW}px;height:${options.displayH}px;background-image:url('${escapeHtml(options.url)}');background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px${options.smooth ? ';image-rendering:auto' : ''}"></span>`;
 }
 
-/** Authentic 1997 `16faces.png` portrait (137x169 native, cols=7, rows=2). */
 export function render1997Portrait(
   frameIndex: number,
   displayW = 96,
@@ -190,7 +180,8 @@ export function render1997Portrait(
   className = '',
 ): string {
   return renderSpriteSlice({
-    url: shandalar1997SpriteUrl('16faces'),
+    url: castUrl('16faces'),
+    smooth: true,
     cols: 7,
     rows: 2,
     cellW: 137,
@@ -203,12 +194,13 @@ export function render1997Portrait(
   });
 }
 
-/** Authentic 1997 `amsprite.png` pixel amulet (12x17 native, cols=5, rows=1). */
+/** The painted strip keeps the original five amulet slots. */
 export function render1997Amulet(color: ManaColor, scale = 1.4): string {
   const w = Math.round(12 * scale);
   const h = Math.round(17 * scale);
   return renderSpriteSlice({
-    url: shandalar1997SpriteUrl('amsprite'),
+    url: stones,
+    className: 'interface-icon',
     cols: 5,
     rows: 1,
     cellW: 12,
@@ -220,7 +212,7 @@ export function render1997Amulet(color: ManaColor, scale = 1.4): string {
   });
 }
 
-/** Authentic 1997 `worlds.png` icon (52x54 native, cols=12, rows=5). */
+/** The guild uses the twelve world magic slots and the temple emblem. */
 export function render1997WorldsIcon(
   frameIndex: number,
   displayW = 40,
@@ -229,16 +221,16 @@ export function render1997WorldsIcon(
   className = '',
 ): string {
   return renderSpriteSlice({
-    url: shandalar1997SpriteUrl('worlds'),
-    cols: 12,
-    rows: 5,
+    url: frameIndex === 58 ? temple : spells,
+    cols: frameIndex === 58 ? 1 : 12,
+    rows: 1,
     cellW: 52,
     cellH: 54,
-    frameIndex,
+    frameIndex: frameIndex === 58 ? 0 : frameIndex,
     displayW,
     displayH,
     title,
-    className,
+    className: `interface-icon ${className}`,
   });
 }
 

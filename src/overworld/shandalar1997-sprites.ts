@@ -1,9 +1,5 @@
-/**
- * Authentic 1997 MicroProse Shandalar Sprite & Asset Registry for the Overworld.
- * Uses ONLY real extracted 1997 PNG sprite sheets under `public/assets/shandalar1997/`.
- * Zero AI-generated art!
- */
-
+import { castUrl } from '../cast/atlas.ts';
+import { namedOpponents } from '../cast/opponents.ts';
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {
   getCompactShandalarManifest,
@@ -186,17 +182,20 @@ export function getPlayerOverworldSheets(color: ManaColor): {
     : { body: 'ego_m', shadow: 'sego_m' };
 }
 
-/** Map any roaming enemy or boss archetype to an authentic 1997 `16faces.png` index (0..13) or boss `.png` */
 export function getEnemy1997Portrait(arch: EnemyArchetype): {
   kind: 'face-sheet' | 'standalone';
   url: string;
   frameIndex: number;
 } {
   if (arch.isArzakon) {
-    return { kind: 'standalone', url: shandalar1997SpriteUrl('uth-arz'), frameIndex: 0 };
+    return { kind: 'standalone', url: castUrl('uth-arz'), frameIndex: 0 };
   }
   if (arch.isGuildlord) {
-    return { kind: 'standalone', url: shandalar1997SpriteUrl('5thwiz'), frameIndex: 0 };
+    return { kind: 'standalone', url: castUrl('5thwiz'), frameIndex: 0 };
+  }
+  const portrait = namedOpponents.get(arch.name)?.portrait;
+  if (typeof portrait === 'string') {
+    return { kind: 'standalone', url: castUrl(portrait), frameIndex: 0 };
   }
   const color = arch.colors[0] ?? 'R';
   const hash = hashString(arch.id);
@@ -210,12 +209,11 @@ export function getEnemy1997Portrait(arch: EnemyArchetype): {
   const pool = byColor[color];
   return {
     kind: 'face-sheet',
-    url: shandalar1997SpriteUrl('16faces'),
-    frameIndex: pool[hash % pool.length]!,
+    url: castUrl('16faces'),
+    frameIndex: portrait ?? pool[hash % pool.length]!,
   };
 }
 
-/** Map any roaming enemy archetype to a REAL 1997 animated overworld creature `.png` sheet (8 dirs x 5 walk frames!) */
 export function getOverworldCreatureSheetName(arch: EnemyArchetype, isSiegeArmy = false): string {
   const id = arch.id.toLowerCase();
   const name = arch.name.toLowerCase();

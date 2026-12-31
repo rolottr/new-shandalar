@@ -1,17 +1,13 @@
 /**
  * New Shandalar — Authentic 1997 MicroProse Isometric Dungeon & Castle Crawl (`dungeon-screen.ts`).
  *
- * Renders the REAL 1997 isometric 64x64 dungeon tiles (`dungeon1..3.png` / `dungeonw/u/b/r/g.png`)
- * over `cavebkgd.png` in strict 3D isometric painter's order, with:
+ * Painted interiors use the original 64x64 frames for registration and fallback.
  * - Accurate 4-sided 1997 wall topology (NW/NE tall back walls + SW/SE low front cutaway walls)
- * - Real 1997 hooded walking wizard (`overworld/ego_m.png` + `sego_m.png` shadow)
- * - Real 1997 monster guardian sprites (`overworld/{w_kht,bu_mwz,bk_kht,r_mwz,g_lrd}.png`)
- * - Real 1997 Guildlord sprites (frames `48..52` of color castle sheets)
- * - Real 1997 gold treasure chests (`frame 8`), event coffers (`frame 10`), pixel amulets (`amsprite.png`)
  * - Continuous wall-respecting directional movement (WASD/Arrows), obstacle-aware BFS click/tap
  *   pathfinding around walls & corridors, guardian barrier enforcement, and `[1]-[4]` chamber hotkeys.
  */
 
+import { interiorArt } from './depths/interior-art.ts';
 import {
   getCompactShandalarManifest,
   shandalar1997FrameRect,
@@ -20,7 +16,6 @@ import {
   COLOR_NAME_MAP,
   DIFFICULTY_CONFIGS,
   RESTRICTED_POWER_CARDS,
-  shandalar1997OverworldUrl,
   shandalar1997ScreenUrl,
   shandalar1997SpriteUrl,
   type AudioManagerPort,
@@ -32,6 +27,8 @@ import {
   type ManaColor,
   type Pack0CardEntry,
 } from '../contracts/index.ts';
+import { castUrl, drawActor, drawGuardian, drawGuildlord } from '../cast/atlas.ts';
+import { namedOpponents } from '../cast/opponents.ts';
 import { campaignStore } from '../state/index.ts';
 import {
   DUNGEON_PLAYER_RADIUS,
@@ -62,6 +59,7 @@ import {
   showScreenToast,
   type ScreenHandle,
 } from './ui-helpers.ts';
+import { paintRoomPlaque } from './interface/caption.ts';
 
 export interface DungeonScreenProps {
   readonly container: HTMLElement;
@@ -295,8 +293,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   const isFemaleWizard = FEMALE_WIZARD_FACE_INDICES.has(wizardFaceIdx);
   const egoSheetName = isFemaleWizard ? 'ego_f' : 'ego_m';
   const segoSheetName = isFemaleWizard ? 'sego_f' : 'sego_m';
-  const egoUrl = shandalar1997OverworldUrl(egoSheetName);
-  const segoUrl = shandalar1997OverworldUrl(segoSheetName);
+  const egoUrl = castUrl(egoSheetName);
+  const segoUrl = castUrl(segoSheetName);
   const amspriteUrl = shandalar1997SpriteUrl('amsprite');
   const worldsUrl = shandalar1997SpriteUrl('worlds');
 
@@ -312,14 +310,17 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     return null;
   };
 
+  const art = interiorArt(sheetName, isCastle, getSprite);
+
   // Preload core 1997 sheets immediately
   getSprite(dungeonSheetUrl);
   getSprite(caveBgUrl);
+  const guildUrl = castUrl('guild');
   getSprite(egoUrl);
   getSprite(segoUrl);
   getSprite(amspriteUrl);
   getSprite(worldsUrl);
-  getSprite(shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[dungeonColor]));
+  getSprite(castUrl(GUARDIAN_SHEET_BY_COLOR[dungeonColor]));
 
   const buildVisibilitySets = (prog: DungeonProgressState) => {
     const currentRoom = roomById.get(prog.currentRoomId) ?? props.dungeon.rooms[0]!;
@@ -413,6 +414,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     diamondCenterY: number,
     scale: number,
   ) => {
+    if (art.drawFrame(ctx, frameIdx, centerX, diamondCenterY, scale)) return;
     const rect = shandalar1997FrameRect(
       {
         cellW: dungeonTileW,
@@ -520,33 +522,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     ctx.scale(dpr, dpr);
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Single smooth cover blit of authentic 1997 `cavebkgd.png` (zero rectangular tile seams!)
-    const caveBg = getSprite(caveBgUrl);
-    if (caveBg) {
-      const bgScale = Math.max(width / caveBg.width, height / caveBg.height);
-      const bw = Math.ceil(caveBg.width * bgScale);
-      const bh = Math.ceil(caveBg.height * bgScale);
-      const bx = Math.floor((width - bw) / 2);
-      const by = Math.floor((height - bh) / 2);
-      ctx.drawImage(caveBg, bx, by, bw, bh);
-    } else {
-      ctx.fillStyle = '#14110e';
-      ctx.fillRect(0, 0, width, height);
-    }
-
-    // Gentle cavern depth vignette
-    const vig = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.5,
-      Math.min(width, height) * 0.2,
-      width * 0.5,
-      height * 0.5,
-      Math.max(width, height) * 0.72,
-    );
-    vig.addColorStop(0, 'rgba(0, 0, 0, 0.06)');
-    vig.addColorStop(1, 'rgba(5, 4, 3, 0.58)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, width, height);
+    art.drawBackground(ctx, width, height, dpr, getSprite(caveBgUrl));
 
     const st = getState();
     const prog = getProgress(st);
@@ -615,7 +591,13 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
     const worldsImg = getSprite(worldsUrl);
 
     propHitboxes = [];
-    const pendingCaptions: { caption: string; sx: number; sy: number; isCurrent: boolean }[] = [];
+    const pendingCaptions: {
+      caption: string;
+      sx: number;
+      sy: number;
+      isCurrent: boolean;
+      kind: DungeonRoomDef['kind'];
+    }[] = [];
 
     // Precompute per-tile render state and group tiles by isometric depth band `d = gx + gy`
     interface TileRenderInfo {
@@ -720,8 +702,6 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       const wx = currentTileHasActiveFoe && !isWalking ? baseWx - 10 * scale : baseWx;
       const walkFrame = isWalking ? Math.floor(walkCycleAccum * 12) % 5 : 0;
       const frameIdx = wizardDir * 5 + walkFrame;
-      const fCol = frameIdx % 8;
-      const fRow = Math.floor(frameIdx / 8);
       const dw = Math.round(40 * scale * 0.92);
       const dh = Math.round(56 * scale * 0.92);
       const dx = Math.round(wx - dw / 2);
@@ -731,31 +711,11 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       if (segoImg) {
         targetCtx.save();
         targetCtx.globalAlpha = 0.45;
-        targetCtx.drawImage(
-          segoImg,
-          fCol * 194 + 65,
-          fRow * 134 + 24,
-          40,
-          56,
-          dx + 2,
-          dy + 2,
-          dw,
-          dh,
-        );
+        drawActor(targetCtx, segoImg, segoSheetName, frameIdx, dx + 2, dy + 2, dw, dh);
         targetCtx.restore();
       }
       if (egoImg) {
-        targetCtx.drawImage(
-          egoImg,
-          fCol * 194 + 65,
-          fRow * 134 + 24,
-          40,
-          56,
-          dx,
-          dy,
-          dw,
-          dh,
-        );
+        drawActor(targetCtx, egoImg, egoSheetName, frameIdx, dx, dy, dw, dh);
       }
     };
 
@@ -852,7 +812,10 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
           propHitboxes.push({ roomId: room.id, tile, x: ax, y: ay, w: aw, h: ah });
           entities.push({
             depth: tile.gx + tile.gy,
-            draw: (c) => c.drawImage(worldsImg, 10 * 52, 4 * 54, 52, 54, ax, ay, aw, ah),
+            draw: (c) => {
+              if (art.drawRelic(c, 3, ax, ay, aw, ah)) return;
+              c.drawImage(worldsImg, 10 * 52, 4 * 54, 52, 54, ax, ay, aw, ah);
+            },
           });
         } else if (room.kind === 'amulet_alcove' && !isCleared && amspriteImg) {
           const aColor: ManaColor = room.amuletColor ?? dungeonColor;
@@ -864,7 +827,10 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
           propHitboxes.push({ roomId: room.id, tile, x: ax, y: ay, w: aw, h: ah });
           entities.push({
             depth: tile.gx + tile.gy,
-            draw: (c) => c.drawImage(amspriteImg, fIdx * 12, 0, 12, 17, ax, ay, aw, ah),
+            draw: (c) => {
+              if (art.drawRelic(c, 4 + fIdx, ax, ay, aw, ah)) return;
+              c.drawImage(amspriteImg, fIdx * 12, 0, 12, 17, ax, ay, aw, ah);
+            },
           });
         } else if ((room.kind === 'guardian' || room.kind === 'boss') && !isCleared) {
           const wizardSharingTile =
@@ -882,15 +848,19 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
             });
             entities.push({
               depth: tile.gx + tile.gy + 0.05,
-              draw: (c) =>
-                drawDungeonTileFrame(c, dungeonSheet, 48, sx + offsetX, sy, scale * 1.05),
+              draw: (c) => {
+                const leaders = getSprite(guildUrl);
+                if (leaders) drawGuildlord(c, leaders, dungeonColor, sx + offsetX, sy, scale * 1.05);
+                else drawDungeonTileFrame(c, dungeonSheet, 48, sx + offsetX, sy, scale * 1.05);
+              },
             });
           } else {
             const enemy = room.enemyId ? props.resolveEnemy?.(room.enemyId) : undefined;
             const enemyColor: ManaColor = enemy?.colors[0] ?? dungeonColor;
-            const monsterSheet = getSprite(
-              shandalar1997OverworldUrl(GUARDIAN_SHEET_BY_COLOR[enemyColor]),
-            );
+            const guardian = GUARDIAN_SHEET_BY_COLOR[enemyColor];
+            const monsterSheet = getSprite(castUrl(guardian));
+            const named = isCurrent && enemy ? namedOpponents.get(enemy.name)?.guardian : undefined;
+            const figure = named ? getSprite(castUrl(named)) : null;
             const mw = Math.round(54 * scale * 0.78);
             const mh = Math.round(72 * scale * 0.78);
             const mx = Math.round(sx + offsetX - mw / 2);
@@ -899,7 +869,9 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
             if (monsterSheet) {
               entities.push({
                 depth: tile.gx + tile.gy + 0.05,
-                draw: (c) => c.drawImage(monsterSheet, 60, 22, 54, 72, mx, my, mw, mh),
+                draw: (c) => figure
+                  ? drawGuardian(c, figure, mx, my, mw, mh)
+                  : drawActor(c, monsterSheet, guardian, 0, mx, my, mw, mh),
               });
             }
           }
@@ -933,7 +905,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
                         : 'Amulet'
                       : '';
         if (caption) {
-          pendingCaptions.push({ caption, sx, sy, isCurrent });
+          pendingCaptions.push({ caption, sx, sy, isCurrent, kind: room.kind });
         }
       }
 
@@ -980,16 +952,37 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       const pillPadX = 4;
       const pillH = fontSize + 4;
       const pillW = Math.min(Math.max(24, width - captionPad * 2), Math.round(tw + pillPadX * 2));
-      const pillX = Math.max(
-        captionPad,
-        Math.min(width - captionPad - pillW, Math.round(item.sx - pillW / 2)),
-      );
-      const pillY = Math.max(
-        captionPad,
-        Math.min(height - captionPad - pillH, Math.round(item.sy + 16 * scale) - 1),
-      );
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.78)';
-      ctx.fillRect(pillX, pillY, pillW, pillH);
+      let x = item.sx - pillW / 2;
+      let y = item.sy + 16 * scale - 1;
+      // Stacked rooms share an isometric column. Keep their upper label on
+      // the left lip of the tile, clear of the lower room's head and staff.
+      if (pendingCaptions.some((other) => other.sx === item.sx && other.sy > item.sy)) {
+        x = item.sx - 24 * scale - pillW;
+        y = item.sy + 8 * scale;
+        if (x < captionPad) {
+          x = item.sx - pillW / 2;
+          y = item.sy - 51 * scale - pillH;
+        } else {
+          // A short brass rule joins the plaque to its own floor diamond.
+          ctx.beginPath();
+          ctx.moveTo(x + pillW - 1, y + pillH / 2);
+          ctx.lineTo(item.sx - 11 * scale, item.sy + 7 * scale);
+          ctx.strokeStyle = item.isCurrent ? '#ffe19a' : '#cabb96';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      } else if (item.kind === 'guardian' && item.sx < captionPad) {
+        x = item.sx + 24 * scale;
+        y = item.sy - 10 * scale;
+      } else if (item.kind === 'entrance' && isCastle && pendingCaptions.length > 1) {
+        if (isNarrowPhone) y = item.sy - 51 * scale - pillH;
+        else x = Math.min(x, item.sx + 34 * scale - pillW);
+      } else if (item.kind === 'vault' && y + pillH > height - captionPad) {
+        x = item.sx + 22 * scale;
+      }
+      const pillX = Math.max(captionPad, Math.min(width - captionPad - pillW, Math.round(x)));
+      const pillY = Math.max(captionPad, Math.min(height - captionPad - pillH, Math.round(y)));
+      paintRoomPlaque(ctx, pillX, pillY, pillW, pillH, item.isCurrent);
       ctx.fillStyle = item.isCurrent ? '#f4d686' : '#e6d8be';
       ctx.fillText(item.caption, pillX + pillW / 2, pillY + 2, pillW - pillPadX * 2);
       ctx.restore();

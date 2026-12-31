@@ -1,0 +1,136 @@
+.s97-screen.s97-title-screen {
+  background: #102237 url('./spire-wide.webp') center top / cover no-repeat;
+  image-rendering: auto;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .s97-screen.s97-title-screen {
+    background-image: url('./spire-tall.webp');
+    background-position: center 18%;
+  }
+}
+
+.s97-town-viewport .s97-town-viewport-vignette {
+  background-size: cover;
+  background-position: center 12%;
+  box-shadow: inset 0 0 30px #15202d4d;
+  image-rendering: auto;
+}
+
+/* The regional market paintings keep the services in the central phone crop. */
+[data-town-kind="city"][data-town-color="W"] {
+  --town-market: url('./city-plains.webp');
+  --town-panorama: url('./city-plains-wide.webp');
+  --town-square-focus: 0%;
+  --town-phone-focus: 35%;
+}
+
+[data-town-kind="city"][data-town-color="U"] {
+  --town-market: url('./city-coast.webp');
+  --town-panorama: url('./city-coast-wide.webp');
+}
+
+[data-town-kind="city"][data-town-color="B"] {
+  --town-market: url('./city-fen.webp');
+  --town-panorama: url('./city-fen-wide.webp');
+  --town-phone-focus: 34%;
+}
+
+[data-town-kind="city"][data-town-color="G"] {
+  --town-market: url('./city-forest.webp');
+  --town-panorama: url('./city-forest-wide.webp');
+  --town-square-focus: 0%;
+  --town-phone-focus: 40%;
+}
+
+[data-town-kind="village"][data-town-color="U"] {
+  --town-market: url('./village-coast.webp');
+  --town-panorama: url('./village-coast-wide.webp');
+}
+
+[data-town-kind="village"][data-town-color="B"] {
+  --town-market: url('./village-fen.webp');
+  --town-panorama: url('./village-fen-wide.webp');
+}
+
+[data-town-kind="village"][data-town-color="R"] {
+  --town-market: url('./village-mountain.webp');
+  --town-panorama: url('./village-mountain-wide.webp');
+}
+
+[data-town-kind="village"][data-town-color="G"] {
+  --town-market: url('./village-forest.webp');
+  --town-panorama: url('./village-forest-wide.webp');
+}
+
+[data-town-kind="city"] .s97-town-viewport-vignette {
+  background-image: var(--town-panorama, url('./city-wide.webp'));
+}
+
+[data-town-kind="village"] .s97-town-viewport-vignette {
+  background-image: var(--town-panorama, url('./village-wide.webp'));
+}
+
+@media (7/10 < aspect-ratio <= 1/1) {
+  .s97-town-viewport .s97-town-viewport-vignette {
+    background-position: center var(--town-square-focus, 92%);
+  }
+
+  [data-town-kind="city"] .s97-town-viewport-vignette {
+    background-image: var(--town-market, url('./city-square.webp'));
+  }
+
+  [data-town-kind="village"] .s97-town-viewport-vignette {
+    background-image: var(--town-market, url('./village-square.webp'));
+  }
+}
+
+@media (max-aspect-ratio: 7/10) {
+  [data-town-kind="city"] .s97-town-viewport-vignette {
+    background-image: var(--town-market, url('./city-tall.webp'));
+    background-position-x: var(--town-phone-focus, 50%);
+  }
+
+  [data-town-kind="village"] .s97-town-viewport-vignette {
+    background-image: var(--town-market, url('./village-tall.webp'));
+  }
+}
+
+.s97-town-overlay .s97-newsback-header {
+  background:
+    linear-gradient(90deg, #1d1011eb, #23191b38 50%, #1d1011eb),
+    url('./ramparts.webp') center 49% / cover;
+  image-rendering: auto;
+}
+
+.ow-enc-dialog .ow-enc-titlebar {
+  background:
+    linear-gradient(90deg, #12151ded 0%, #14191f47 48%, #12151ded 100%),
+    url('./watch.webp') center 49% / cover;
+  image-rendering: auto;
+}
+
+.s97-town-overlay .s97-clueback-panel {
+  background: linear-gradient(#0b191d99, #0b191dbd), url('./whisper.webp') center 52% / cover;
+  image-rendering: auto;
+}
+
+.s97-screen.s97-endgame-screen {
+  background: linear-gradient(#111c2c66, #121b2bb3), var(--horizon) center / cover;
+  image-rendering: auto;
+}
+
+.s97-endgame-frame .s97-endgame-banner-img {
+  image-rendering: auto;
+  object-position: center 40%;
+}
+
+.s97-endgame-frame .s97-endgame-score--sanctum {
+  background: linear-gradient(#0c182dbf, #071124d4), url('./equilibrium.webp') center 48% / cover;
+  image-rendering: auto;
+}
+
+.sh-modal.sh-outcome-frame .sh-finale {
+  background-position: center, center, center 40%;
+  background-size: cover;
+}

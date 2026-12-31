@@ -1,16 +1,8 @@
-/**
- * Authentic 1997 MicroProse Shandalar Isometric Overworld Renderer (PixiJS 8 WebGL2).
- * Renders 100% REAL 1997 MicroProse pixel art from `public/assets/shandalar1997/overworld/*`:
- * - Interlocking 160x80 isometric staggered diamonds (`landtile.png`, scaleMode: 'nearest')
- * - Depth-sorted 3D pixel terrain props (`land.png` + `sland.png` shadows: oaks, pines,
- *   mountain crags, swamp deadwoods, coastal palms, golden meadow tufts)
- * - Classic 1997 dirt highways connecting all 17 Villages & Major Cities
- * - Real 1997 landmark sprites (`castles1`, `castles2`, `locatn01`, `locatn03`, `locatn04`, `domes1-5`)
- * - Animated 8-direction x 5-frame walking hooded Wizard (`ego_m.png` + `sego_m.png` shadow)
- * - 39 real 1997 animated 8-dir roaming monsters (`bk_kht`, `w_kht`, `g_wrm`, `bu_wrm`, `r_djn`, `dg_bru`, etc.)
- * - Zero AI art, zero circular medallions, zero heavy nameplate boxes, zero hover tooltip pills!
- */
-
+import { drawWorldProp, landmarkTexture, loadWorldArt } from './painted-world/atlas.ts';
+import { paintGround, paintedRoads } from './painted-world/ground.ts';
+import wards from './painted-world/wards.webp';
+import { actorTexture } from '../cast/map-texture.ts';
+import { castSheet, castUrl } from '../cast/atlas.ts';
 import {
   Application,
   CanvasSource,
@@ -48,6 +40,7 @@ import {
   vectorToDir8,
 } from './shandalar1997-sprites.ts';
 import { TILE_SIZE, type TerrainType, type WorldMapData } from './worldgen.ts';
+import { landmarkVariants } from './painted-world/landmark-crops.ts';
 
 export type TargetingMode =
   | null
@@ -163,6 +156,7 @@ let SHARED_1997_CHUNK_CACHE: {
   width: number;
   height: number;
   ready: boolean;
+  painted: boolean;
   canvases: Array<HTMLCanvasElement | null>;
 } | null = null;
 
@@ -185,8 +179,8 @@ export class OverworldRenderer {
   private targetLayer = new Graphics();
   private labelLayer = new Container();
 
-  // Loaded sprite sheet sources (nearest-neighbor crisp pixel art!)
   private sheetImages = new Map<string, HTMLImageElement>();
+  private wardLoad: Promise<void> | null = null;
   private sheetSources = new Map<string, CanvasSource>();
   private frameTextureCache = new Map<string, Texture>();
 
@@ -523,11 +517,23 @@ export class OverworldRenderer {
       'locatn05',
       'locatn06',
       'locatn07',
-      'domes1-5',
       playerSheets.body,
       playerSheets.shadow,
     ];
-    await Promise.all(coreSheets.map((name) => this.loadOverworldSheet(name)));
+    const world = this.sim.state.world;
+    await Promise.all([
+      loadWorldArt(this.sheetImages, coreSheets, name => this.loadOverworldSheet(name)),
+      world?.arzakonSanctumUnlocked || world?.towns.some(town => town.tappedByColor)
+        ? this.loadWardSheet() : undefined,
+    ]);
+  }
+
+  private loadWardSheet(): Promise<void> {
+    return this.wardLoad ??= loadPixelImage(wards).then(async image => {
+      if (this.destroyed) return;
+      if (image) this.sheetImages.set('domes1-5', image);
+      else await this.loadOverworldSheet('domes1-5');
+    });
   }
 
   private isIsoPointNearCamera(isoX: number, isoY: number, marginScreens = 1.0): boolean {
@@ -630,7 +636,7 @@ export class OverworldRenderer {
   private async loadOverworldSheet(name: string): Promise<HTMLImageElement | null> {
     const existing = this.sheetImages.get(name);
     if (existing) return existing;
-    const img = await loadPixelImage(shandalar1997OverworldUrl(name));
+    const img = await loadPixelImage(castSheet(name) ? castUrl(name) : shandalar1997OverworldUrl(name));
     if (img && !this.destroyed) {
       this.sheetImages.set(name, img);
     }
@@ -641,9 +647,11 @@ export class OverworldRenderer {
     const cached = this.sheetSources.get(name);
     if (cached) return cached;
     const img = this.sheetImages.get(name);
-    if (!img) return null;
+    if (!img) {
+      if (name === 'domes1-5') void this.loadWardSheet();
+      return null;
+    }
 
-    // Copy PNG onto a clean offscreen canvas wrapped in a NEAREST CanvasSource for razor-sharp pixel art
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
     c.height = img.naturalHeight;
@@ -652,9 +660,11 @@ export class OverworldRenderer {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0);
     }
+    const actor = castSheet(name);
     const src = new CanvasSource({
       resource: c,
-      scaleMode: 'nearest',
+      scaleMode: actor ? 'linear' : 'nearest',
+      resolution: actor?.density ?? 1,
     });
     this.sheetSources.set(name, src);
     return src;
@@ -664,17 +674,35 @@ export class OverworldRenderer {
     sheetName: string,
     frameIdx: number,
     useFullCell = false,
+    variant?: number,
   ): Texture | null {
-    const key = `${sheetName}:${frameIdx}:${useFullCell ? 1 : 0}`;
+    const key = variant === undefined
+      ? `${sheetName}:${frameIdx}:${useFullCell ? 1 : 0}`
+      : `landmark:${variant}`;
     const cached = this.frameTextureCache.get(key);
     if (cached) return cached;
 
+    const atlas = this.sheetImages.get('landmarks');
+    const painted = atlas && landmarkTexture(atlas, this.sheetSources, sheetName, frameIdx, variant);
+    if (painted) {
+      this.frameTextureCache.set(key, painted);
+      return painted;
+    }
+
     const src = this.getOrCreateSheetSource(sheetName);
     if (!src) return null;
+    const actor = actorTexture(src, sheetName, frameIdx);
+    if (actor) {
+      this.frameTextureCache.set(key, actor);
+      return actor;
+    }
     const meta: Shandalar1997SheetEntry | null = getOverworldSheetMeta(this.manifest, sheetName);
     const rect = getFrameRectSafe(meta, frameIdx, 194, 134, 8);
-    const w = useFullCell ? rect.cellW : Math.max(1, rect.w);
-    const h = useFullCell ? rect.cellH : Math.max(1, rect.h);
+    // The painted fifth white ward fills its cell. The legacy sheet ends in a 3 × 1 marker.
+    const fullCell = useFullCell || (sheetName === 'domes1-5' && frameIdx === 24 &&
+      this.sheetImages.get(sheetName)?.getAttribute('src') === wards);
+    const w = fullCell ? rect.cellW : Math.max(1, rect.w);
+    const h = fullCell ? rect.cellH : Math.max(1, rect.h);
     const safeW = Math.min(w, src.pixelWidth - rect.x);
     const safeH = Math.min(h, src.pixelHeight - rect.y);
     if (safeW <= 0 || safeH <= 0) return null;
@@ -754,17 +782,16 @@ export class OverworldRenderer {
       const im = this.sheetImages.get(k);
       return Boolean(im && im.naturalWidth > 0);
     };
-    const ready =
-      hasImg('landtile') &&
-      hasImg('land') &&
-      hasImg('land2') &&
-      hasImg('roads') &&
-      hasImg('cstline1') &&
-      hasImg('cstline2');
+    const terrainReady = () =>
+      hasImg('land') && hasImg('land2') && hasImg('roads') &&
+      (hasImg('materials') || (hasImg('landtile') && hasImg('cstline1') && hasImg('cstline2')));
+    const ready = terrainReady();
+    const painted = hasImg('materials');
 
     if (
       !SHARED_1997_CHUNK_CACHE ||
       SHARED_1997_CHUNK_CACHE.seed !== map.seed ||
+      SHARED_1997_CHUNK_CACHE.painted !== painted ||
       SHARED_1997_CHUNK_CACHE.width !== map.width ||
       SHARED_1997_CHUNK_CACHE.height !== map.height ||
       (!SHARED_1997_CHUNK_CACHE.ready && ready) ||
@@ -775,6 +802,7 @@ export class OverworldRenderer {
         width: map.width,
         height: map.height,
         ready,
+        painted,
         canvases: new Array<HTMLCanvasElement | null>(totalChunks).fill(null),
       };
     }
@@ -785,14 +813,7 @@ export class OverworldRenderer {
         if (this.destroyed) return;
         void this.preloadCore1997Sheets().then(() => {
           if (this.destroyed) return;
-          const nowReady =
-            hasImg('landtile') &&
-            hasImg('land') &&
-            hasImg('land2') &&
-            hasImg('roads') &&
-            hasImg('cstline1') &&
-            hasImg('cstline2');
-          if (!nowReady) return;
+          if (!terrainReady()) return;
           this.miniTiles = null;
           this.ensureMiniTiles();
           let cIdx = 0;
@@ -855,7 +876,7 @@ export class OverworldRenderer {
         }
 
         const tex = new Texture({
-          source: new CanvasSource({ resource: canvas, scaleMode: 'nearest' }),
+          source: new CanvasSource({ resource: canvas, scaleMode: painted ? 'linear' : 'nearest' }),
         });
         const sprite = new Sprite(tex);
         sprite.x = originX;
@@ -1047,10 +1068,11 @@ export class OverworldRenderer {
 
     const w = canvas.width;
     const h = canvas.height;
-    const miniTiles = this.miniTiles;
+    const miniTiles = this.sheetImages.has('materials') ? null : this.miniTiles;
     const cstline1Img = this.sheetImages.get('cstline1');
     const cstline2Img = this.sheetImages.get('cstline2');
-    const roadsImg = this.sheetImages.get('roads');
+    const materials = this.sheetImages.get('materials');
+    const roadsImg = paintedRoads(this.sheetImages.get('roads'), materials);
     const landImg = this.sheetImages.get('land');
     const land2Img = this.sheetImages.get('land2');
     const slandImg = this.sheetImages.get('sland');
@@ -1062,7 +1084,7 @@ export class OverworldRenderer {
 
     // 1. Interlocking 80x40 Staggered Isometric Mini-Diamonds + REAL 1997 `cstline1`/`cstline2`
     // Smooth Coastlines (curved golden beaches!) & Feathered Biome Edges (sand, swamp, rock, snow)!
-    if (miniTiles && miniTiles.length >= 6) {
+    if (materials || (miniTiles && miniTiles.length >= 6)) {
       const minRow = Math.floor((originY - MINI_DIAMOND_H) / MINI_STEP_Y);
       const maxRow = Math.ceil((originY + h + MINI_DIAMOND_H) / MINI_STEP_Y);
       const minCol = Math.floor((originX - MINI_DIAMOND_W) / MINI_DIAMOND_W);
@@ -1097,7 +1119,10 @@ export class OverworldRenderer {
         ctx.drawImage(img, sx, sy, CST_CELL_W, CST_CELL_H, drawX, drawY, CST_CELL_W, CST_CELL_H);
       };
 
-      for (let row = minRow; row <= maxRow; row++) {
+      if (materials) {
+        paintGround(ctx, materials, grid, gridCols, colBase, rowBase, originX, originY, map);
+      }
+      for (let row = minRow; miniTiles && row <= maxRow; row++) {
         const gr = row - rowBase;
         const odd = row & 1;
         const stagger = odd ? MINI_DIAMOND_W * 0.5 : 0;
@@ -1313,6 +1338,10 @@ export class OverworldRenderer {
         const sy = row * propCellH;
         const drawX = Math.round(worldIsoX - propCellW * 0.5 - originX);
         const drawY = Math.round(worldIsoY - propCellH * 0.72 - originY);
+        if (materials) {
+          drawWorldProp(ctx, img, img === landImg, col, row, worldIsoX, worldIsoY, drawX, drawY);
+          return;
+        }
         if (shad) {
           ctx.drawImage(shad, sx, sy, propCellW, propCellH, drawX, drawY, propCellW, propCellH);
         }
@@ -1486,7 +1515,8 @@ export class OverworldRenderer {
       const isoX = Math.round(lm.worldX * ISO_SCALE);
       const isoY = Math.round(lm.worldY * ISO_SCALE);
       const spec = getLandmark1997Sprite(lm.kind, lm.color, lm.id, false);
-      const tex = this.getSpriteFrameTexture(spec.sheet, spec.frame, false);
+      const variant = landmarkVariants.get(`${spec.sheet}:${spec.frame}:${lm.name}`);
+      const tex = this.getSpriteFrameTexture(spec.sheet, spec.frame, false, variant);
 
       const container = new Container();
       container.x = isoX;

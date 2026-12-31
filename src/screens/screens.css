@@ -892,7 +892,7 @@
 .s97-wiseman-banner {
   height: 118px;
   background-color: #0b0908;
-  background-image: url('/assets/shandalar1997/screens/wiseman3.webp');
+  background-image: var(--tavern-sage);
   background-size: contain;
   background-position: right center;
   background-repeat: no-repeat;
@@ -914,6 +914,7 @@
 }
 
 .s97-tavern-entry--framed {
+  flex-shrink: 0;
   padding: 0;
   overflow: hidden;
   gap: 0;

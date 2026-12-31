@@ -1,0 +1,118 @@
+.ow-root :is(.ow-left-rail, .ow-bottom-bar, .ow-phone-dock, .ow-status-body) {
+  background: var(--slate);
+  border-color: #b3935f;
+  box-shadow: inset 0 1px #f4d29475, inset 0 -2px 6px #0006;
+}
+
+/* Cap slate highlights so chips don't read as locked World Magic icons. */
+.ow-root .ow-status-body {
+  background-color: #293640;
+  background-blend-mode: darken;
+}
+
+.ow-root :is(.ow-pause-cue, .ow-target-banner, .ow-toast:not(.ow-toast--danger)),
+.ow-root :is(.ow-quests-dialog, .ow-status-dialog) .ow-enc-titlebar {
+  background: var(--steel);
+  text-shadow: 0 1px 2px #081017;
+}
+
+.ow-root .ow-pause-cue {
+  border-image: var(--binding);
+}
+
+.ow-root .ow-enc-ante {
+  background: var(--table);
+}
+
+.ow-root .ow-stat-cell em {
+  color: #cebea3;
+}
+
+.ow-root .ow-wm-slot--owned:not(.ow-wm-slot--ready) {
+  background: #15252d;
+}
+
+.ow-root .ow-wm-slot--ready {
+  box-shadow: inset 0 0 5px #ffcd72, inset 0 1px #ffe2a2;
+}
+
+.ow-root .ow-wm-slot--ready .ow-wm-canvas {
+  filter: brightness(1.16) drop-shadow(0 1px 1px #451805);
+}
+
+.ow-root :is(.ow-wm-canvas, .ow-amulet-canvas, .ow-compass-canvas, [data-sprite^="btn-"]) {
+  object-position: -100px -100px;
+  image-rendering: auto;
+  background-repeat: no-repeat;
+  background-position: calc(100% * var(--index) / (var(--count) - 1)) center;
+  background-size: calc(100% * var(--count)) 100%;
+}
+
+.ow-root [data-sprite^="btn-"] {
+  --count: 4;
+  background-image: url('./commands.webp');
+}
+
+.ow-root [data-sprite="btn-deck"] { --index: 0; }
+.ow-root [data-sprite="btn-map"] { --index: 1; }
+.ow-root [data-sprite="btn-quests"] { --index: 2; }
+.ow-root [data-sprite="btn-menu"] { --index: 3; }
+
+.ow-root .ow-dial-btn .ow-compass-canvas {
+  background: url('./compass.webp') center / contain no-repeat;
+}
+
+.ow-root .ow-amulet-canvas {
+  --count: 5;
+  background-image: url('./stones.webp');
+}
+
+.ow-root [data-amulet-canvas="W"] { --index: 0; }
+.ow-root [data-amulet-canvas="U"] { --index: 1; }
+.ow-root [data-amulet-canvas="B"] { --index: 2; }
+.ow-root [data-amulet-canvas="R"] { --index: 3; }
+.ow-root [data-amulet-canvas="G"] { --index: 4; }
+
+.ow-root .ow-wm-canvas {
+  --count: 12;
+  background-image: url('./spells.webp');
+}
+
+.ow-root [data-wm-canvas="sleight_of_hand"] { --index: 0; }
+.ow-root [data-wm-canvas="hagglers_coin"] { --index: 1; }
+.ow-root [data-wm-canvas="conjurers_will"] { --index: 2; }
+.ow-root [data-wm-canvas="amulet_of_swampwalk"] { --index: 3; }
+.ow-root [data-wm-canvas="leap_of_fate"] { --index: 4; }
+.ow-root [data-wm-canvas="tome_of_enlightenment"] { --index: 5; }
+.ow-root [data-wm-canvas="quickening"] { --index: 6; }
+.ow-root [data-wm-canvas="fruit_of_sustenance"] { --index: 7; }
+.ow-root [data-wm-canvas="staff_of_thunder"] { --index: 8; }
+.ow-root [data-wm-canvas="dwarven_pick"] { --index: 9; }
+.ow-root [data-wm-canvas="sword_of_resistance"] { --index: 10; }
+.ow-root [data-wm-canvas="ring_of_the_guardian"] { --index: 11; }
+
+/* The bottom bar takes 106px (114px on wide displays). Below 373px of rail
+   height the last command meets the portrait. Keep all seven in the rail. */
+@media (640px < width <= 1120px) and (height < 479px),
+       (width > 1120px) and (height < 487px) {
+  .ow-root .ow-left-rail {
+    padding-block: 3px;
+    gap: 2px;
+  }
+
+  .ow-left-rail .ow-medallion-btn {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    justify-items: center;
+    flex: 0 1 65px;
+    min-height: 0;
+    padding-block: 2px;
+    gap: 1px;
+  }
+
+  .ow-left-rail .ow-medallion-btn canvas {
+    width: auto;
+    height: 100%;
+    max-height: 44px;
+  }
+}

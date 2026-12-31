@@ -1,23 +1,14 @@
-/**
- * Authentic 1997 MicroProse Shandalar Overworld Screen:
- * - 100% REAL 1997 MicroProse pixel sprites & HUD chrome from `public/assets/shandalar1997/*`:
- *   - Left 4-icon medallion strip (`worlds.png` frames 48/50/52/54: Deck, Map, Quests, Menu)
- *   - Classic 1997 bottom carved-stone & stained-glass bar:
- *     - Real 1997 Wizard Portrait (`16faces.png`) + Life, Gold, Food, Day, Links
- *     - 5 Real 1997 Pixel Amulets (`amsprite.png` 0..4)
- *     - All 12 Real 1997 World Magic icons (`worlds.png` 0..11 / 12..23 / 24..35) in authentic 5-active + 7-passive rows
- *     - 5 Guildlord Castle Dominion shields + Interactive Parchment Minimap + Real Brass Compass/SunMoon (`compnew.png`/`sunmoon.png`)
- *   - Phone Portrait (`390x844`): Edge-to-edge wide isometric 1997 world + compact bottom 1997 icon dock
- *     (ZERO Google-Maps + / - / C / MAP buttons, ZERO web-app STATUS / 1x top bar, ZERO AI art!)
- * - Authentic 1997 Encounter / Ante Dialog with real `16faces`/`5thwiz`/`uth-arz` portrait & `5:7` Scryfall MTG cards.
- */
-
+import { castUrl, drawPortrait } from '../cast/atlas.ts';
 import './overworld.css';
+import '../screens/interface/overworld.css';
 
+import clockwork from '../screens/interface/clockwork.webp';
+import clockSky from '../screens/interface/clock-sky.webp?no-inline';
+import clockDates from '../screens/interface/clock-dates.webp?no-inline';
+import statusCouncil from '../screens/interface/status-council.webp';
 import type { ManaColor } from '../contracts/duel-port.ts';
 import {
   getPack0ManifestUrl,
-  shandalar1997ScreenUrl,
   shandalar1997SpriteUrl,
   type Shandalar1997Manifest,
 } from '../contracts/assets.ts';
@@ -136,14 +127,16 @@ const GUILDLORD_META: ReadonlyArray<{
   { color: 'G', name: 'Morgane', castleId: 'wildwood-steading', castleName: 'Wildwood Steading' },
 ];
 
-const MINIMAP_COLORS: Record<TerrainType, string> = {
-  ocean: '#125e94',
-  coast: '#dec78d',
-  plains: '#70a846',
-  forest: '#2f6e34',
-  swamp: '#445e49',
-  mountain: '#9c8364',
-  snow: '#dfe9f3',
+// Shade, two midtones and light. For water the lighter pair marks
+// the shallow shelf on the sea side of the coastline.
+const MINIMAP_COLORS: Record<TerrainType, readonly string[]> = {
+  ocean: ['#174760', '#194b64', '#246c81', '#2f7b8b'],
+  coast: ['#ba946b', '#c4a477', '#cbac7d', '#d2b686'],
+  plains: ['#7b9144', '#8ca14d', '#95a954', '#a2b35e'],
+  forest: ['#204832', '#285837', '#326538', '#427537'],
+  swamp: ['#483f50', '#535665', '#596069', '#676e70'],
+  mountain: ['#725b51', '#88705d', '#957b65', '#a58a74'],
+  snow: ['#b2ccdb', '#d6e4e6', '#e5ece5', '#f7f5eb'],
 };
 
 const COLOR_DOT_HEX: Record<ManaColor, string> = {
@@ -428,11 +421,11 @@ export class OverworldScreen {
     const [worlds, amulets, faces, compass, sunmoon, clock, days] = await Promise.all([
       loadPixelImage(shandalar1997SpriteUrl('worlds')),
       loadPixelImage(shandalar1997SpriteUrl('amsprite')),
-      loadPixelImage(shandalar1997SpriteUrl('16faces')),
+      loadPixelImage(castUrl('16faces')),
       loadPixelImage(shandalar1997SpriteUrl('compnew')),
-      loadPixelImage(shandalar1997SpriteUrl('sunmoon')),
-      loadPixelImage(shandalar1997SpriteUrl('clocknew')),
-      loadPixelImage(shandalar1997SpriteUrl('daysnew')),
+      loadPixelImage(clockSky),
+      loadPixelImage(clockwork),
+      loadPixelImage(clockDates),
     ]);
     if (this.destroyed) return;
     this.worldsImg = worlds;
@@ -445,13 +438,10 @@ export class OverworldScreen {
   }
 
   private paintStaticHudSprites(): void {
-    // 1. Real 1997 Wizard Portrait from `16faces.png`
     if (this.facesImg) {
-      const sheet = getSpriteSheetMeta(this.manifest1997, '16faces');
       const faceIdx = PLAYER_FACE_INDEX[this.state.wizardColor] ?? 0;
-      const rect = getFrameRectSafe(sheet, faceIdx, 137, 169, 7);
       this.containerEl.querySelectorAll<HTMLCanvasElement>('[data-sprite="player-face"]').forEach((c) => {
-        paintSpriteFrameToCanvas(c, this.facesImg!, rect, false);
+        drawPortrait(c, this.facesImg!, faceIdx);
       });
     }
 
@@ -525,11 +515,8 @@ export class OverworldScreen {
     if (!this.clockImg && !this.sunmoonImg) return;
     const dayInt = Math.max(1, Math.floor(this.state.day));
     const dayFrac = this.state.day - Math.floor(this.state.day);
-    // Real 1997 3-layer brass clockwork composite (all 67x88 aligned!):
-    // 1. `clocknew.png` (8 animated brass gear/crank frames)
-    // 2. `sunmoon.png` (14 sun/moon sky-dome frames; +2 opens Day 1 on radiant noon Sun!)
-    // 3. `daysnew.png` (exact real pixel 1..5 frames for Days 1-5; exact calendar dayInt
-    //    rendered inside the authentic royal-blue gold-framed daysnew plaque for Day 6+!)
+    // The painted sheets use the original 67×88 cells and frame order.
+    // Day 1 starts at noon. Dates after day 5 use the first plaque with live text.
     const clockFrame = Math.floor(this.state.day * 24) % 8;
     const sunFrame = (Math.floor(dayFrac * 14) + 2) % 14;
     const key = `${clockFrame}:${sunFrame}:${dayInt}`;
@@ -558,7 +545,7 @@ export class OverworldScreen {
         ctx.drawImage(this.daysImg, dayRect.x, dayRect.y, 67, 88, 0, 0, c.width, c.height);
       }
       if (dayInt >= 6) {
-        // Keep the authentic 1997 gold-beveled plaque frame (x=27..41, y=53..74) and render
+        // Keep the gold-beveled plaque frame (x=27..41, y=53..74) and render
         // the exact calendar day numeral centered on its royal-blue enamel field (never wrap to 0!).
         const sx = c.width / 67;
         const sy = c.height / 88;
@@ -1052,9 +1039,8 @@ export class OverworldScreen {
           <button type="button" class="ornate-btn ow-mini-btn" data-sclose="1">Close</button>
         </div>
         <div class="ow-status-body">
-          <!-- Authentic 1997 status.png (Full Uncropped 4:3 — All 5 Wizards, Hoods & Glowing Crystal Ball!) -->
           <div class="ow-status-hero stone-inset">
-            <img class="ow-status-hero-img pixel-art" src="${shandalar1997ScreenUrl('status')}" alt="The Five Wizards of Shandalar" />
+            <img class="ow-status-hero-img" src="${statusCouncil}" alt="The Five Wizards of Shandalar" />
           </div>
           <div class="ow-status-dominion">
             <div class="ow-status-section-title font-display">Spell of Dominion</div>
@@ -1430,8 +1416,8 @@ export class OverworldScreen {
     const portraitInfo = getEnemy1997Portrait(arch);
     const portraitMediaHtml =
       portraitInfo.kind === 'standalone'
-        ? `<img class="ow-enc-portrait-img pixel-art" src="${portraitInfo.url}" alt="${escapeHtml(arch.name)}" />`
-        : `<canvas class="ow-enc-portrait-img pixel-art" data-enc-face="${portraitInfo.frameIndex}" width="84" height="104"></canvas>`;
+        ? `<img class="ow-enc-portrait-img" src="${portraitInfo.url}" alt="${escapeHtml(arch.name)}" />`
+        : `<canvas class="ow-enc-portrait-img" data-enc-face="${portraitInfo.frameIndex}" width="84" height="104"></canvas>`;
 
     this.disposeEncounterCardFaces?.();
     this.disposeEncounterCardFaces = null;
@@ -1495,8 +1481,7 @@ export class OverworldScreen {
     const faceCanvas = this.encounterOverlayEl.querySelector<HTMLCanvasElement>('[data-enc-face]');
     if (faceCanvas && this.facesImg) {
       const fIdx = Number(faceCanvas.dataset.encFace ?? 0);
-      const sheet = getSpriteSheetMeta(this.manifest1997, '16faces');
-      paintSpriteFrameToCanvas(faceCanvas, this.facesImg, getFrameRectSafe(sheet, fIdx, 137, 169, 7), false);
+      drawPortrait(faceCanvas, this.facesImg, fIdx);
     }
 
     // Bind unified shared `src/cards` Ante Card Faces (respects Classic Full Card & Vector Cut Art live!)
@@ -1821,14 +1806,24 @@ export class OverworldScreen {
     c.width = 192;
     c.height = 144;
     const ctx = c.getContext('2d')!;
-    const sx = c.width / this.map.width;
-    const sy = c.height / this.map.height;
+    const { width, height, terrain, decorSeed } = this.map;
+    const sx = c.width / width;
+    const sy = c.height / height;
 
-    for (let y = 0; y < this.map.height; y++) {
-      for (let x = 0; x < this.map.width; x++) {
-        const idx = y * this.map.width + x;
-        const t = this.map.terrain[idx]!;
-        ctx.fillStyle = MINIMAP_COLORS[t];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        const t = terrain[idx]!;
+        // Directional relief stays inside each existing tile. Only this
+        // cached underpainting uses the map's fixed decorative variation.
+        const lit = (x > 0 && terrain[idx - 1] !== t) || (y > 0 && terrain[idx - width] !== t);
+        const shade =
+          (x + 1 < width && terrain[idx + 1] !== t) || (y + 1 < height && terrain[idx + width] !== t);
+        const grain = decorSeed[idx] >> 7;
+        const tone = t === 'ocean'
+          ? (lit || shade ? 2 : 0) + grain
+          : lit ? 3 : shade ? 0 : 1 + grain;
+        ctx.fillStyle = MINIMAP_COLORS[t][tone];
         ctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
         if (this.map.roads[idx]! & 1) {
           ctx.fillStyle = '#e8d49f';

@@ -1,0 +1,128 @@
+/* The arena and the player's stone are independent, including on narrow screens. */
+.sh-duel-root[data-playmat-tone="white"] { --duel-cloth: url('./duel/duel-lily.webp'); }
+.sh-duel-root[data-playmat-tone="blue"] { --duel-cloth: url('./duel/duel-tide.webp'); }
+.sh-duel-root[data-playmat-tone="black"] { --duel-cloth: url('./duel/duel-wing.webp'); }
+.sh-duel-root[data-playmat-tone="red"] { --duel-cloth: url('./duel/duel-ember.webp'); }
+.sh-duel-root[data-playmat-tone="green"] { --duel-cloth: url('./duel/duel-oak.webp'); }
+.sh-duel-root[data-playmat-tone="arzakon"] { --duel-cloth: url('./duel/duel-wyrm.webp'); }
+
+.sh-duel-root .sh-duel-shell .sh-tabletop {
+  background: var(--duel-cloth, url('./duel/duel-braid.webp')) center / cover #202930;
+  image-rendering: auto;
+}
+
+.sh-duel-root[data-playmat-tone="white"] .sh-tabletop {
+  background-color: #838ea4;
+  background-blend-mode: multiply;
+}
+
+.sh-duel-root[data-player-color="W"] { --vein: url('./duel/duel-alabaster.webp'); }
+.sh-duel-root[data-player-color="U"] { --vein: url('./duel/duel-lapis.webp'); }
+.sh-duel-root[data-player-color="B"] { --vein: url('./duel/duel-onyx.webp'); }
+.sh-duel-root[data-player-color="R"] { --vein: url('./duel/duel-jasper.webp'); }
+.sh-duel-root[data-player-color="G"] { --vein: url('./duel/duel-malachite.webp'); }
+
+.sh-duel-root[data-player-color] .stone-frame {
+  background: var(--slate);
+  background-color: #162733;
+  background-blend-mode: soft-light;
+  border-color: #bb955d #604e33 #604e33 #bb955d;
+}
+
+.sh-duel-root :is(.sh-stone-column, .sh-phone-playerbar).stone-frame {
+  background-image: var(--sh-column-glaze), var(--vein);
+  background-blend-mode: normal;
+}
+
+.sh-duel-root .sh-portrait-btn {
+  --sh-marble-face-url: var(--vein);
+}
+
+.sh-duel-root :is(.sh-modal, .sh-battle-log, .sh-duel-loading).stone-frame,
+.sh-duel-root .sh-outcome-frame {
+  border-image: var(--binding);
+}
+
+.sh-duel-root .sh-outcome-next:enabled:not(:hover, :active) {
+  background: var(--leather);
+}
+
+.sh-duel-root .sh-outcome-frame {
+  background: var(--slate);
+  box-shadow: 0 1px 4px #010811, 0 10px 24px #020613b8;
+}
+
+.sh-duel-root .sh-profile-box {
+  background: var(--steel);
+  image-rendering: auto;
+  text-shadow: 0 1px 2px #040d13;
+}
+
+.sh-duel-root .sh-profile-box--player {
+  background-image: var(--sh-frame-glaze), var(--vein);
+}
+
+.sh-duel-root .sh-life-globe:where(:not(.is-critical, .is-life-down, .is-life-up)) {
+  background: #651719 url('./ruby.webp') center / 195% 195% no-repeat;
+  text-shadow: 0 1px 2px #270506, 1px 0 1px #270506;
+}
+
+.sh-duel-root .sh-mana-pool {
+  background: #122831 url('./duel/duel-pool.webp') center / cover;
+}
+
+.sh-duel-root .sh-phase-ribbon:not(.is-editing) {
+  background: var(--steel);
+  border-color: #bd995e;
+}
+
+.sh-duel-root .sh-phase-scroll {
+  background: var(--leather);
+  box-shadow: inset 0 0 0 1px #c0995c;
+}
+
+.sh-duel-root .sh-phase-icon {
+  background: url('./turn.webp') calc(100% * var(--step) / 12) center / 1300% 100% no-repeat;
+}
+
+.sh-duel-root .sh-phase-icon path { fill: transparent; }
+.sh-phase-step[data-phase-stop$=":UNT"] { --step: 0; }
+.sh-phase-step[data-phase-stop$=":UPK"] { --step: 1; }
+.sh-phase-step[data-phase-stop$=":DRW"] { --step: 2; }
+.sh-phase-step[data-phase-stop$=":M1"] { --step: 3; }
+.sh-phase-step[data-phase-stop$=":BEG"] { --step: 4; }
+.sh-phase-step[data-phase-stop$=":ATK"] { --step: 5; }
+.sh-phase-step[data-phase-stop$=":BLK"] { --step: 6; }
+.sh-phase-step[data-phase-stop$=":FST"] { --step: 7; }
+.sh-phase-step[data-phase-stop$=":DMG"] { --step: 8; }
+.sh-phase-step[data-phase-stop$=":CE"] { --step: 9; }
+.sh-phase-step[data-phase-stop$=":M2"] { --step: 10; }
+.sh-phase-step[data-phase-stop$=":END"] { --step: 11; }
+.sh-phase-step[data-phase-stop$=":CLN"] { --step: 12; }
+
+.sh-duel-root .sh-prompt-bar:not(.is-combat) {
+  background: var(--leather);
+  text-shadow: 0 1px 1px #210c0a;
+}
+
+.sh-duel-root :is(.sh-duel-tools, .sh-zones) button > svg {
+  background: url('./zones.webp') calc(var(--symbol) * 20%) center / 600% 100% no-repeat;
+}
+
+.sh-duel-root :is(.sh-duel-tools, .sh-zones) button > svg > * {
+  opacity: 0;
+}
+
+.sh-zones [data-open-pile$=":hand"] { --symbol: 0; }
+.sh-zones [data-open-pile$=":library"] { --symbol: 1; }
+.sh-zones [data-open-pile$=":graveyard"] { --symbol: 2; }
+.sh-zones [data-open-pile$=":exile"] { --symbol: 3; }
+.sh-duel-tools [data-action="toggle-log"] { --symbol: 4; }
+.sh-duel-tools [data-action="toggle-menu"] { --symbol: 5; }
+
+.sh-duel-root .sh-pause-cardview-slot,
+.sh-duel-root .sh-pause-hint,
+.sh-duel-root .sh-stop-grid select {
+  background: #11222b;
+  border-color: #b4925c;
+}
