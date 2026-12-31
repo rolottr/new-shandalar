@@ -408,6 +408,8 @@ pub enum DuelDecisionDto {
         seat: SeatId,
         attacking_creature_ids: Vec<ObjectIdStr>,
         legal_blockers_by_attacker: BTreeMap<ObjectIdStr, Vec<ObjectIdStr>>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        block_limits: BTreeMap<ObjectIdStr, u32>,
     },
     #[serde(rename_all = "camelCase")]
     DivideEffect {

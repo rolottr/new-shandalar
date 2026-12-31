@@ -296,7 +296,7 @@ export class DuelScreen {
   private confirmingLifePayment = false;
   private paymentReadyAt = 0;
   private selectedAttackerIds = new Set<ObjectId>();
-  private selectedBlockerPairs = new Map<ObjectId, ObjectId>();
+  private selectedBlockerPairs: [ObjectId, ObjectId][] = [];
   private activeBlockerForAssign: ObjectId | null = null;
   private combatFocus: ObjectId | null = null;
   private combatPauseUntil = 0;
@@ -775,7 +775,7 @@ export class DuelScreen {
     this.confirmingSkipAttack = false;
     this.attackReadyAt = 0;
     this.selectedAttackerIds.clear();
-    this.selectedBlockerPairs.clear();
+    this.selectedBlockerPairs = [];
     this.activeBlockerForAssign = null;
     this.combatFocus = null;
     this.damageAssignments.clear();
@@ -2054,7 +2054,7 @@ export class DuelScreen {
       if (this.activeBlockerForAssign) {
         return `<button type="button" class="${cls}" data-action="deselect-blocker">Cancel</button>`;
       }
-      const n = this.selectedBlockerPairs.size;
+      const n = this.selectedBlockerPairs.length;
       const label = n > 0 ? `Block (${n})` : 'No Blocks';
       return `<button type="button" class="${cls}" data-action="primary">${label}${kbd('B / Space')}</button>`;
     }
@@ -2328,7 +2328,7 @@ export class DuelScreen {
             selectedAttacker: this.selectedAttackerIds.has(p.objectId),
             legalBlocker: legalBlockers.has(p.objectId),
             selectedBlocker:
-              this.selectedBlockerPairs.has(p.objectId) ||
+              this.selectedBlockerPairs.some(([id]) => id === p.objectId) ||
               this.activeBlockerForAssign === p.objectId,
             autoTapPreview: Boolean(autoTapPlan?.sourceIds.has(p.objectId)),
             autoTapPip: autoTapPlan?.pipBySourceId.get(p.objectId) ?? null,
@@ -2340,12 +2340,12 @@ export class DuelScreen {
 
         const btn = slot.querySelector<HTMLElement>('.sh-tcard') ?? slot;
         this.attachPermanentEvents(btn, p);
-        const assignment = this.selectedBlockerPairs.get(p.objectId);
-        const opponents = p.attackingSeat ? [p.objectId] : assignment ? [assignment] : p.blockingIds ?? [];
+        const assignment = this.selectedBlockerPairs.filter(([id]) => id === p.objectId).map(([, target]) => target);
+        const opponents = p.attackingSeat ? [p.objectId] : assignment.length ? assignment : p.blockingIds ?? [];
         const groups = opponents.map((id) => attackers.indexOf(id) + 1).filter(Boolean);
         if (groups.length || this.activeBlockerForAssign === p.objectId) {
           slot.classList.toggle('has-block', !p.attackingSeat || !!p.blockedByIds?.length ||
-            [...this.selectedBlockerPairs.values()].includes(p.objectId));
+            this.selectedBlockerPairs.some(([, id]) => id === p.objectId));
           slot.dataset.combat = groups.map((n) => '#' + n).join(' ') || '?';
           if (groups.length) btn.setAttribute('aria-description', (p.attackingSeat ? 'Attacker ' : 'Blocks attacker ') + groups.join(', '));
           const pin = () => {
@@ -2638,7 +2638,7 @@ export class DuelScreen {
           const legalForAttacker = dec.legalBlockersByAttacker[perm.objectId];
           if (legalForAttacker?.includes(this.activeBlockerForAssign)) {
             this.combatFocus = this.activeBlockerForAssign;
-            this.selectedBlockerPairs.set(this.activeBlockerForAssign, perm.objectId);
+            this.assignBlock(this.activeBlockerForAssign, perm.objectId);
             this.activeBlockerForAssign = null;
             this.playSfx('swordClash');
             this.render();
@@ -2654,12 +2654,14 @@ export class DuelScreen {
           .map(([atkId]) => atkId);
 
         if (legalAttackersForThisBlocker.length > 0) {
-          if (this.selectedBlockerPairs.has(perm.objectId)) {
-            this.selectedBlockerPairs.delete(perm.objectId);
+          const assigned = this.selectedBlockerPairs.filter(([id]) => id === perm.objectId);
+          const limit = Math.min(legalAttackersForThisBlocker.length, dec.blockLimits?.[perm.objectId] ?? 1);
+          if (assigned.length >= limit) {
+            this.selectedBlockerPairs = this.selectedBlockerPairs.filter(([id]) => id !== perm.objectId);
             this.activeBlockerForAssign = null;
           } else if (legalAttackersForThisBlocker.length === 1) {
             this.combatFocus = perm.objectId;
-            this.selectedBlockerPairs.set(perm.objectId, legalAttackersForThisBlocker[0]);
+            this.assignBlock(perm.objectId, legalAttackersForThisBlocker[0]);
             this.activeBlockerForAssign = null;
             this.playSfx('swordClash');
           } else {
@@ -2693,6 +2695,21 @@ export class DuelScreen {
         this.mobileZoomModal.show(perm);
       }
     });
+  }
+
+  private assignBlock(blocker: ObjectId, attacker: ObjectId): void {
+    if (this.decision?.kind !== 'declare_blockers') return;
+    const limit = this.decision.blockLimits?.[blocker] ?? 1;
+    const pairs = this.selectedBlockerPairs;
+    const index = pairs.findIndex(([id, target]) => id === blocker && target === attacker);
+    if (index >= 0) {
+      pairs.splice(index, 1);
+      return;
+    }
+    if (pairs.filter(([id]) => id === blocker).length >= limit) {
+      pairs.splice(pairs.findIndex(([id]) => id === blocker), 1);
+    }
+    pairs.push([blocker, attacker]);
   }
 
   private explainInvalidBlock(attacker: ObservablePermanent, blockerId: ObjectId | null): void {
@@ -2798,7 +2815,7 @@ export class DuelScreen {
         this.showToast('Choose an attacker or tap the blocker again to deselect it.', 'warn');
         return;
       }
-      const blockers: BlockerDeclaration[] = Array.from(this.selectedBlockerPairs.entries()).map(
+      const blockers: BlockerDeclaration[] = this.selectedBlockerPairs.map(
         ([blockerId, attackerId]) => ({ blockerId, attackerId }),
       );
       void this.submitChoice({ kind: 'declare_blockers', blockers });
@@ -3933,7 +3950,7 @@ export class DuelScreen {
         this.render();
         break;
       case 'clear-blocks':
-        this.selectedBlockerPairs.clear();
+        this.selectedBlockerPairs = [];
         this.activeBlockerForAssign = null;
         this.render();
         break;
@@ -4444,7 +4461,7 @@ export class DuelScreen {
     if (intent.kind === 'block' && dec.kind === 'declare_blockers') {
       if (targetId && dec.legalBlockersByAttacker[targetId]?.includes(intent.objectId)) {
         this.combatFocus = intent.objectId;
-        this.selectedBlockerPairs.set(intent.objectId, targetId);
+        this.assignBlock(intent.objectId, targetId);
         this.activeBlockerForAssign = null;
         this.playSfx('swordClash');
         this.render();
@@ -4580,7 +4597,7 @@ export class DuelScreen {
         this.clearAttackers();
         return;
       }
-      if (!topModal && (this.activeBlockerForAssign || this.selectedBlockerPairs.size)) {
+      if (!topModal && (this.activeBlockerForAssign || this.selectedBlockerPairs.length)) {
         this.handleNamedAction(this.activeBlockerForAssign ? 'deselect-blocker' : 'clear-blocks');
         return;
       }

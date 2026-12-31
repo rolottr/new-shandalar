@@ -6,7 +6,7 @@ export function combatPrompt(
   decision: DuelDecision | null,
   combatants: ReadonlyMap<ObjectId, ObservablePermanent>,
   selected: ReadonlySet<ObjectId>,
-  pairs: ReadonlyMap<ObjectId, ObjectId>,
+  pairs: readonly [ObjectId, ObjectId][],
   activeBlocker: ObjectId | null,
   priority: string,
 ): { prompt: string; details: string } | null {
@@ -28,13 +28,13 @@ export function combatPrompt(
     const card = view.battlefield.find(p => p.objectId === id);
     return card ? escapeHtml(card.cardName) : `${escapeHtml(combatants.get(id)?.cardName ?? 'Blocker')} (gone)`;
   };
-  const last = [...pairs].at(-1);
+  const last = pairs.at(-1);
   const group = last ? attackers.findIndex(p => p.objectId === last[1]) + 1 : 0;
   let next = priority.replace('Your priority · ', '');
   if (choosing) next = selected.size ? 'Confirm attack' : 'Pick attackers';
   if (blocking) {
     next = !Object.values(own.legalBlockersByAttacker).some(ids => ids.length) ? 'No legal blockers'
-      : activeBlocker ? 'Pick attacker' : last ? `${pairs.size} assigned · #${group}` : 'You block';
+      : activeBlocker ? 'Pick attacker' : last ? `${pairs.length} assigned · #${group}` : 'You block';
   }
   const pair = blocking && last && !activeBlocker ? `${name(last[0])} → ${name(last[1])}` : '';
   const summary = choosing ? count : `${count} · ${unblocked} unblocked`;
@@ -58,7 +58,7 @@ export function combatPrompt(
     ${choosing ? `<button type="button" class="sh-bevel-btn sh-bevel-btn--combat" data-action="attack-all"
       ${selected.size === own.legalAttackerIds.length ? 'disabled' : ''}>Attack All</button>` : ''}
     ${choosing || blocking ? `<button type="button" class="sh-bevel-btn" data-action="${choosing ? 'clear-attackers' : 'clear-blocks'}"
-      ${(choosing ? selected.size : pairs.size) ? '' : 'disabled'}>Clear</button>` : ''}
+      ${(choosing ? selected.size : pairs.length) ? '' : 'disabled'}>Clear</button>` : ''}
   </div>`;
   return { prompt, details };
 }

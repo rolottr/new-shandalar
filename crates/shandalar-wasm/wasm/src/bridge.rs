@@ -1020,6 +1020,10 @@ pub fn build_decision(
                 seat: SeatId::from_player_id(player),
                 attacking_creature_ids: attackers.iter().copied().map(obj_id_str).collect(),
                 legal_blockers_by_attacker: map,
+                block_limits: candidates.iter().filter_map(|&id| {
+                    let limit = g.tail_block_capacity(id).unwrap_or(attackers.len() as u32);
+                    (limit > 1).then(|| (obj_id_str(id), limit))
+                }).collect(),
             })
         }
         Decision::Allocate { player, source, purpose: Purpose::CombatDamage, spec, .. } => {

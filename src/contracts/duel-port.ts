@@ -244,6 +244,8 @@ export type DuelDecision =
       readonly attackingCreatureIds: readonly ObjectId[];
       /** Map from attacker ObjectId to legal blocker ObjectIds for that attacker. */
       readonly legalBlockersByAttacker: Readonly<Record<ObjectId, readonly ObjectId[]>>;
+      /** Per-blocker upper bounds when more than one assignment is allowed. */
+      readonly blockLimits?: Readonly<Record<ObjectId, number>>;
     }
   | {
       readonly kind: 'divide_effect';

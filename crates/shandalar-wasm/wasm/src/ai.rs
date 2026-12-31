@@ -135,7 +135,7 @@ pub fn choose(
 
     // Random preset fast-path
     if tier == TacticalTier::Random {
-        let choice = choose_random(&decision, &mut rng);
+        let choice = legalize_attack(g, choose_random(&decision, &mut rng));
         return Ok(AiOutput {
             choice,
             should_concede: false,
@@ -153,7 +153,7 @@ pub fn choose(
         DuelDecisionDto::DeclareAttackers { seat, legal_attacker_ids, defending_seats } => {
             choose_attackers(g, *seat, legal_attacker_ids, defending_seats, tier, &mut nodes)
         }
-        DuelDecisionDto::DeclareBlockers { seat, attacking_creature_ids, legal_blockers_by_attacker } => {
+        DuelDecisionDto::DeclareBlockers { seat, attacking_creature_ids, legal_blockers_by_attacker, .. } => {
             choose_blockers(g, *seat, attacking_creature_ids, legal_blockers_by_attacker, tier, &mut nodes)
         }
         DuelDecisionDto::DivideEffect { suggested, .. } => PlayerChoiceDto::DivideEffect {
@@ -197,10 +197,24 @@ pub fn choose(
     };
 
     Ok(AiOutput {
-        choice,
+        choice: legalize_attack(g, choice),
         should_concede: concede,
         nodes_evaluated: nodes.max(1),
     })
+}
+
+// A tactical preference for holding back cannot override a compulsory attack.
+fn legalize_attack(g: &Game, choice: PlayerChoiceDto) -> PlayerChoiceDto {
+    let PlayerChoiceDto::DeclareAttackers { ref attackers } = choice else { return choice };
+    let Decision::DeclareAttackers { candidates, defenders, .. } = g.pending() else { return choice };
+    let wanted: Vec<_> = attackers.iter().filter_map(|a| {
+        Some((parse_obj_id(&a.attacker_id)?, Target::Player(a.defending_seat.to_player_id())))
+    }).collect();
+    let attackers = g.legal_attack(&candidates, &defenders, &wanted).into_iter().filter_map(|(id, target)| {
+        let Target::Player(p) = target else { return None };
+        Some(AttackerDeclarationDto { attacker_id: obj_id_str(id), defending_seat: SeatId::from_player_id(p) })
+    }).collect();
+    PlayerChoiceDto::DeclareAttackers { attackers }
 }
 
 // ---------------------------------------------------------------------------

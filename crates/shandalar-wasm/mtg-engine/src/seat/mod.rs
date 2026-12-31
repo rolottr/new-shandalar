@@ -498,6 +498,7 @@ impl Game {
                 item.targets.get(*i).is_some_and(|ts| ts.contains(&Target::Player(o.controller)))
             }
             SeatProp::ActivePlayerCtrl => o.controller == self.active,
+            SeatProp::DefenderCtrl if self.players.len() == 2 => self.combat.is_some() && o.controller != self.active,
             SeatProp::DefenderCtrl => self.defender_for(source) == Some(o.controller),
             SeatProp::EnchantedControllerCtrl => self.attached_to_or_was(source).is_some_and(|a| self.obj(a).controller == o.controller),
             SeatProp::EnchantedPlayerCtrl => self.seat.curses.get(&source) == Some(&o.controller),
