@@ -59,7 +59,10 @@ export function stackEntries(
     const type = kind === 'triggered_ability' ? 'Trigger' : kind === 'activated_ability' ? 'Activated ability'
       : cardArtLoader.getEntry(cardName)?.typeLine?.includes('Aura') ? 'Aura spell' : 'Spell';
     const number = view.stack.length - index;
-    const name = cardName + (item.xValue == null ? '' : ` (X=${item.xValue})`);
+    const source = kind !== 'spell' && view.battlefield.find(p => p.objectId === item.sourceId);
+    const duplicate = source && view.battlefield.some(p => p !== source && p.cardName === source.cardName);
+    const sourceLabel = duplicate ? ' #' + source.objectId.replace(/^obj_/, '') : '';
+    const name = cardName + sourceLabel + (item.xValue == null ? '' : ` (X=${item.xValue})`);
     const controller = item.controller === 'player' ? 'You' : 'Foe';
     const caption = `#${number} · ${controller} · ${type}${item.isCopy ? ' · Copy' : ''}`;
     return {
@@ -84,7 +87,7 @@ export function stackSummary(entries: StackEntry[]): string {
   const kind = top.type === 'Activated ability' ? 'Ability' : top.type === 'Aura spell' ? 'Aura' : top.type;
   return `<button type="button" class="sh-bevel-btn sh-stack-summary" data-open-panel="stack"
     data-stack-rail aria-haspopup="dialog" aria-label="Stack (${entries.length}), next ${escapeHtml(top.caption + ' ' + top.name)}">
-    <strong>Stack ${entries.length} / ${top.controller} ${kind}</strong>
+    <strong>Stack ${entries.length} <span>${top.controller} ${kind}</span></strong>
     <span>${escapeHtml(top.name)}</span>
   </button>`;
 }

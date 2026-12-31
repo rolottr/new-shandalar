@@ -1919,9 +1919,7 @@ export class DuelScreen {
 
   private readonly positionNotices = (): void => {
     if (this.destroyed) return;
-    const hand = this.boardShell.querySelector('.sh-opp-hand-strip')?.getBoundingClientRect();
-    const dock = this.boardShell.querySelector('.sh-zoom-dock')?.getBoundingClientRect();
-    const region = (hand && hand.height >= 40) || !dock?.width ? hand : dock;
+    const region = this.boardShell.querySelector('.sh-opp-hand-strip')?.getBoundingClientRect();
     if (region) {
       this.root.style.setProperty('--sh-toast-top', `${region.y + region.height / 2}px`);
       this.root.style.setProperty('--sh-toast-left', `${region.x + region.width / 2}px`);
@@ -4133,9 +4131,7 @@ export class DuelScreen {
       from: LocalRect,
       toX: number,
       toY: number,
-      preferSide?: 'left',
     ): { x: number; y: number } => {
-      if (preferSide === 'left') return { x: from.x - 3, y: from.cy };
       const dy = toY - from.cy;
       const dx = toX - from.cx;
       if (Math.abs(dy) >= Math.abs(dx) * 0.65) {
@@ -4225,7 +4221,7 @@ export class DuelScreen {
         if (onStack.has(tid)) continue;
         const to = resolveTargetPoint(tid);
         if (to) {
-          const start = from.cx < feltLeft ? { x: feltLeft + 2, y: from.cy } : edgePoint(from, to.x, to.y, 'bottom');
+          const start = from.cx < feltLeft ? { x: feltLeft + 2, y: from.cy } : { x: from.cx, y: from.y + from.height + 2 };
           pushCurve(start.x, start.y, to.x, to.y, 'is-stack-ribbon', 'sh-arrow-tgt', 0.12);
         }
       }
@@ -4624,7 +4620,11 @@ export class DuelScreen {
     if (tid === 'player') return this.options.playerMeta?.name ?? 'You';
     if (tid === 'opponent') return this.options.opponentMeta?.name ?? 'Opponent';
     const perm = view.battlefield.find((p) => p.objectId === tid);
-    if (perm) return permanentLabel(perm);
+    if (perm) {
+      const label = permanentLabel(perm);
+      if (label !== perm.cardName || !view.battlefield.some(p => p !== perm && p.cardName === perm.cardName)) return label;
+      return `${label} #${perm.objectId.replace(/^obj_/, '')}`;
+    }
     const stackItem = view.stack.find((s) => s.objectId === tid);
     if (stackItem) return this.stackLabel(stackItem, view);
     return this.describeTargetLabel(tid, view);
