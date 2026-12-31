@@ -104,7 +104,7 @@ module.exports = ({
       check(
         'private peek',
         await page().evaluate(
-          async () => (await port.view('opponent')).choiceCards ?? [],
+          async () => (await globalThis.port.view('opponent')).choiceCards ?? [],
         ),
         [],
       );

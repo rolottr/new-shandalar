@@ -141,7 +141,7 @@ module.exports = ({
         if (!pay && (await kind()) === 'declare_attackers') {
           check(
             'payment rejected',
-            await page().evaluate(() => trace.at(-1).result.error?.code),
+            await page().evaluate(() => globalThis.trace.at(-1).result.error?.code),
             'INSUFFICIENT_MANA',
           );
           await tap('[data-action=clear-attackers]');

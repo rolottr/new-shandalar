@@ -60,7 +60,7 @@ module.exports = ({
       check(
         'replacement decision',
         await page().evaluate(() =>
-          trace
+          globalThis.trace
             .filter(
               (t) =>
                 t.arg.kind === 'choose_cards' ||
