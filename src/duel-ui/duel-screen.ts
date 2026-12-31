@@ -1731,6 +1731,10 @@ export class DuelScreen {
     const ruleSummary = this.buildPlainRuleSummary(view, arzakonYears);
 
     const ante = wagers(view, this.options.ante);
+    const grantedAbilities = dec?.kind === 'priority' && dec.seat === 'player'
+      ? dec.legalActions.filter(a => a.kind === 'activate_ability' && a.sourceId &&
+          !view.battlefield.some(c => c.objectId === a.sourceId))
+      : [];
     const stack = stackEntries(view, item => this.describeSpellTargets(item, view),
       activeTargetReq, this.selectedTargetsByReq[this.targetRequirementIndex] ?? []);
     const targeting = isTargeting && activeTargetReq && !pileTargetCards(view, activeTargetReq);
@@ -1811,6 +1815,9 @@ export class DuelScreen {
 
         <section class="sh-tabletop" aria-label="Shandalar Duel Tabletop">
           <!-- Playmat Battlefield Grid -->
+          ${grantedAbilities.length ? `<div class="sh-granted-abilities">${grantedAbilities.map(a =>
+            `<button type="button" class="sh-bevel-btn" data-ability-action="${escapeHtml(a.actionId)}">${escapeHtml(a.description)}</button>`
+          ).join('')}</div>` : ''}
           <div class="sh-felt-arena">
             ${this.battleLogOpen ? this.renderBattleLogHtml() : ''}
             <div class="sh-felt-lanes">
@@ -2828,8 +2835,9 @@ export class DuelScreen {
       if (!current.length && !(confirmEmpty && this.confirmingEmptyTarget)) return;
       if (req && canSubmitTargets(req, current.length)) {
         this.confirmingEmptyTarget = false;
-        if (this.targetRequirementIndex + 1 < dec.requirements.length) {
-          this.targetRequirementIndex += 1;
+        const next = dec.requirements.findIndex((r, i) => i > this.targetRequirementIndex && r.maxTargets > 0);
+        if (next !== -1) {
+          this.targetRequirementIndex = next;
           this.render();
         } else {
           void this.submitChoice({
@@ -3105,6 +3113,7 @@ export class DuelScreen {
           <div class="sh-modal-backdrop">
             <div class="sh-modal stone-frame">
               <h2 class="sh-modal-title">Decision</h2>
+              ${view.choiceCards?.length ? `<ol aria-label="Library, top first">${view.choiceCards.map(c => `<li>${escapeHtml(c.cardName)}</li>`).join('')}</ol>` : ''}
               <p class="sh-modal-sub">${escapeHtml(dec.prompt)}</p>
               <div class="sh-modal-actions">
                 <button type="button" class="sh-bevel-btn" data-yesno="no">No</button>
@@ -4927,7 +4936,7 @@ function interchangeableManaAction(
   for (const land of lands) {
     if (land.controller !== 'player' || land.owner !== 'player' || land.tapped || land.isToken ||
         land.attachedToId || land.attachments.length || land.keywords.length || land.typeLine !== first.typeLine ||
-        land.regenerationShields || pending.has(land.objectId)) return;
+        land.chosenValue || land.regenerationShields || pending.has(land.objectId)) return;
     const available = actions.filter(a => a.sourceId === land.objectId);
     if (available.length !== 1 || !available[0].isManaAbility ||
         available[0].description !== `Tap ${land.cardName} for {${color}}`) return;

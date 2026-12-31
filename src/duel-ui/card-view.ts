@@ -105,7 +105,7 @@ export function isStackableBasicLand(perm: ObservablePermanent): boolean {
     ['plains', 'island', 'swamp', 'mountain', 'forest'].includes(perm.cardName.toLowerCase());
   if (!isBasic) return false;
   if (perm.attachments.length > 0) return false;
-  if (Object.keys(perm.counters).length > 0) return false;
+  if (perm.chosenValue || Object.keys(perm.counters).length > 0) return false;
   if (perm.power !== null || perm.toughness !== null) return false;
   return true;
 }
@@ -534,6 +534,9 @@ export function createPermanentElement(
 
   // Only show counter/regen chips when non-zero (zero clutter on clean cards!)
   const counterParts: string[] = [];
+  if (perm.chosenValue) {
+    counterParts.push(`<span class="sh-counter-tag" title="Chosen value">${escapeHtml(perm.chosenValue)}</span>`);
+  }
   for (const [cType, count] of Object.entries(perm.counters)) {
     if (count === 0) continue;
     const shortType = cType === '+1/+1' || cType === '-1/-1' ? cType : cType.slice(0, 3);
@@ -922,6 +925,7 @@ export function formatLivePermanentStatus(
   if (perm.attackingSeat) parts.push('Attacking');
   if (perm.blockingIds?.length) parts.push('Blocking');
   if (perm.summoningSick && perm.power !== null) parts.push('Summoning Sickness');
+  if (perm.chosenValue) parts.push(`Chosen ${perm.chosenValue}`);
   if (perm.regenerationShields > 0) parts.push(`Regen ×${perm.regenerationShields}`);
   for (const [ct, n] of Object.entries(perm.counters)) {
     if (n !== 0) parts.push(`${ct} ×${n}`);

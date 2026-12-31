@@ -812,6 +812,15 @@
   touch-action: pan-x;
 }
 
+.sh-granted-abilities {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-height: 25%;
+  overflow: auto;
+}
+
 /* Subtle 1997 bronze playmat drop zone highlight when dragging a card up from hand */
 .sh-duel-root.is-playmat-drop-ready .sh-felt-arena {
   box-shadow: inset 0 0 0 2px rgba(216, 178, 92, 0.45);

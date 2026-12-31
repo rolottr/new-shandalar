@@ -277,6 +277,14 @@ pub fn observable_permanent(g: &Game, id: ObjectId, viewer: PlayerId) -> Observa
         attached_to_id: o.attached_to.map(obj_id_str),
         attachments,
         regeneration_shields: o.regen_shields,
+        chosen_value: g.memory(id).and_then(|memory| match c.name.as_str() {
+            "Aswan Jaguar" => memory.chosen_types.first().cloned(),
+            "Gem Bazaar" | "Rainbow Knights" => memory.chosen_colors.first().map(|color| match color {
+                Color::W => "White", Color::U => "Blue", Color::B => "Black",
+                Color::R => "Red", Color::G => "Green",
+            }.to_string()),
+            _ => None,
+        }),
         attacking_seat,
         blocking_ids,
         blocked_by_ids,
@@ -442,6 +450,10 @@ pub fn build_view(
                 if matches!(purpose, Purpose::Search) {
                     choice_cards.sort_by(|a, b| (&a.card_name, &a.object_id).cmp(&(&b.card_name, &b.object_id)));
                 }
+            }
+            Decision::PickOptions { source: Some(source), .. } if g.chars(*source).name == "Visions" => {
+                choice_cards.extend(g.peek_subjects().iter().copied()
+                    .filter(|&id| g.knows(viewer, id)).map(|id| observable_card(g, id)));
             }
             Decision::Arrange { cards, .. } => {
                 choice_cards.extend(cards.iter().map(|&id| observable_card(g, id)));
@@ -899,7 +911,14 @@ pub fn build_priority_options(g: &Game, player: PlayerId) -> Vec<LegalActionOpti
                         source_id: Some(obj_id_str(*source)),
                         card_name: Some(name.clone()),
                         ability_index: Some(*index),
-                        description: format!("Activate {name} (ability #{})", index + 1),
+                        description: match (name.as_str(), *index) {
+                            ("Guardian Angel", _) => "Guardian Angel — Pay {1} to prevent 1 damage".into(),
+                            ("Mishra's Factory", 0) => "Become a 2/2 Assembly-Worker".into(),
+                            ("Mishra's Factory", 1) => "Give an Assembly-Worker +1/+1".into(),
+                            ("Strip Mine", _) => "Sacrifice Strip Mine to destroy a land".into(),
+                            (_, 0) if name.ends_with(" Mana Battery") => "Pay {2} and tap to add a charge counter".into(),
+                            _ => format!("Activate {name} (ability #{})", index + 1),
+                        },
                         is_mana_ability: Some(false),
                     });
                 }
@@ -922,7 +941,9 @@ pub fn build_priority_options(g: &Game, player: PlayerId) -> Vec<LegalActionOpti
                         .collect();
                     colors.sort();
                     colors.dedup();
-                    let desc = if colors.len() > 1 {
+                    let desc = if name == "Channel" && g.obj(*source).zone == Zone::Command {
+                        "Channel — Pay 1 life for {C}".to_string()
+                    } else if colors.len() > 1 {
                         let list: Vec<String> = colors.iter().map(|c| format!("{{{c:?}}}")).collect();
                         format!("Tap {name} for {}", list.join(" / "))
                     } else if let Some(c) = color {
@@ -1147,6 +1168,7 @@ pub fn build_decision(
                     format!("{src_name} · Draw two extra cards? Then choose two drawn this turn. For each, pay 4 life or put it back on top of your library.")
                 } else {
                     match src_name.as_str() {
+                        "Visions" => "Visions · Shuffle the library?".into(),
                         "Rebirth" => "Ante your top card to set your life total to 20?".into(),
                         "Bronze Tablet" | "Tempest Efreet" => format!("{src_name}: Pay 10 life to prevent the exchange?"),
                         _ => format!("{src_name}: Accept optional effect?"),
@@ -1184,6 +1206,22 @@ pub fn build_decision(
                         Purpose::TapOrUntap => if i == 0 { "Tap" } else { "Untap" }.into(),
                         Purpose::CoinCall => if i == 0 { "Heads" } else { "Tails" }.into(),
                         Purpose::CoinKeep => if i == 0 { "Keep win" } else { "Keep loss" }.into(),
+                        Purpose::ChoosePile => {
+                            let side = if i == 0 { "Left" } else { "Right" };
+                            let cards = g.pile_question().and_then(|p| p.get(i))
+                                .map(|pile| pile.iter().map(|&id| g.chars(id).name.clone()).collect::<Vec<_>>().join(", "))
+                                .unwrap_or_default();
+                            format!("{side} — {}", if cards.is_empty() { "empty" } else { &cards })
+                        }
+                        Purpose::ChooseEffect => {
+                            let labels: &[&str] = match src_name.as_str() {
+                                "Erosion" => &["Pay {1}", "Pay 1 life"],
+                                "Primal Clay" => &["3/3", "2/2 flying", "1/6 Wall with defender"],
+                                "Urza's Avenger" => &["Banding", "Flying", "First strike", "Trample"],
+                                _ => &[],
+                            };
+                            labels.get(i).map(|s| s.to_string()).unwrap_or_else(|| format_opt(g, o))
+                        }
                         _ => format_opt(g, o),
                     },
                 })
@@ -1407,7 +1445,17 @@ fn build_cast_or_act_stage(
                 .into_iter()
                 .map(|m| ModalOptionDto {
                     mode_index: m,
-                    label: format!("{src_name} — Mode {}", m + 1),
+                    label: match (src_name.as_str(), m) {
+                        ("Alabaster Potion", 0) => "Gain X life".into(),
+                        ("Alabaster Potion", 1) => "Prevent X damage".into(),
+                        ("Healing Salve", 0) => "Gain 3 life".into(),
+                        ("Healing Salve", 1) => "Prevent 3 damage".into(),
+                        ("Blue Elemental Blast", 0) => "Counter a red spell".into(),
+                        ("Blue Elemental Blast", 1) => "Destroy a red permanent".into(),
+                        ("Red Elemental Blast", 0) => "Counter a blue spell".into(),
+                        ("Red Elemental Blast", 1) => "Destroy a blue permanent".into(),
+                        _ => format!("{src_name} — Mode {}", m + 1),
+                    },
                 })
                 .collect();
             DuelDecisionDto::ChooseMode {
@@ -1547,7 +1595,13 @@ pub fn next_interaction_stage(g: &Game, player: PlayerId, candidates: &mut Vec<A
     }
 
     // Even a forced target deserves a preview before spending resources.
-    if candidates.iter().filter_map(choices_of).any(|c| !c.targets.is_empty()) {
+    // Random targets and targets chosen by an opponent are filled in by
+    // the engine. A zero-capacity placeholder has no user choice.
+    let has_targets = candidates.iter().filter_map(choices_of).any(|c| c.targets.iter().any(|slot| !slot.is_empty()));
+    let fireball = candidates.iter().any(|a| {
+        matches!(a, Action::Cast { card, choices } if !choices.targets.is_empty() && g.obj(*card).def.name == "Fireball")
+    });
+    if has_targets || fireball {
         return Some(InteractionStage::ChooseTargets);
     }
 

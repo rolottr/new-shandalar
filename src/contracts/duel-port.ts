@@ -448,6 +448,7 @@ export interface ObservablePermanent extends ObservableCard {
   readonly attachedToId: ObjectId | null;
   readonly attachments: readonly ObjectId[];
   readonly regenerationShields: number;
+  readonly chosenValue?: string;
   readonly attackingSeat?: SeatId;
   readonly blockingIds?: readonly ObjectId[];
   readonly blockedByIds?: readonly ObjectId[];

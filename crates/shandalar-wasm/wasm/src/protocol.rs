@@ -855,6 +855,8 @@ pub struct ObservablePermanentDto {
     pub attachments: Vec<ObjectIdStr>,
     pub regeneration_shields: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub attacking_seat: Option<SeatId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocking_ids: Option<Vec<ObjectIdStr>>,
