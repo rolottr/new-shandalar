@@ -61,6 +61,10 @@ import {
   type WorldMapData,
 } from './worldgen.ts';
 
+const TOUCH_DRAG_START = 14;
+const TOUCH_DEAD_ZONE = 8;
+const TOUCH_FULL_SPEED = 28;
+
 export interface OverworldScreenCallbacks {
   onEnterTown: (townId: string) => void;
   onEnterDungeon: (dungeonId: string) => void;
@@ -328,6 +332,10 @@ export class OverworldScreen {
       this.map,
       this.state,
       {
+        onPauseChange: paused => {
+          if (paused) this.clearPointers();
+          else this.startTravel();
+        },
         onEnterTown: (townId) => this.callbacks.onEnterTown(townId),
         onEnterDungeon: (siteId) => this.callbacks.onEnterDungeon(siteId),
         onEncounter: (enc) => this.openEncounterDialog(enc),
@@ -361,9 +369,8 @@ export class OverworldScreen {
     this.boundKeyUp = (e) => this.handleKeyUp(e);
     this.boundBlur = () => {
       this.sim.clearInputs();
-      this.activePointers.clear();
-      this.pointerDownPos = null;
-      this.isTouchDragMoving = false;
+      this.sim.cancelWalkPath();
+      this.clearPointers();
       this.lastFrameMs = performance.now();
     };
   }
@@ -754,6 +761,17 @@ export class OverworldScreen {
   // Event Binding
   // ---------------------------------------------------------------------------
 
+  private clearPointers(): void {
+    this.activePointers.clear();
+    this.pointerDownPos = null;
+    this.isTouchDragMoving = false;
+  }
+
+  private startTravel(): void {
+    // Keep the first frame responsive without applying a previous stall to a new command.
+    this.lastFrameMs = Math.max(this.lastFrameMs, performance.now() - 1000 / 60);
+  }
+
   private bindDomEvents(): void {
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
@@ -802,10 +820,11 @@ export class OverworldScreen {
       this.mapHostEl.setPointerCapture(e.pointerId);
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      if (this.activePointers.size === 2) {
+      if (this.activePointers.size >= 2) {
         const pts = Array.from(this.activePointers.values());
         this.pinchStartDist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
         this.pinchStartZoom = this.renderer?.targetZoom ?? 0.6;
+        this.pointerDownPos = null;
         this.isTouchDragMoving = false;
         this.sim.setTouchAnalog(0, 0);
         return;
@@ -831,15 +850,23 @@ export class OverworldScreen {
         return;
       }
 
-      if (e.pointerType === 'touch' && this.pointerDownPos && this.activePointers.size === 1) {
+      if (e.pointerType === 'touch' && this.pointerDownPos && this.activePointers.size === 1 &&
+          this.activePointers.has(e.pointerId) && !this.renderer?.getTargetingMode()) {
         const dx = e.clientX - this.pointerDownPos.x;
         const dy = e.clientY - this.pointerDownPos.y;
-        if (Math.hypot(dx, dy) > 24) {
+        const distance = Math.hypot(dx, dy);
+        if (!this.isTouchDragMoving && distance > TOUCH_DRAG_START) {
           this.isTouchDragMoving = true;
+          this.sim.cancelWalkPath();
           this.sim.setPaused(false);
-          this.sim.setTouchAnalog(dx / 55, dy / 55);
-          return;
+          this.startTravel();
         }
+        if (this.isTouchDragMoving) {
+          const gain = Math.max(0, distance - TOUCH_DEAD_ZONE) / (TOUCH_FULL_SPEED - TOUCH_DEAD_ZONE);
+          const scale = Math.min(1, gain) / Math.max(1, distance);
+          this.sim.setTouchAnalog(dx * scale, dy * scale);
+        }
+        return;
       }
 
       if (e.pointerType === 'mouse' && this.renderer) {
@@ -869,9 +896,10 @@ export class OverworldScreen {
 
       if (wasSingle && this.pointerDownPos && !this.activeEncounter) {
         const moveDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-        if (moveDist <= 24 && this.renderer) {
+        if (moveDist <= (e.pointerType === 'touch' ? TOUCH_DRAG_START : 24) && this.renderer) {
           const worldPt = this.renderer.screenToWorld(e.clientX, e.clientY);
           if (worldPt) {
+            this.startTravel();
             this.handleMapClick(worldPt.x, worldPt.y);
           }
         }
@@ -881,6 +909,7 @@ export class OverworldScreen {
 
     this.mapHostEl.addEventListener('pointerup', handlePointerEnd);
     this.mapHostEl.addEventListener('pointercancel', handlePointerEnd);
+    this.mapHostEl.addEventListener('lostpointercapture', handlePointerEnd);
     this.mapHostEl.addEventListener('pointerleave', () => {
       this.sim.clearHoverPreview();
       this.renderer?.setHoverWorldPos(null);
@@ -912,6 +941,7 @@ export class OverworldScreen {
 
       const lmId = this.renderer?.pickLandmarkAt(wx, wy, 90) ?? null;
       const dest = lmId ? this.findLandmarkCoords(lmId) : { x: wx, y: wy };
+      this.startTravel();
       this.sim.commandWalkTo(dest.x, dest.y, lmId);
       if (closeModalOnClick) this.statusOverlayEl.hidden = true;
     });
@@ -981,12 +1011,17 @@ export class OverworldScreen {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       if (e.code.startsWith('Arrow')) e.preventDefault();
       const wasPaused = this.sim.paused;
+      this.startTravel();
       this.sim.setKeyState(e.code, true);
       if (wasPaused) this.refreshHud();
     }
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
+    if (this.sim.isKeyDown(e.code) && !document.hidden && !this.sim.paused) {
+      // Account for a short press that ended between animation frames.
+      this.advanceSimulation(e.timeStamp);
+    }
     this.sim.setKeyState(e.code, false);
   }
 
@@ -1710,12 +1745,20 @@ export class OverworldScreen {
   // Main Loop, HUD Refresh & Parchment Minimap
   // ---------------------------------------------------------------------------
 
+  private advanceSimulation(nowMs: number): void {
+    if (nowMs <= this.lastFrameMs) return;
+    const elapsed = (nowMs - this.lastFrameMs) / 1000;
+    this.lastFrameMs = nowMs;
+    if (!document.hidden && !this.root.inert && !this.activeEncounter &&
+        this.statusOverlayEl.hidden && this.questsOverlayEl.hidden) {
+      this.sim.update(elapsed);
+    }
+  }
+
   private tick(nowMs: number): void {
     if (this.destroyed) return;
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
-    this.lastFrameMs = nowMs;
-
-    if (!document.hidden) this.sim.update(dtSec);
+    this.advanceSimulation(nowMs);
     this.renderer?.renderFrame(dtSec);
 
     this.hudRefreshAccum += dtSec;

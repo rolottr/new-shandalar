@@ -1718,8 +1718,9 @@ export class OverworldRenderer {
     this.lastY = world.playerY;
     const distance = Math.hypot(dx, dy) * ISO_SCALE / this.playerSprite.scale.x;
     const lastPhase = this.playerStep.phase;
-    this.playerStep.advance(distance, dt);
-    if (distance > 0.01 && distance < heroStride) this.playerDir8 = vectorToDir8(dx, dy);
+    // Boosted travel can cover a whole stride between renders without teleporting.
+    this.playerStep.advance(distance, dt, this.sim.isMoving);
+    if (distance > 0.01 && (this.sim.isMoving || distance < heroStride)) this.playerDir8 = vectorToDir8(dx, dy);
     // Crossings, rather than equal frame numbers, survive dropped frames.
     const phase = this.playerStep.phase;
     if (this.motion.matches || distance >= heroStride) this.steps.length = 0;

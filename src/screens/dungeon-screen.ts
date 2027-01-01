@@ -31,6 +31,7 @@ import { Footing, heroHeight, heroStride, poseStrip } from '../cast/motion';
 import { castUrl, drawActor, drawGuardian, drawGuildlord } from '../cast/atlas.ts';
 import { namedOpponents } from '../cast/opponents.ts';
 import { campaignStore } from '../state/index.ts';
+import { advanceTravel } from '../state/travel-time.ts';
 import {
   DUNGEON_PLAYER_RADIUS,
   buildDungeonMap,
@@ -1263,12 +1264,23 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         rafId = 0;
         return;
       }
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
-      lastFrameMs = now;
+      const dt = (now - lastFrameMs) / 1000;
+      lastFrameMs = Math.max(lastFrameMs, now);
       const wasWalking = isWalking;
-      stepSimulation(dt);
-      if (isWalking || wasWalking) drawCanvas();
+      let moved = false;
+      if (document.hidden || revealedVaultCards || props.container.inert ||
+          props.container.querySelector('.s97-modal-backdrop--inspector')) {
+        onWindowBlur();
+      } else {
+        advanceTravel(dt, 1, seconds => {
+          stepSimulation(seconds);
+          moved ||= isWalking;
+          return !destroyed && hasActiveMotion();
+        });
+      }
+      if (destroyed) return;
       if (hasActiveMotion()) {
+        if (moved || wasWalking) drawCanvas();
         rafId = window.requestAnimationFrame(tick);
       } else {
         isWalking = false;
@@ -1850,10 +1862,14 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
 
   const onWindowBlur = () => {
     keysDown.clear();
+    walkPath = [];
+    walkPathIdx = 0;
+    pathGoalKey = null;
+    lastFrameMs = performance.now();
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (destroyed) return;
+    if (destroyed || document.hidden || props.container.inert) return;
     if (props.container.querySelector('.s97-modal-backdrop--inspector')) return;
     if (revealedVaultCards) {
       if (e.key === 'Escape' || e.key === 'Enter') {
@@ -1917,6 +1933,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onWindowBlur);
   window.addEventListener('resize', onResize);
   render();
 
@@ -1947,6 +1964,7 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onWindowBlur);
       window.removeEventListener('resize', onResize);
       activeInspectorClose?.();
       activeInspectorClose = null;

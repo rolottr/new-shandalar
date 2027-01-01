@@ -14,8 +14,8 @@ export class Footing {
   rest = 1;
   constructor(readonly stride: number, readonly seed = 0) {}
 
-  advance(travel: number, seconds: number) {
-    if (travel > 0.001 && travel < this.stride) {
+  advance(travel: number, seconds: number, continuous = false) {
+    if (travel > 0.001 && (continuous || travel < this.stride)) {
       this.phase = (this.phase + travel / this.stride) % 1;
       this.rest = 0;
     } else {

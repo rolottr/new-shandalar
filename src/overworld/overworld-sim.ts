@@ -19,6 +19,7 @@ import type {
   WorldMagicId,
 } from '../contracts/content.ts';
 import { reconcileQuests } from '../state/quests.ts';
+import { advanceTravel } from '../state/travel-time.ts';
 import { DIFFICULTY_CONFIGS } from '../contracts/content.ts';
 import { ALL_ENEMIES, getArzakonForDifficulty } from '../content/enemies.ts';
 import {
@@ -66,6 +67,7 @@ export interface OverworldVfxEvent {
 }
 
 export interface OverworldSimCallbacks {
+  onPauseChange?: (paused: boolean) => void;
   onEnterTown: (townId: string) => void;
   onEnterDungeon: (siteId: string) => void;
   onEncounter: (encounter: OverworldEncounter) => void;
@@ -219,7 +221,6 @@ export class OverworldSimulation {
 
   // Input state
   private keysDown = new Set<string>();
-  private resumeKey: string | null = null;
   private touchAnalog: Vec2 = { x: 0, y: 0 };
 
   // Active & preview paths
@@ -252,8 +253,8 @@ export class OverworldSimulation {
   ) {
     this.map = map;
     this.state = state;
-    if (state.pausedOnExit) this.pauseOnExit();
     this.callbacks = callbacks;
+    if (state.pausedOnExit) this.pauseOnExit();
     this.audio = options?.audio;
     this.rng = options?.encounterRng ?? createSeededRng((state.seed ^ 0xa5a51234) + state.day * 97);
 
@@ -404,14 +405,15 @@ export class OverworldSimulation {
     return threats;
   }
 
+  isKeyDown(code: string): boolean {
+    return this.keysDown.has(code.toLowerCase());
+  }
+
   setKeyState(code: string, down: boolean): void {
     const k = code.toLowerCase();
     if (down) {
-      if (this.paused) {
-        this.setPaused(false);
-        // Keep even a quick tap that ends before the next animation frame.
-        this.resumeKey = k;
-      }
+      if (this.paused) this.setPaused(false);
+      this.cancelWalkPath();
       this.keysDown.add(k);
     } else {
       this.keysDown.delete(k);
@@ -420,7 +422,6 @@ export class OverworldSimulation {
 
   clearInputs(): void {
     this.keysDown.clear();
-    this.resumeKey = null;
     this.touchAnalog = { x: 0, y: 0 };
   }
 
@@ -467,6 +468,7 @@ export class OverworldSimulation {
   }
 
   setPaused(paused: boolean): void {
+    if (paused || this.paused) this.callbacks.onPauseChange?.(paused);
     this.paused = paused;
     if (!paused && this.state.pausedOnExit) {
       this.beginHeadStart();
@@ -875,8 +877,14 @@ export class OverworldSimulation {
     }
   }
 
-  /** Main 60 FPS simulation tick. `dtSec` is clamped real elapsed seconds. */
   update(dtSec: number): void {
+    advanceTravel(dtSec, this.state.speedMultiplier, dt => {
+      this.step(dt);
+      return !this.paused;
+    });
+  }
+
+  private step(dt: number): void {
     const world = this.state.world;
     if (!world || this.paused) {
       this.vx = 0;
@@ -885,7 +893,6 @@ export class OverworldSimulation {
       return;
     }
 
-    const dt = Math.min(0.05, Math.max(0, dtSec));
     const simDt = dt * this.state.speedMultiplier;
     if (this.gateStart) {
       const gate = this.gateStart;
@@ -901,12 +908,11 @@ export class OverworldSimulation {
     // 1. Resolve analog keyboard / touch joystick input
     let inputX = this.touchAnalog.x;
     let inputY = this.touchAnalog.y;
-    const pressed = (key: string) => this.keysDown.has(key) || this.resumeKey === key;
+    const pressed = (key: string) => this.keysDown.has(key);
     if (pressed('keyw') || pressed('arrowup')) inputY -= 1;
     if (pressed('keys') || pressed('arrowdown')) inputY += 1;
     if (pressed('keya') || pressed('arrowleft')) inputX -= 1;
     if (pressed('keyd') || pressed('arrowright')) inputX += 1;
-    this.resumeKey = null;
 
     const inputMag = Math.hypot(inputX, inputY);
     const curTx = Math.max(0, Math.min(this.map.width - 1, Math.floor(world.playerX / TILE_SIZE)));
@@ -916,7 +922,7 @@ export class OverworldSimulation {
 
     let moveDirX = 0;
     let moveDirY = 0;
-    let stepDist = BASE_WALK_SPEED_PX * tileMult * simDt;
+    const stepDist = BASE_WALK_SPEED_PX * tileMult * simDt;
 
     if (inputMag > 0.08) {
       // Analog overrides click-to-walk cleanly
@@ -928,14 +934,19 @@ export class OverworldSimulation {
       const dx = wp.x - world.playerX;
       const dy = wp.y - world.playerY;
       const dist = Math.hypot(dx, dy);
-      if (dist <= Math.max(10, stepDist * 1.1)) {
+      if (dist <= Math.max(10, stepDist)) {
         // Snap onto waypoint and advance
         const snapped = moveWithCircleSlide(this.map, world.playerX, world.playerY, dx, dy, 15);
         world.playerX = snapped.x;
         world.playerY = snapped.y;
-        this.activeWaypointIdx++;
-        if (this.activeWaypointIdx >= this.activePath.waypoints.length) {
-          this.handlePathArrival();
+        if (Math.hypot(wp.x - snapped.x, wp.y - snapped.y) > 0.001) {
+          this.cancelWalkPath();
+        } else {
+          this.activeWaypointIdx++;
+          if (this.activeWaypointIdx >= this.activePath.waypoints.length) {
+            this.handlePathArrival();
+            if (this.paused) return;
+          }
         }
       } else {
         moveDirX = dx / dist;
@@ -960,9 +971,11 @@ export class OverworldSimulation {
       this.vy = (nextPos.y - prevY) / Math.max(dt, 1e-4);
       this.facingX = moveDirX;
       this.facingY = moveDirY;
-      this.isMoving = Math.hypot(nextPos.x - prevX, nextPos.y - prevY) > 0.1;
+      const moved = Math.hypot(nextPos.x - prevX, nextPos.y - prevY);
+      this.isMoving = moved > 0.1;
+      if (this.activePath && moved < 0.001) this.cancelWalkPath();
 
-      this.footstepAccum += Math.hypot(nextPos.x - prevX, nextPos.y - prevY);
+      this.footstepAccum += moved;
       if (this.footstepAccum >= 52) {
         this.footstepAccum = 0;
         this.audio?.playSfx('footstep');
@@ -1014,7 +1027,7 @@ export class OverworldSimulation {
     } else {
       this.state.food = Math.max(0, this.state.food - dtDays * BASE_FOOD_PER_DAY);
       if (this.state.food <= 0) {
-        this.paused = true;
+        this.setPaused(true);
         this.callbacks.onStateMutated?.();
         this.callbacks.onGameOver('starved');
         return;
@@ -1135,7 +1148,7 @@ export class OverworldSimulation {
     reconcileQuests(this.state);
 
     // Auto-pause + dramatic horn/voice alert on siege start!
-    this.paused = true;
+    this.setPaused(true);
     this.audio?.playSfx('siegeHorn');
     this.audio?.playVoice('siege');
     this.callbacks.onVfx?.({
@@ -1202,7 +1215,7 @@ export class OverworldSimulation {
           this.callbacks.onStateMutated?.();
 
           if (taps >= limit) {
-            this.paused = true;
+            this.setPaused(true);
             this.callbacks.onGameOver('dominion');
             return true;
           }
@@ -1251,7 +1264,7 @@ export class OverworldSimulation {
           // Auto-pause briefly on first detection of a chasing predator so player can react!
           if (!this.chasedNotifiedIds.has(ent.entityId)) {
             this.chasedNotifiedIds.add(ent.entityId);
-            this.paused = true;
+            this.setPaused(true);
             this.callbacks.onToast?.(
               `${arch.name} spotted you and gives chase! Tap or move to evade/engage.`,
               'warn',
@@ -1316,9 +1329,8 @@ export class OverworldSimulation {
 
   private triggerEnemyEncounter(entity: OverworldEnemyEntity): void {
     const world = this.state.world;
-    this.paused = true;
+    this.setPaused(true);
     this.cancelWalkPath();
-    this.clearInputs();
 
     const arch = this.getEnemyArchetype(entity.archetypeId);
     const siegeTown =
@@ -1442,7 +1454,7 @@ export class OverworldSimulation {
       return;
     }
     if (landmarkId === 'sanctum-arzakon' && world.arzakonSanctumUnlocked) {
-      this.paused = true;
+      this.setPaused(true);
       this.cancelWalkPath();
       const arzakonArch =
         getArzakonForDifficulty(this.state.difficulty) ??
@@ -1484,9 +1496,8 @@ export class OverworldSimulation {
           return;
         }
       }
-      this.paused = true;
+      this.setPaused(true);
       this.cancelWalkPath();
-      this.clearInputs();
       this.enterCooldownSec = 1.0;
       this.lastExitedLandmarkId = town.id;
       this.callbacks.onEnterTown(town.id);
@@ -1500,7 +1511,7 @@ export class OverworldSimulation {
         return;
       }
       if (site.kind === 'lair') {
-        this.paused = true;
+        this.setPaused(true);
         this.cancelWalkPath();
         const nonBoss = this.enemyList.filter((e) => !e.isBoss && !e.isGuildlord && !e.isArzakon);
         const matches = nonBoss.filter((e) => e.colors.includes(site.color));
@@ -1534,9 +1545,8 @@ export class OverworldSimulation {
       }
 
       // Dungeon or Elemental Castle
-      this.paused = true;
+      this.setPaused(true);
       this.cancelWalkPath();
-      this.clearInputs();
       this.enterCooldownSec = 1.0;
       this.lastExitedLandmarkId = site.id;
       this.callbacks.onEnterDungeon(site.id);
