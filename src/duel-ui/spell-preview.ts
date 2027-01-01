@@ -1,27 +1,37 @@
+import { cardArtLoader, mountCardFace, type CardFaceHandle } from '../cards';
 import { DUEL_SPEEDS, type DuelSpeedMode } from './pacing';
+import type { LocalRect } from './duel-vfx';
 
 interface SpellNotice {
   cardName: string;
   description: string;
-  targets: string;
-  targetIds: readonly string[];
+  targets: readonly { id: string; label: string }[];
   speed: DuelSpeedMode;
 }
 
 export class SpellPreview {
   private queue: SpellNotice[] = [];
-  private showing = false;
+  private face?: CardFaceHandle;
   private timer?: number;
   private expiresAt = 0;
   private remainingMs = 0;
   private readonly element = document.createElement('button');
+  private readonly art = document.createElement('span');
+  private readonly heading = document.createElement('strong');
+  private readonly caption = document.createElement('span');
+  private readonly rules = document.createElement('span');
 
   constructor(
     private readonly inspect: (name: string) => void,
     private readonly onFinished: () => void,
+    private readonly redraw: () => void,
   ) {
     this.element.type = 'button';
-    this.element.className = 'sh-spell-preview sh-bevel-btn';
+    this.element.className = 'sh-spell-preview';
+    this.art.className = 'sh-preview-art';
+    this.caption.className = 'sh-preview-caption';
+    this.rules.className = 'sh-preview-rules';
+    this.element.append(this.heading, this.art, this.caption, this.rules);
     this.element.setAttribute('aria-live', 'polite');
     this.element.addEventListener('click', () => {
       if (this.queue[0]) this.inspect(this.queue[0].cardName);
@@ -36,52 +46,117 @@ export class SpellPreview {
     this.queue.push(notice);
   }
 
-  attach(status: HTMLElement): void {
+  attach(arena: HTMLElement): void {
     if (!this.active) return;
-    status.append(this.element);
-    if (!this.showing) this.showNext();
-    else this.markTargets();
+    arena.append(this.element);
+    if (!this.face) this.showNext();
   }
 
-  private markTargets(): void {
-    const table = this.element.closest('.sh-1997-layout');
-    if (!table) return;
-    const ids = this.queue[0]?.targetIds ?? [];
-    for (const el of table.querySelectorAll<HTMLElement>('[data-object-id], [data-seat-target]')) {
-      const id = el.dataset.objectId ?? el.dataset.seatTarget;
-      el.classList.toggle('sh-preview-target', !!id && ids.includes(id));
-    }
+  origin(root: DOMRect): LocalRect | null {
+    if (!this.face) return null;
+    const r = this.art.getBoundingClientRect();
+    const x = r.left - root.left;
+    const y = r.top - root.top;
+    return { x, y, width: r.width, height: r.height, cx: x + r.width / 2, cy: y + r.height / 2 };
   }
 
   private showNext(): void {
-    this.markTargets();
+    this.face?.dispose();
+    this.face = undefined;
+    this.clearTargets();
     const current = this.queue[0];
     if (!current) {
       this.element.remove();
       this.onFinished();
       return;
     }
-    const { description, targets, speed } = current;
-    this.showing = true;
-    this.element.textContent = description + (targets ? ' → ' + targets : '');
-    // Let the scroll cues reserve space before measuring the target's lane.
+    const { cardName, description, targets, speed } = current;
+    const entry = cardArtLoader.getEntry(cardName);
+    this.heading.textContent = 'Foe casts ' + description;
+    this.caption.textContent = targets.map(target => target.label).join(', ');
+    this.rules.textContent = cardArtLoader.getOracleText(cardName) ?? '';
+    this.element.dataset.cardName = cardName;
+    this.face = mountCardFace(this.art, {
+      cardName, typeLine: entry?.typeLine, manaCost: entry?.manaCost, colors: entry?.colors,
+      oracleText: cardArtLoader.getOracleText(cardName), power: entry?.power, toughness: entry?.toughness,
+    }, 'inspect');
     requestAnimationFrame(() => {
-      if (this.queue[0] === current) this.revealTargets();
+      if (this.queue[0] !== current) return;
+      this.revealTargets();
+      this.redraw();
     });
     this.remainingMs = DUEL_SPEEDS[speed].previewMs;
     this.setPaused(false);
   }
 
+  private targetElement(id: string): HTMLElement | null {
+    const table = this.element.closest('.sh-1997-layout');
+    if (!table) return null;
+    const key = CSS.escape(id);
+    const nodes = table.querySelectorAll<HTMLElement>(
+      `.sh-portrait-btn[data-seat-target="${key}"], [data-object-id="${key}"]`);
+    for (const node of nodes) {
+      if (node.offsetWidth) return node;
+      const pile = node.closest('.sh-land-pile, .sh-enchanted');
+      const trigger = pile?.querySelector<HTMLElement>('.sh-land-card, .sh-aura-more');
+      if (trigger?.offsetWidth) return trigger;
+    }
+    return null;
+  }
+
   revealTargets(): void {
-    const arena = this.element.closest('.sh-1997-layout');
-    if (!arena || !this.active) return;
-    for (const target of arena.querySelectorAll('.sh-seat-board .sh-preview-target')) {
-      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    for (const { id } of this.queue[0]?.targets ?? []) {
+      const node = this.targetElement(id);
+      if (node?.closest('.sh-seat-board, .sh-stack-cascade')) {
+        node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
   }
 
+  private clearTargets(): void {
+    const table = this.element.closest('.sh-1997-layout');
+    table?.querySelectorAll('.sh-preview-target').forEach(el => el.classList.remove('sh-preview-target'));
+    table?.querySelectorAll('.sh-preview-ref').forEach(el => el.remove());
+  }
+
+  arrows(root: DOMRect): string {
+    const strip = this.element.parentElement?.querySelector('.sh-opp-hand-strip');
+    const source = this.origin(root);
+    if (!strip || !source) return '';
+    this.clearTargets();
+    const destinations = (this.queue[0]?.targets ?? []).map(({ id, label }) => {
+      let node = this.targetElement(id);
+      const rect = node?.getBoundingClientRect();
+      const clip = node?.closest('.sh-seat-board, .sh-stack-cascade')?.getBoundingClientRect();
+      // A phone has no cascade. Give each hidden stack entry or offscreen
+      // object its own named endpoint, never the unrelated top spell.
+      if (!node || (rect && clip && (rect.left + rect.width / 2 < clip.left || rect.left + rect.width / 2 > clip.right ||
+          rect.top + rect.height / 2 < clip.top || rect.top + rect.height / 2 > clip.bottom))) {
+        node = document.createElement('span');
+        node.className = 'sh-preview-ref';
+        node.textContent = label;
+        strip.prepend(node);
+      }
+      node.classList.add('sh-preview-target');
+      return node;
+    });
+    return destinations.map(node => {
+      const to = node.getBoundingClientRect();
+      const { x, cy: y } = source;
+      const tx = to.left + to.width / 2 - root.left;
+      const ty = to.top + to.height / 2 - root.top;
+      // Enter a row from the gap between seats, so adjacent targets don't
+      // hide one another's arrowheads in a short landscape viewport.
+      const vertical = Math.abs(y - ty) > to.height / 2 + 10 && !node.closest('.sh-stack-cascade');
+      const endX = vertical ? tx : to.right - root.left;
+      const endY = vertical ? ty + Math.sign(y - ty) * to.height / 2 : ty;
+      const curve = vertical ? `Q${tx} ${y}` : `Q${(x + endX) / 2} ${ty}`;
+      return `<path class="sh-svg-line is-preview" d="M${x} ${y} ${curve} ${endX} ${endY}" marker-end="url(#sh-arrow-tgt)"/>`;
+    }).join('');
+  }
+
   setPaused(paused: boolean): void {
-    if (!this.showing) return;
+    if (!this.face) return;
     if (paused) {
       if (this.timer !== undefined) {
         window.clearTimeout(this.timer);
@@ -94,7 +169,6 @@ export class SpellPreview {
     this.expiresAt = performance.now() + this.remainingMs;
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
-      this.showing = false;
       this.queue.shift();
       this.showNext();
     }, this.remainingMs);
@@ -103,9 +177,10 @@ export class SpellPreview {
   clear(): void {
     window.clearTimeout(this.timer);
     this.timer = undefined;
-    this.showing = false;
+    this.face?.dispose();
+    this.face = undefined;
     this.queue = [];
-    this.markTargets();
+    this.clearTargets();
     this.element.remove();
   }
 }

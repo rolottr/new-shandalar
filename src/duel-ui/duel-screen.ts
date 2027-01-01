@@ -57,6 +57,7 @@ import type {
   StepResult,
   TargetRequirement,
 } from '../contracts/duel-port';
+import { TARGETED_SPELLS } from '../contracts/generated-media';
 import {
   bindCardFacePlaceholders,
   cardArtLoader,
@@ -97,7 +98,7 @@ import { pileTargetCards, renderCardChoices } from './card-choices';
 import { abilityPanel, isRepeatChoice, repeatPanel, antePanel, panel, stackDock, stackEntries, stackPanel, stackSummary, wagers, type DuelPanel } from './duel-panels';
 import './feedback.css';
 import {
-  changeStopMode, hasPriorityStop, phaseControl, phaseSettings, playOverride,
+  changeStopMode, hasPriorityStop, phaseBadge, phaseControl, phaseSettings, playOverride,
   readStops, restoreDefaultStops, saveStops, stopKey,
 } from './phase-ribbon';
 import { combatPrompt } from './combat-prompt';
@@ -328,6 +329,7 @@ export class DuelScreen {
       this.renderSvgLines();
       this.scheduleNextAutomaticStep();
     },
+    () => this.renderSvgLines(),
   );
   private readonly abortSignal = { aborted: false };
   private destroyed = false;
@@ -981,7 +983,11 @@ export class DuelScreen {
       (dec.seat === 'opponent' || this.shouldSmartAutoPass(dec));
     if (!automatic || !events.length) return this.render();
     const passesOnly = events.every(e => e.type === 'priority_passed' || e.type === 'phase_changed');
-    if (passesOnly && this.advancing) return;
+    if (passesOnly && this.advancing) {
+      const badge = this.boardShell.querySelector<HTMLElement>('.sh-phase-badge');
+      if (badge && badge.dataset.currentPhase !== stopKey(view)) badge.outerHTML = phaseBadge(view);
+      return;
+    }
     // Refresh untaps, draws and the active seat immediately, without chasing
     // upkeep and draw on the way to the first real play.
     const opening = view.step === 'upkeep' || view.step === 'draw';
@@ -1252,7 +1258,8 @@ export class DuelScreen {
           const color: ManaSymbol = entry?.colors[0] ?? 'C';
           const from = before.byObjectId.get(ev.objectId)
             ?? (ev.caster === 'player' ? handSource : null) ?? resolveRect(ev.caster);
-          const to = after.byObjectId.get(ev.objectId) ?? after.stackOrigin ??
+          const to = (ev.caster === 'opponent' ? this.spellPreview.origin(after.rootRect) : null) ??
+            after.byObjectId.get(ev.objectId) ?? after.stackOrigin ??
             (ev.targets[0] ? resolveRect(ev.targets[0]) : null);
           if (from && to) this.vfx.playCast(ev.objectId, from, to, color);
           this.playSpellSfx(color);
@@ -1413,7 +1420,10 @@ export class DuelScreen {
     }
     this.root.querySelector('.sh-duel-toast:not(.is-important)')?.remove();
     if (foe) {
-      this.spellPreview.enqueue({ cardName, description, targets, targetIds: item.targets, speed: this.speedMode });
+      this.spellPreview.enqueue({
+        cardName, description, speed: this.speedMode,
+        targets: item.targets.map(id => ({ id, label: this.describeSpellTargets({ ...item, targets: [id] }, view) })),
+      });
     }
   }
 
@@ -1842,6 +1852,7 @@ export class DuelScreen {
 
     this.boardShell.innerHTML = `
       <div class="sh-1997-layout" style="--wait-delay:${waitDelay}ms">
+        ${phaseBadge(view)}
         <!-- LEFT VERTICAL BEVELED MARBLE COLUMN (Desktop & Fold) -->
         <aside class="sh-stone-column stone-frame" aria-label="Card Zoom and Duel Controls">
           ${profile('opponent')}
@@ -1953,13 +1964,13 @@ export class DuelScreen {
     this.positionNotices();
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan, focusedHandId);
-    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-status-bar')!);
+    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-arena')!);
     const cascade = this.boardShell.querySelector('.sh-stack-cascade');
     if (cascade) {
       if (stackScroll) cascade.scrollTop = stackScroll;
       cascade.addEventListener('scroll', () => this.renderSvgLines(), { passive: true });
     }
-    if (this.spellPreview.active) this.svgOverlay.innerHTML = '';
+    if (this.spellPreview.active || this.svgOverlay.querySelector('.is-preview')) this.svgOverlay.replaceChildren();
     this.updateBoardScrollCues();
     for (const rail of this.boardShell.querySelectorAll<HTMLElement>('[data-zone]')) {
       const offset = offsets.get(rail.dataset.zone!);
@@ -3538,7 +3549,7 @@ export class DuelScreen {
     if (this.destroyed) return;
     const topModal = this.getTopOpenModal();
     const hasModal = Boolean(topModal);
-    this.spellPreview.setPaused(hasModal);
+    this.spellPreview.setPaused(hasModal || this.battleLogOpen || document.hidden);
 
     if (hasModal && !this.hadActiveModal) {
       this.captureModalReturnFocus();
@@ -4218,7 +4229,7 @@ export class DuelScreen {
 
   private renderSvgLines(): void {
     if (!this.view || this.destroyed) return;
-    if (this.needsRetry || this.view.outcome || this.pauseMenuOpen || this.pileModalState || this.spellPreview.active) {
+    if (this.needsRetry || this.view.outcome || this.pauseMenuOpen || this.pileModalState) {
       this.svgOverlay.innerHTML = '';
       return;
     }
@@ -4249,6 +4260,11 @@ export class DuelScreen {
         </marker>
       </defs>`,
     ];
+
+    if (this.spellPreview.active) {
+      this.svgOverlay.innerHTML = paths.join('') + this.spellPreview.arrows(frame.rootRect);
+      return;
+    }
 
     const resolveRect = (id: ObjectId | SeatId): LocalRect | null => {
       if (id === 'player') return frame.playerAvatar;
@@ -4434,7 +4450,7 @@ export class DuelScreen {
           (a) => a.sourceId === objectId && a.kind === 'cast_spell',
         );
         if (castSpell) {
-          const needsTarget = this.cardLikelyTargets(handCard.cardName, handCard.typeLine);
+          const needsTarget = /\bAura\b/i.test(handCard.typeLine) || TARGETED_SPELLS.includes(handCard.cardName);
           return {
             kind: needsTarget ? 'target' : 'play',
             objectId,
@@ -4751,6 +4767,7 @@ export class DuelScreen {
       this.handleNamedAction('toggle-menu');
     });
     window.addEventListener('keydown', this.onKeyDown);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     document.fonts.addEventListener('loadingdone', this.positionNotices);
 
     this.resizeObserver = new ResizeObserver(() => {
@@ -4769,6 +4786,10 @@ export class DuelScreen {
     const dec = this.displayedDecision;
     return dec?.kind === 'priority' && dec.seat === 'player' && dec.canUndoMana;
   }
+
+  private readonly onVisibilityChange = (): void => {
+    this.spellPreview.setPaused(document.hidden || this.battleLogOpen || !!this.getTopOpenModal());
+  };
 
   private describeShortTargetName(tid: ObjectId | SeatId, view: ObservableDuelView): string {
     if (tid === 'player') return this.options.playerMeta?.name ?? 'You';
@@ -4828,6 +4849,7 @@ export class DuelScreen {
     this.disposeRenderedFaces();
     this.gestures.destroy();
     window.removeEventListener('keydown', this.onKeyDown);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     document.fonts.removeEventListener('loadingdone', this.positionNotices);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;

@@ -10,6 +10,12 @@ pnpm exec vite preview --host 127.0.0.1 --port 42193 --strictPort
 
 With the preview running, use a second terminal in the same checkout.
 
+`RUN=duel-clarity node tools/duel-validation/run.cjs clarity` checks touch casting,
+AI previews and their target endpoints, phase tracking and crowded combat. It runs
+both card views, rotates mid-duel and requires loaded illustrations. It uses
+the built pack directly and needs no inventory download. Screenshots and traces
+are written to `.validation/duel-clarity/`.
+
 ```sh
 RUN=review node tools/duel-validation/run.cjs
 RUN=review node tools/duel-validation/status.cjs --missing

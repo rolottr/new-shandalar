@@ -174,6 +174,12 @@ export async function computeMediaPlan() {
   });
 
   const pack0CardsBuf = await fs.readFile(path.join(DATA_DIR, 'pack0_cards.txt'));
+  // Only the spell itself can offer a drag target from hand. Include modal and
+  // chained spell effects, excluding permanent abilities and triggered effects.
+  const targetedSpells = pack0CardsBuf.toString().split(/^@@@@ /m)
+    .filter(block => /^Types:.*\b(Instant|Sorcery)\b/m.test(block) &&
+      /^(A:SP\$|SVar:[^:]+:DB\$).*\bValidTgts\$/m.test(block))
+    .map(block => block.match(/^Name:(.+)$/m)[1].trim());
   const pack0CardsHash = sha8(pack0CardsBuf);
   const pack0CardsDest = `data/${pack0CardsHash}/pack0_cards.txt`;
   const pack0CardsUrl = `/${pack0CardsDest}`;
@@ -301,6 +307,7 @@ export async function computeMediaPlan() {
     sheetCount,
     audioMode,
     packRevision,
+    targetedSpells,
     prodMediaUrls,
     prodAudioUrls,
     prodWasmUrl,
@@ -333,6 +340,7 @@ export async function emitGeneratedMediaTs(plan) {
     '  | readonly [number, number, number, number, readonly (readonly [number, number])[]];',
     '',
     `export const PACK_REVISION = ${JSON.stringify(plan.packRevision)} as const;`,
+    `export const TARGETED_SPELLS: readonly string[] = ${JSON.stringify(plan.targetedSpells)};`,
     '',
     `export const PROD_WASM_URL = ${JSON.stringify(plan.prodWasmUrl)} as const;`,
     '',

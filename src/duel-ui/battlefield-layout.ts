@@ -14,6 +14,7 @@ function readGroups(seat: HTMLElement) {
       count: auras?.querySelectorAll('.sh-aura-tuck').length ?? 0,
       land: slot.classList.contains('sh-card-slot--land'),
       creature: !!slot.querySelector('.sh-perm--creature'),
+      participating: !!slot.querySelector('.is-attacking, .is-blocking'),
       tapped: slot.classList.contains('is-tapped'),
     };
   });
@@ -54,14 +55,14 @@ function wrap(tiles: Tile[], width: number, separateLands: boolean) {
   return rows;
 }
 
-function fitRows(groups: Group[], room: number, height: number, permLimit: number, landLimit: number) {
+function fitRows(groups: Group[], room: number, height: number, permLimit: number, landLimit: number, stride: number) {
   const enchanted = groups.some(group => group.count);
   const minimum = HIT + (enchanted ? MIN_PEEK : 0);
-  const maxRows = Math.max(1, Math.floor((height + GAP - 2 * INSET) / (minimum + GAP)));
+  const maxRows = Math.max(1, Math.floor((height + GAP - 2 * INSET) / (minimum + GAP + stride)));
   const both = groups.some(g => g.land) && groups.some(g => !g.land);
   // Try the largest faces first. On short tables let lands share the last
   // row before resorting to horizontal overflow.
-  const rowHeight = (n: number) => Math.max(HIT, Math.floor((height - 2 * INSET + GAP) / n) - GAP);
+  const rowHeight = (n: number) => Math.max(HIT, Math.floor((height - 2 * INSET + GAP) / n) - GAP - stride);
   const size = (n: number, cap = permLimit) => groups.map(group =>
     sizeGroup(group, rowHeight(n), Math.min(cap, group.land ? landLimit : permLimit)));
   const shrinkToFit = (n: number, minFace: number) => {
@@ -123,22 +124,31 @@ function packSeat(seat: HTMLElement, width: number, height: number) {
   const permLimit = parseFloat(styles.getPropertyValue('--perm-limit'));
   const landLimit = parseFloat(styles.getPropertyValue('--land-limit'));
   const room = width - 2 * INSET;
-  const rows = fitRows(groups, room, height, permLimit, landLimit);
+  // Reserve travel in each row before selection, so a tap moves only the
+  // participant and its Auras. The slot itself remains the hit-test anchor.
+  const stride = groups.some(group => group.creature) ? Math.min(7, Math.max(0, height - HIT - 2 * INSET)) : 0;
+  const rows = fitRows(groups, room, height, permLimit, landLimit, stride);
   const widths = rows.map(row => row.reduce((sum, tile) => sum + tile.width + GAP, -GAP));
   const contentWidth = Math.max(room, ...widths);
-  if (seat.dataset.zone === 'opp-board') {
+  const opponent = seat.dataset.zone === 'opp-board';
+  if (opponent) {
     rows.reverse();
     widths.reverse();
   }
   const pitch = (height + GAP - 2 * INSET) / rows.length;
+  const roomY = pitch - GAP - stride;
   rows.forEach((row, i) => {
     let x = INSET + Math.floor((contentWidth - widths[i]) / 2);
-    for (const { element, slot, auras, face, width, folded, peek, layers, tapped, inset } of row) {
+    for (const { element, slot, auras, face, width, folded, peek, layers, tapped, inset, participating } of row) {
       element.style.left = x + inset + 'px';
-      element.style.top = Math.round(INSET + i * pitch + (pitch - GAP) / 2) + 'px';
+      const center = INSET + i * pitch + roomY / 2;
+      const rest = center + (opponent ? 0 : stride);
       slot.style.setProperty('--face-h', face + 'px');
       const visibleH = Math.max(HIT, tapped ? face * 5 / 7 : face);
-      const caption = slot.dataset.name && (tapped || face < 110) && pitch - GAP >= visibleH + layers * peek + 30;
+      const slack = (roomY - visibleH - layers * peek) / 2;
+      const step = participating ? Math.min(13, stride + Math.max(0, Math.floor(slack) - 15)) : 0;
+      element.style.top = Math.round(rest + (opponent ? step : -step)) + 'px';
+      const caption = slot.dataset.name && (tapped || face < 110) && slack >= 15;
       slot.classList.toggle('has-caption', !!caption && (width - 2 * inset >= 75 || row.length === 1));
       slot.style.setProperty('--caption-w', row.length === 1 ? '158px' : '100%');
       if (auras) {

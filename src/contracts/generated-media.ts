@@ -15,6 +15,7 @@ export type CompactSheetTuple =
   | readonly [number, number, number, number, readonly (readonly [number, number])[]];
 
 export const PACK_REVISION = "f692a1c7" as const;
+export const TARGETED_SPELLS: readonly string[] = ["Alabaster Potion","Ancestral Recall","Ashes to Ashes","Berserk","Blaze of Glory","Blood Lust","Blue Elemental Blast","Braingeyser","Chaoslace","Counterspell","Crumble","Death Ward","Deathlace","Desert Twister","Detonate","Disenchant","Disintegrate","Drain Life","Drain Power","Energy Tap","False Orders","Fireball","Fissure","Fork","Giant Growth","Guardian Angel","Healing Salve","Howl from Beyond","Hurkyl's Recall","Ice Storm","Jump","Lifelace","Lightning Bolt","Magical Hack","Mana Clash","Mana Short","Mind Twist","Natural Selection","Power Sink","Psionic Blast","Purelace","Pyrotechnics","Raise Dead","Red Elemental Blast","Regrowth","Resurrection","Righteousness","Sewers of Estark","Shatter","Simulacrum","Sinkhole","Sleight of Mind","Spell Blast","Stone Rain","Stream of Life","Swords to Plowshares","Terror","Thoughtlace","Tunnel","Twiddle","Unsummon","Visions","Volcanic Eruption","Winter Blast","Word of Binding","Word of Command","Reconstruction","Orcish Catapult","Darkpact"];
 
 export const PROD_WASM_URL = "/wasm/19987869/shandalar_engine.wasm" as const;
 

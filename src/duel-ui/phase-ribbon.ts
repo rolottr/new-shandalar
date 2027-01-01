@@ -266,6 +266,13 @@ export function stopKey(view: ObservableDuelView): string {
   return `${view.activeSeat}:${currentStep(view)[0]}`;
 }
 
+export function phaseBadge(view: ObservableDuelView): string {
+  const phase = currentStep(view);
+  const title = `${view.activeSeat === 'player' ? 'Your turn' : 'Foe’s turn'} · ${phase[3] ?? phase[2]}`;
+  return `<span class="sh-phase-badge" role="img" aria-label="${title}" title="${title}"
+    data-current-phase="${stopKey(view)}" style="--step:${track.indexOf(phase)}">${icons[phase[0]]}</span>`;
+}
+
 // Previously these pauses were hard-coded, even for an empty hand.
 // Keep the conditional pre-block pause distinct from a saved unconditional Attack stop.
 const beforeBlocks = 'opponent:attacking';

@@ -40,11 +40,12 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
       : {
           isMobile: true,
           hasTouch: true,
-          viewport: { width: 755, height: 803 },
+          viewport: opt.viewport || { width: 755, height: 803 },
           deviceScaleFactor: 2,
         },
   );
   p = await ctx.newPage();
+  if (opt.mode) await p.addInitScript(mode => localStorage.setItem('new-shandalar:card-view:v1', mode), opt.mode);
   p.setDefaultTimeout(4500);
   p.on('pageerror', (e) => {
     console.log('PAGE ERROR', e.message);
@@ -94,7 +95,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
     },
   };
   await p.evaluate(
-    async ([cfg, ui, engine, css, full, snapshot, aiPreset]) => {
+    async ([cfg, ui, engine, css, full, snapshot, aiPreset, speed]) => {
       const { DuelScreen } = await import(ui),
         { AsyncWorkerDuelAdapter } = await import(engine);
       for (let href of css) {
@@ -124,7 +125,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         container: root,
         port,
         config,
-        initialSpeed: 'instant',
+        initialSpeed: speed,
         initialSnapshot: snapshot,
         aiPreset,
       });
@@ -140,6 +141,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
       opt.full ?? true,
       opt.snapshot,
       opt.aiPreset,
+      opt.speed || 'instant',
     ],
   );
   await settle();
@@ -318,7 +320,8 @@ const yes = () => tap('[data-yesno=yes]'),
     await shot('after');
   };
 
-const catalog = require('../../.validation/catalog.json'),
+const clarity = process.argv[2] === 'clarity';
+const catalog = clarity ? [] : require('../../.validation/catalog.json'),
   { execFileSync } = require('node:child_process'),
   crypto = require('node:crypto');
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -498,6 +501,12 @@ require('./edges.cjs')({
   },
 });
 run(async () => {
+  if (clarity) {
+    trial = { errors: [] };
+    await require('./clarity.cjs')({ ...api, start, settle });
+    if (trial.errors.length) throw Error(trial.errors.join(', '));
+    return;
+  }
   if (process.env.SAVE_MODE)
     return require('./saves.cjs')({
       ...api,
