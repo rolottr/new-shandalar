@@ -1267,6 +1267,7 @@
 }
 
 .sh-seat-board {
+  margin-right: var(--preview-space);
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -1496,11 +1497,9 @@
 }
 .sh-counter-tag.is-regen { border-color: #6bd68c; color: #c4ffd6; }
 
-/* The host defines the width. Each successive card covers the lower edge
-   of its predecessor, independent of the rotation of the front face. */
-.sh-enchanted { width: max-content; }
+/* Attached cards expose a name strip only. The inspector still mounts a full face. */
 .sh-enchanted > .sh-card-slot, .sh-land-pile > .sh-card-slot { position: relative; }
-.sh-enchanted > .sh-card-slot { box-shadow: 0 -2px 4px #0e0907b3; }
+.sh-enchanted > .sh-card-slot { margin-inline: auto; }
 .sh-aura-row:not([popover]) { display: flex; flex-direction: column; }
 .sh-aura-row:not([popover]) > :is(strong, .sh-pile-close),
 .sh-enchanted:has(.sh-aura-row:not([popover])) > .sh-aura-more { display: none; }
@@ -1508,56 +1507,28 @@
   --rim: #b6a997;
   display: block;
   position: relative;
-  overflow: hidden;
-  container-type: inline-size;
   width: 100%;
-  height: calc(var(--aura-peek) + 8px);
-  margin: 0 0 -8px;
-  padding: 0;
-  background: #291d0b;
+  height: var(--aura-peek);
+  margin: 0;
+  padding: 0 2px;
+  background: linear-gradient(#362916, #100d07);
   border: 1px solid var(--rim);
-  border-radius: 5px;
+  border-radius: 4px;
   color: #fff3da;
-  font: bold 12px/1.05 var(--sh-font-body);
+  font: bold 11px/1 var(--sh-font-num);
+  text-align: center;
   cursor: pointer;
 }
-:is(.sh-aura-tuck, .sh-aura-more) > .sh-cface-root {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 5 / 7;
-}
 .sh-aura-title {
-  position: absolute;
-  z-index: 1;
-  inset: 1px 1px auto;
-  padding: 1px;
-  background: #100d07;
-  text-shadow: 0 1px 2px #000;
-  pointer-events: none;
-}
-:is(.sh-aura-tuck, .sh-aura-more) .sh-vface-header { display: none; }
-.sh-aura-row:not([popover]) .sh-aura-title, .sh-aura-more .sh-aura-title {
-  font-size: clamp(8px, 12cqi, 12px);
-  letter-spacing: -.02em;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .sh-aura-row:not([popover]) .sh-aura-title span { display: none; }
-.sh-aura-more .sh-aura-title { font: bold clamp(8px, 17cqi, 12px)/1.05 var(--sh-font-num); }
-.sh-aura-tuck[data-controller]::after {
-  content: attr(data-controller);
-  position: absolute;
-  top: 15px;
-  left: 0;
-  padding: 1px 3px;
-  color: #ffe2aa;
-  font-size: 10px;
-  background: #261b11;
-  pointer-events: none;
-}
+.sh-enchanted.is-single-line .sh-aura-row:not([popover]) .sh-aura-title { -webkit-line-clamp: 1; }
 .sh-enchanted:has(.sh-aura-tuck.is-activatable) > .sh-aura-more { border-color: #5cc7ff; }
 .sh-enchanted:has(.sh-aura-tuck.is-legal-target) > .sh-aura-more { box-shadow: 0 0 0 3px #f2d488; }
 .sh-enchanted:has(.sh-aura-tuck.is-selected-target) > .sh-aura-more { box-shadow: 0 0 0 3px #e64632; }
@@ -1590,8 +1561,7 @@
   font: bold 15px/1.1 var(--sh-font-body);
   background: #362916;
 }
-.sh-pile-choices:popover-open .sh-cface-root { width: 100px; left: -7px; top: -18px; }
-.sh-pile-choices:popover-open .sh-aura-title { position: relative; display: block; margin-left: 85px; padding: 4px; background: none; }
+.sh-pile-choices:popover-open .sh-aura-title { display: block; padding: 4px; }
 
 .sh-aura-tuck[data-color="R"] { --rim: #db6c4a; }
 .sh-aura-tuck[data-color="G"] { --rim: #61b88c; }
@@ -2400,7 +2370,7 @@
 
 .sh-seat-board .sh-tcard.is-legal-target { outline: 3px solid #f2d488; }
 .sh-seat-board .sh-tcard.is-selected-target { outline-color: #e64632; }
-.sh-seat-board.has-overflow { margin-inline: 28px; }
+.sh-seat-board.has-overflow { margin-inline: 28px calc(28px + var(--preview-space)); }
 .sh-board-scroll {
   position: absolute;
   transform: translateY(-50%);
@@ -2477,7 +2447,7 @@
   .sh-duel-root [data-dmg-target],
   .sh-duel-root [data-action="confirm-damage"],
   .sh-duel-root [data-action="toggle-fc"] { min-height: 44px; min-width: 44px; }
-  .sh-seat-board.has-overflow { margin-inline: 44px; }
+  .sh-seat-board.has-overflow { margin-inline: 44px calc(44px + var(--preview-space)); }
   .sh-board-scroll { width: 44px; }
 }
 .sh-duel-root .sh-target-bar:focus { outline: none; }

@@ -117,7 +117,7 @@ async function start(name, a = [], b = [], hand = [], opt = {}) {
         const fn = port[key].bind(port);
         port[key] = async (arg) => {
           let result = await fn(arg);
-          trace.push({ arg, result, v: await port.view('player') });
+          trace.push({ ms: performance.now(), arg, result, v: await port.view('player') });
           return result;
         };
       }

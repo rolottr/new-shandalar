@@ -44,6 +44,12 @@ module.exports = async ({
         if (rail && (r.right > box(rail).right + 1 || r.left < box(rail).left - 1)) continue;
         if (overlaps(r, badge) || (preview && overlaps(r, box(preview)))) errors.push(el.className);
       }
+      for (const strip of visible('.sh-aura-tuck, .sh-aura-more')) {
+        const name = strip.querySelector('.sh-aura-title');
+        if (strip.querySelector('.sh-cface-root, img, svg') || name.scrollHeight > name.clientHeight + 1 ||
+            (strip.dataset.cardName && name.innerText !== strip.dataset.cardName) || strip.scrollHeight > strip.clientHeight + 1)
+          errors.push('Aura strip ' + name.innerText);
+      }
       const cards = visible('.sh-lane > *').map(box);
       if (cards.some((r, i) => cards.slice(i + 1).some(other => overlaps(r, other)))) errors.push('overlap');
       const cardsInHand = visible('.sh-hand-card').map(box);
@@ -142,19 +148,26 @@ module.exports = async ({
   await rotate(699, 744);
   await rotate(927, 516);
 
-  await start('quick', [], lands(4, 'Forest'), seven,
-    { ...ai, speed: 'instant', oh: [bear, bear] });
-  let lastSpell;
-  for (let i = 0; i < 2; i++) {
-    await page().waitForFunction(previous => ds.view.stack.at(-1)?.cardName === 'Grizzly Bears' &&
-      ds.view.stack.at(-1).objectId !== previous, lastSpell);
-    await preview(bear, 0);
-    lastSpell = (await view()).stack.at(-1).objectId;
-    await wait(600);
-    assert.equal((await view()).stack.at(-1).objectId, lastSpell);
+  for (const speed of ['instant', '1x']) {
+    await start('quick-' + speed, [], lands(4, 'Forest'), seven,
+      { ...ai, speed, oh: [bear, bear] });
+    let lastSpell;
+    for (let i = 0; i < 2; i++) {
+      await page().waitForFunction(previous => ds.view.stack.at(-1)?.cardName === 'Grizzly Bears' &&
+        ds.view.stack.at(-1).objectId !== previous, lastSpell);
+      await preview(bear, 0);
+      lastSpell = (await view()).stack.at(-1).objectId;
+    }
+    await page().waitForFunction(() => ds.view.battlefield.filter(p => p.cardName === 'Grizzly Bears').length === 2);
+    assert.equal(await page().locator('.sh-spell-preview').count(), 0);
+    const timings = await page().evaluate(() => trace
+      .filter(({ result }) => result.events.some(e => e.type === 'spell_cast' || e.type === 'stack_resolved'))
+      .map(({ ms }) => Math.round(ms - trace[0].ms)));
+    console.log(speed, 'cast and resolve times (ms)', timings);
+    assert.equal(timings.length, 4);
+    assert.ok(timings[3] < (speed === 'instant' ? 2800 : 6900));
+    if (speed === '1x') assert.ok(timings[1] - timings[0] >= 2500);
   }
-  await page().waitForFunction(() => ds.view.battlefield.filter(p => p.cardName === 'Grizzly Bears').length === 2);
-  assert.equal(await page().locator('.sh-spell-preview').count(), 0);
 
   await start('counter', lands(2, 'Forest'), lands(2), [bear], { ...ai, opp: false, oh: ['Counterspell'] });
   await page().waitForFunction(() => ds.view.step === 'main');
@@ -173,7 +186,65 @@ module.exports = async ({
   assert.equal(await page().locator('.sh-spell-preview, path.is-preview').count(), 0);
 
   const aura = { cardName: 'Holy Strength', attachedToCardName: bear };
+  const crowded = ['Bog Wraith', 'Craw Wurm', 'Gray Ogre', bear, 'Hill Giant', 'Scryb Sprites',
+    'Serra Angel', 'Wall of Wood', aura, 'Forest', 'Forest', 'Plains', 'Rod of Ruin'];
   const y = async name => (await center(perm(name))).y;
+  for (const mode of ['classic', 'vector']) {
+    await start('crowd-' + mode, crowded,
+      ['Hill Giant', 'Craw Wurm', 'Sengir Vampire', 'Serra Angel', ...lands(3, 'Swamp'), ...lands(2, 'Mountain')],
+      ['Giant Growth'], { ...ai, mode, oh: ['Terror'] });
+    await preview('Terror', 1);
+    for (const [width, height] of [[360, 800], [390, 844], [475, 604], [800, 360]]) {
+      await rotate(width, height);
+      assert.equal(await page().locator('.sh-seat-board.has-overflow').count(), 0, 'crowd at ' + width);
+      assert.equal(await page().locator('.sh-perm.sh-preview-target[data-card-name="Craw Wurm"]').count(), 1);
+    }
+    await page().locator('.sh-spell-preview').waitFor({ state: 'detached' });
+    assert.equal(await page().locator('.sh-preview-target, path.is-preview').count(), 0);
+    assert.equal((await view()).stack.at(-1).cardName, 'Terror');
+    await cast('Giant Growth');
+    assert.equal(await kind(), 'choose_targets');
+
+    await start('dense-' + mode, crowded,
+      ['Hill Giant', 'Craw Wurm', 'Sengir Vampire', 'Serra Angel', 'Scryb Sprites', 'Gray Ogre', 'Wall of Wood',
+        'Bog Wraith', ...lands(3, 'Swamp'), ...lands(2, 'Mountain')], ['Giant Growth'], { ...ai, mode, oh: ['Terror'] });
+    await preview('Terror', 1);
+    await rotate(475, 604);
+    assert.equal(await page().locator('.sh-seat-board.has-overflow').count(), 0);
+
+    await start('aura-spell-' + mode, [bear], ['Swamp'], ['Holy Strength'], { ...ai, mode, oh: ['Weakness'] });
+    await preview('Weakness', 1);
+    await capture('cast');
+    await page().waitForFunction(() => ds.view.battlefield.some(p => p.cardName === 'Weakness' && p.attachedToId));
+    await capture('attached');
+
+    const buffs = host => ['Holy Strength', 'Unholy Strength'].map(cardName => ({ cardName, attachedToCardName: host }));
+    const flight = host => ({ cardName: 'Flight', attachedToCardName: host });
+    await start('auras-' + mode, [bear, ...buffs(bear), 'Serra Angel', flight('Serra Angel')],
+      [{ cardName: 'Gray Ogre', tapped: true }, ...buffs('Gray Ogre'), 'Hill Giant', flight('Hill Giant')],
+      ['Weakness'], { viewport: cover, mode, oh: ['Forest'] });
+    await until(s => s[3] === 'declare_attackers');
+    await capture('rest');
+    const strips = page().locator('.sh-aura-tuck:visible');
+    assert.equal(await strips.count(), 6);
+    for (const [index, strip] of (await strips.all()).entries()) {
+      const name = await strip.getAttribute('data-card-name');
+      await tap(strip);
+      assert.equal(await page().locator('.sh-zoom-modal-backdrop:visible').getAttribute('aria-label'), name);
+      await page().locator('.sh-zoom-modal-face [data-art-state=loaded]').waitFor();
+      if (index === 1) await capture('detail');
+      await tap('[data-close-zoom]:visible');
+    }
+    await tap('[data-action=attack-all]');
+    await capture('selected');
+    await pass();
+    assert.equal(await page().locator('.sh-enchanted > .sh-card-slot.is-tapped').count(), 2);
+    for (const [width, height] of [[360, 800], [390, 844], [800, 360], [755, 803], [1440, 900]]) {
+      await rotate(width, height);
+      assert.equal(await strips.count(), 6, 'visible names at ' + width);
+    }
+  }
+
   await start('attack', [bear, aura, 'Gray Ogre', 'Serra Angel', 'Hill Giant', 'Wall of Wood',
     'Craw Wurm', 'Bog Wraith', 'Forest'], ['Craw Wurm', 'Sengir Vampire', 'Serra Angel'], seven,
     { viewport: cover, oh: ['Forest'] });

@@ -46,8 +46,12 @@
 .sh-felt-status-bar .sh-target-bar-prompt { line-height: 1.07; min-width: 0; max-height: 42px; overflow-wrap: anywhere; }
 .sh-duel-root .sh-duel-toast.is-info { padding-block: 1px; }
 .sh-spell-preview {
+  position: absolute;
+  grid-column: 1;
+  grid-row: 2 / 5;
+  right: 0;
   align-self: center;
-  flex: 0 0 min(clamp(150px, 24vw, 224px), 45%, 52dvh);
+  width: min(clamp(150px, 24vw, 224px), 45%, 52dvh);
   min-width: 0;
   max-height: 100%;
   padding: 4px;
@@ -63,12 +67,34 @@
   box-shadow: 0 3px 12px #080501e6;
   cursor: zoom-in;
 }
+.sh-spell-preview[data-dock="opp-board"] { grid-row: 2 / 3; align-self: end; }
+.sh-spell-preview[data-dock="player-board"] { grid-row: 4 / 5; align-self: start; }
+.sh-spell-preview:not([data-dock=""]) {
+  width: clamp(128px, 34cqw, 190px);
+  gap: 2px;
+  font-size: 13px;
+}
+.sh-spell-preview:not([data-dock=""]) .sh-preview-art {
+  width: min(100%, calc(35cqh - 62px));
+}
 .sh-preview-art {
+  position: relative;
   display: block;
-  width: min(100%, calc(50dvh - 60px));
+  width: min(100%, calc(50dvh - 60px), calc(70cqh - 72px));
   aspect-ratio: 488 / 680;
   flex: none;
 }
+.sh-preview-art:not(:has([data-art-state="loaded"]))::after {
+  content: "Loading art…";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #261b11;
+  color: #fff3da;
+  font-size: 12px;
+}
+.sh-preview-art:has([data-art-state="fallback"])::after { content: "Art unavailable"; }
 .sh-preview-caption {
   color: #fff3d4;
   font-size: 13px;
@@ -82,11 +108,30 @@
   font: 13px/1.2 var(--sh-font-body);
   color: #ffefd9;
   white-space: pre-line;
-  max-height: 7.2em;
-  overflow: auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
   text-align: left;
 }
 .sh-preview-rules:empty { display: none; }
+.sh-spell-preview:not([data-dock=""]) .sh-preview-rules { -webkit-line-clamp: 2; }
+@container battlefield (height < 500px) {
+  .sh-spell-preview:not([data-dock=""]) .sh-preview-rules { display: none; }
+}
+@container battlefield (height < 340px) {
+  .sh-spell-preview:not([data-dock=""]) {
+    width: min(215px, 40cqw);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: center;
+    font-size: 12px;
+  }
+  .sh-spell-preview:not([data-dock=""]) .sh-preview-art {
+    grid-area: 1 / 1 / 3;
+    width: calc(35cqh - 24px);
+  }
+}
 @media (max-height: 520px) {
   .sh-preview-rules { display: none; }
 }
@@ -320,7 +365,7 @@
     flex: 0 1 200px;
   }
   .sh-stack-front .sh-stack-art { grid-area: 1 / 1 / 5; height: 100%; }
-  .sh-stack-front .sh-stack-effect { grid-row: 4; align-self: start; -webkit-line-clamp: 3; }
+  .sh-stack-front .sh-stack-effect { grid-row: 4 / 5; align-self: start; -webkit-line-clamp: 3; }
   .sh-stack-front .sh-stack-targets { -webkit-line-clamp: 2; }
 }
 @media (max-width: 600px) {

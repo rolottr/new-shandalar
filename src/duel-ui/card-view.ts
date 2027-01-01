@@ -376,7 +376,6 @@ export function tuckAttachments(
   cards: readonly Attachment[] | undefined,
   battlefield: readonly ObservablePermanent[],
   bind: BindPermanent,
-  faces: CardFaceHandle[],
 ): HTMLElement {
   if (!cards?.length) return slot;
   const group = document.createElement('div');
@@ -391,7 +390,6 @@ export function tuckAttachments(
   count.textContent = `Auras ×${cards.length}`;
   more.append(count);
   more.setAttribute('aria-label', `Choose among ${cards.length} Auras on ${permanentLabel(host, battlefield)}`);
-  if (cards.length > 1) faces.push(mountCardFace(more, cards[0].card, 'tile'));
   bindPilePicker(more, row, `Auras on ${host.cardName}`);
   for (const { card, parent } of cards) {
     const button = document.createElement('button');
@@ -413,7 +411,6 @@ export function tuckAttachments(
       (parent === host ? '' : ' on ' + permanentLabel(parent, battlefield));
     title.append(details);
     button.append(title);
-    faces.push(mountCardFace(button, card, 'tile'));
     bind(button, card);
     row.append(button);
   }

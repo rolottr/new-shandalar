@@ -1964,7 +1964,7 @@ export class DuelScreen {
     this.positionNotices();
     this.populateBattlefieldLanes(view, dec, autoTapPlan, activeTargetReq);
     this.populatePlayerHand(view, dec, autoTapPlan, focusedHandId);
-    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-arena')!);
+    this.spellPreview.attach(this.boardShell.querySelector('.sh-felt-lanes')!);
     const cascade = this.boardShell.querySelector('.sh-stack-cascade');
     if (cascade) {
       if (stackScroll) cascade.scrollTop = stackScroll;
@@ -1982,6 +1982,10 @@ export class DuelScreen {
       this.updateScrollLimits(rail);
     }
     restoreField();
+    if (this.spellPreview.active) {
+      this.spellPreview.revealTargets();
+      this.renderSvgLines();
+    }
     const grid = this.modalHost.querySelector('.sh-choice-grid');
     const context = grid ? (typeof this.pileModalState === 'object' ? this.pileModalState : null) ??
       (dec?.kind === 'choose_targets' ? dec.requirements[this.targetRequirementIndex] : dec) : null;
@@ -2294,7 +2298,7 @@ export class DuelScreen {
     };
     const withAttachments = (host: ObservablePermanent, slot: HTMLElement) => {
       slot.classList.toggle('is-pending-target', pending.has(host.objectId));
-      return tuckAttachments(slot, host, attachments.get(host.objectId), view.battlefield, bindCopy, this.renderedFaceHandles);
+      return tuckAttachments(slot, host, attachments.get(host.objectId), view.battlefield, bindCopy);
     };
 
     const renderSeatBoard = (

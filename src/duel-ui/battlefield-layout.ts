@@ -21,19 +21,20 @@ function readGroups(seat: HTMLElement) {
 }
 type Group = ReturnType<typeof readGroups>[number];
 
-const MIN_PEEK = 30;
+const NAME_HEIGHT = 24;
+const SINGLE_LINE = 16;
 const FULL_FACE = Math.ceil(HIT * 7 / 5);
 
 function sizeGroup(group: Group, height: number, limit: number, reserveRotation = false) {
   const square = reserveRotation && group.creature;
-  const hostSpace = group.tapped && group.count > 1 ? 96 : FULL_FACE;
-  const minHost = Math.max(HIT, Math.min(hostSpace, height - MIN_PEEK));
-  const folded = group.count > 1 && height < minHost + group.count * MIN_PEEK;
+  const folded = group.count > 1 && height < HIT + group.count * SINGLE_LINE;
   const layers = folded ? 1 : group.count;
-  const peek = layers ? Math.max(0, Math.min(42, Math.floor((height - minHost) / layers))) : 0;
+  const oneLine = height < HIT + layers * NAME_HEIGHT;
+  const peek = layers ? Math.min(oneLine ? SINGLE_LINE : NAME_HEIGHT, height - HIT) : 0;
+  const nameWidth = layers ? (oneLine ? 100 : 60) : 0;
   const available = height - layers * peek;
   const face = Math.min(limit, group.tapped && !square ? Math.floor(available * 7 / 5) : available);
-  const width = Math.max(HIT, group.tapped ? face : Math.ceil(face * 5 / 7));
+  const width = Math.max(HIT, nameWidth, group.tapped ? face : Math.ceil(face * 5 / 7));
   const inset = square ? Math.max(0, (face - width) / 2) : 0;
   return { ...group, face, width: width + 2 * inset, folded, peek, layers, inset };
 }
@@ -57,7 +58,7 @@ function wrap(tiles: Tile[], width: number, separateLands: boolean) {
 
 function fitRows(groups: Group[], room: number, height: number, permLimit: number, landLimit: number, stride: number) {
   const enchanted = groups.some(group => group.count);
-  const minimum = HIT + (enchanted ? MIN_PEEK : 0);
+  const minimum = HIT + (enchanted ? NAME_HEIGHT : 0);
   const maxRows = Math.max(1, Math.floor((height + GAP - 2 * INSET) / (minimum + GAP + stride)));
   const both = groups.some(g => g.land) && groups.some(g => !g.land);
   // Try the largest faces first. On short tables let lands share the last
@@ -77,8 +78,8 @@ function fitRows(groups: Group[], room: number, height: number, permLimit: numbe
     }
     return rows(lo);
   };
-  const needsSpace = groups.some(group => group.count > 1 && FULL_FACE + group.count * MIN_PEEK > rowHeight(2));
-  const split = both && !needsSpace && (enchanted ? rowHeight(2) >= FULL_FACE + MIN_PEEK : height >= 158);
+  const needsSpace = groups.some(group => group.count > 1 && FULL_FACE + group.count * NAME_HEIGHT > rowHeight(2));
+  const split = both && !needsSpace && (enchanted ? rowHeight(2) >= FULL_FACE + NAME_HEIGHT : height >= 158);
   for (let n = split ? 2 : 1; n <= maxRows; n++) {
     const tiles = size(n);
     const separate = wrap(tiles, room, true);
@@ -94,8 +95,13 @@ function fitRows(groups: Group[], room: number, height: number, permLimit: numbe
     }
     const mixed = wrap(tiles, room, false);
     if (mixed.length <= n) return mixed;
-    // Keep resolved art exposed if the next row would force a picker.
-    if (tiles.some(tile => !tile.folded && tile.count > 1 && FULL_FACE + tile.count * MIN_PEEK > rowHeight(n + 1))) {
+    // Keep the host readable before spending another row on its Aura.
+    if (enchanted && heightPerRow >= FULL_FACE + NAME_HEIGHT && rowHeight(n + 1) < FULL_FACE + NAME_HEIGHT) {
+      const readable = shrinkToFit(n, FULL_FACE);
+      if (readable) return readable;
+    }
+    // Keep individual Aura names exposed if the next row would force a picker.
+    if (tiles.some(tile => !tile.folded && tile.count > 1 && FULL_FACE + tile.count * NAME_HEIGHT > rowHeight(n + 1))) {
       const expanded = shrinkToFit(n, Math.max(FULL_FACE, Math.ceil(permLimit * .85)));
       if (expanded) return expanded;
     }
@@ -119,7 +125,7 @@ function fitRows(groups: Group[], room: number, height: number, permLimit: numbe
 
 function packSeat(seat: HTMLElement, width: number, height: number) {
   const groups = readGroups(seat);
-  if (!groups.length) return;
+  if (!groups.length) return 0;
   const styles = getComputedStyle(seat);
   const permLimit = parseFloat(styles.getPropertyValue('--perm-limit'));
   const landLimit = parseFloat(styles.getPropertyValue('--land-limit'));
@@ -152,7 +158,9 @@ function packSeat(seat: HTMLElement, width: number, height: number) {
       slot.classList.toggle('has-caption', !!caption && (width - 2 * inset >= 75 || row.length === 1));
       slot.style.setProperty('--caption-w', row.length === 1 ? '158px' : '100%');
       if (auras) {
+        element.style.width = width - 2 * inset + 'px';
         element.style.setProperty('--aura-peek', peek + 'px');
+        element.classList.toggle('is-single-line', peek < NAME_HEIGHT);
         if (folded !== (auras.popover != null)) {
           const focus = element.contains(document.activeElement);
           auras.popover = folded ? 'auto' : null;
@@ -164,6 +172,7 @@ function packSeat(seat: HTMLElement, width: number, height: number) {
       x += width + GAP;
     }
   });
+  return contentWidth - room;
 }
 
 // Save one visible object per scrolling seat across both shell replacement
@@ -199,7 +208,30 @@ export function rememberBattlefield(root: HTMLElement) {
 }
 
 export function packBattlefield(field: HTMLElement): void {
-  for (const seat of field.querySelectorAll<HTMLElement>('.sh-seat-board')) {
-    packSeat(seat, field.clientWidth, seat.clientHeight);
+  const seats = Array.from(field.querySelectorAll<HTMLElement>('.sh-seat-board'));
+  const preview = field.querySelector<HTMLElement>('.sh-spell-preview');
+  // On a busy table, dock next to the lighter seat so the crowded rows
+  // (and their scroll positions) stay exactly where they were.
+  let dock: HTMLElement | undefined;
+  if (preview) {
+    if (seats.some(seat => seat.classList.contains('is-crowded'))) {
+      const count = (seat: HTMLElement) => seat.querySelectorAll('.sh-lane > *').length;
+      dock = count(seats[0]) <= count(seats[1]) ? seats[0] : seats[1];
+    }
+    preview.dataset.dock = dock?.dataset.zone ?? '';
+    preview.style.maxWidth = '';
+  }
+  for (const seat of seats) {
+    let reserve = preview && (!dock || seat === dock) ? preview.offsetWidth + 6 : 0;
+    const overflow = packSeat(seat, field.clientWidth - reserve, seat.clientHeight);
+    // If both sides are crowded, trade spare preview width for whole
+    // cards before introducing a horizontal scrollbar.
+    if (overflow && preview && seat === dock) {
+      const minWidth = field.clientHeight < 340 ? 170 : 100;
+      preview.style.maxWidth = Math.max(minWidth, preview.offsetWidth - overflow) + 'px';
+      reserve = preview.offsetWidth + 6;
+      packSeat(seat, field.clientWidth - reserve, seat.clientHeight);
+    }
+    seat.style.setProperty('--preview-space', reserve + 'px');
   }
 }

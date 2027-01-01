@@ -140,18 +140,24 @@ export class SpellPreview {
       node.classList.add('sh-preview-target');
       return node;
     });
+    const divider = this.element.parentElement?.querySelector('.sh-felt-divider')?.getBoundingClientRect();
+    const corner = this.element.getBoundingClientRect().left - root.left - 3;
     return destinations.map(node => {
       const to = node.getBoundingClientRect();
-      const { x, cy: y } = source;
-      const tx = to.left + to.width / 2 - root.left;
+      const { x, cy } = source;
+      const underStats = node.closest('[data-zone="opp-board"]') && node.closest('.sh-card-slot')?.querySelector('.sh-pt-override');
+      const tx = to.left + to.width * (underStats ? .25 : .5) - root.left;
       const ty = to.top + to.height / 2 - root.top;
-      // Enter a row from the gap between seats, so adjacent targets don't
-      // hide one another's arrowheads in a short landscape viewport.
-      const vertical = Math.abs(y - ty) > to.height / 2 + 10 && !node.closest('.sh-stack-cascade');
+      // Travel between seats before turning into the target. Leave the
+      // lower-right stat boxes unobstructed, even with a corner preview.
+      const y = divider ? divider.top + divider.height / 2 - root.top : cy;
+      const vertical = !node.closest('.sh-stack-cascade') && Math.abs(y - ty) > to.height / 2;
       const endX = vertical ? tx : to.right - root.left;
       const endY = vertical ? ty + Math.sign(y - ty) * to.height / 2 : ty;
-      const curve = vertical ? `Q${tx} ${y}` : `Q${(x + endX) / 2} ${ty}`;
-      return `<path class="sh-svg-line is-preview" d="M${x} ${y} ${curve} ${endX} ${endY}" marker-end="url(#sh-arrow-tgt)"/>`;
+      const turn = Math.min(20, Math.abs(x - endX) / 2, Math.abs(y - endY) / 2);
+      const curve = vertical ? `H${endX + turn} Q${endX} ${y} ${endX} ${y + Math.sign(endY - y) * turn} V${endY}`
+        : `Q${(x + endX) / 2} ${ty} ${endX} ${ty}`;
+      return `<path class="sh-svg-line is-preview" d="M${x} ${cy} H${corner} V${y} ${curve}" marker-end="url(#sh-arrow-tgt)"/>`;
     }).join('');
   }
 
