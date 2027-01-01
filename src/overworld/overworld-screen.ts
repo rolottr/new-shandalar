@@ -64,6 +64,7 @@ import {
 const TOUCH_DRAG_START = 14;
 const TAP_SLOP = 24;
 const TOUCH_TAP_MS = 200;
+const TOUCH_HOLD_CONFIRM_FRAMES = 3;
 const TOUCH_DEAD_ZONE = 8;
 const TOUCH_FULL_SPEED = 28;
 
@@ -244,7 +245,7 @@ export class OverworldScreen {
   private activePointers = new Map<number, { x: number; y: number }>();
   private pinchStartDist = 0;
   private pinchStartZoom = 1;
-  private pointerDownPos: { x: number; y: number; time: number; fineDrag: boolean } | null = null;
+  private pointerDownPos: { x: number; y: number; time: number; maxDistance: number; holdFrames: number } | null = null;
   private isTouchDragMoving = false;
 
   private boundKeyDown: (e: KeyboardEvent) => void;
@@ -774,17 +775,20 @@ export class OverworldScreen {
     this.lastFrameMs = Math.max(this.lastFrameMs, performance.now() - 1000 / 60);
   }
 
-  private updateTouchDrag(x: number, y: number, now: number): void {
+  private updateTouchDrag(x: number, y: number, move?: PointerEvent): void {
     const origin = this.pointerDownPos;
     if (!origin || this.renderer?.getTargetingMode()) return;
     const dx = x - origin.x;
     const dy = y - origin.y;
     const distance = Math.hypot(dx, dy);
     if (!this.isTouchDragMoving) {
+      // A drag that returned to center can arrive as one coalesced move.
+      origin.maxDistance = Math.max(origin.maxDistance, distance);
+      for (const point of move?.getCoalescedEvents?.() ?? []) {
+        origin.maxDistance = Math.max(origin.maxDistance, Math.hypot(point.clientX - origin.x, point.clientY - origin.y));
+      }
       if (distance <= TOUCH_DRAG_START) return;
-      // Small intentional drags and drifting taps overlap. Wait only in that band.
-      origin.fineDrag = true;
-      if (distance <= TAP_SLOP && now - origin.time < TOUCH_TAP_MS) return;
+      if (move && distance <= TAP_SLOP && move.timeStamp - origin.time < TOUCH_TAP_MS) return;
       this.isTouchDragMoving = true;
       this.sim.cancelWalkPath();
       this.sim.setPaused(false);
@@ -854,7 +858,7 @@ export class OverworldScreen {
       }
 
       if (e.button === 0) {
-        this.pointerDownPos = { x: e.clientX, y: e.clientY, time: e.timeStamp, fineDrag: false };
+        this.pointerDownPos = { x: e.clientX, y: e.clientY, time: e.timeStamp, maxDistance: 0, holdFrames: 0 };
         this.isTouchDragMoving = false;
       }
     });
@@ -874,7 +878,7 @@ export class OverworldScreen {
       }
 
       if (e.pointerType === 'touch' && this.activePointers.size === 1 && this.activePointers.has(e.pointerId)) {
-        this.updateTouchDrag(e.clientX, e.clientY, e.timeStamp);
+        this.updateTouchDrag(e.clientX, e.clientY, e);
         return;
       }
 
@@ -899,15 +903,14 @@ export class OverworldScreen {
       if (this.isTouchDragMoving) {
         this.isTouchDragMoving = false;
         this.sim.setTouchAnalog(0, 0);
-        this.pointerDownPos = null;
-        return;
       }
 
       if (wasSingle && this.pointerDownPos && !this.activeEncounter) {
-        const moveDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-        const heldOrRecentered = this.pointerDownPos.fineDrag &&
-          (moveDist <= TOUCH_DRAG_START || e.timeStamp - this.pointerDownPos.time >= TOUCH_TAP_MS);
-        if (!heldOrRecentered && moveDist <= TAP_SLOP && this.renderer) {
+        const origin = this.pointerDownPos;
+        const maxDistance = Math.max(origin.maxDistance, Math.hypot(e.clientX - origin.x, e.clientY - origin.y));
+        // Classify by the gesture itself, even if pointerup waited behind a frame.
+        const heldDrag = origin.maxDistance > TOUCH_DRAG_START && e.timeStamp - origin.time >= TOUCH_TAP_MS;
+        if (!heldDrag && maxDistance <= TAP_SLOP && this.renderer) {
           const worldPt = this.renderer.screenToWorld(e.clientX, e.clientY);
           if (worldPt) {
             this.startTravel();
@@ -1769,10 +1772,13 @@ export class OverworldScreen {
 
   private tick(nowMs: number): void {
     if (this.destroyed) return;
-    if (this.pointerDownPos?.fineDrag && !this.isTouchDragMoving &&
-        nowMs - this.pointerDownPos.time >= TOUCH_TAP_MS) {
+    const origin = this.pointerDownPos;
+    // A stationary thumb sends no further moves. Let queued input drain across
+    // frames before steering, even when one long task crossed the tap deadline.
+    if (origin && origin.maxDistance > TOUCH_DRAG_START && !this.isTouchDragMoving &&
+        nowMs - origin.time >= TOUCH_TAP_MS && ++origin.holdFrames > TOUCH_HOLD_CONFIRM_FRAMES) {
       const [pointer] = this.activePointers.values();
-      if (pointer) this.updateTouchDrag(pointer.x, pointer.y, nowMs);
+      if (pointer) this.updateTouchDrag(pointer.x, pointer.y);
     }
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.advanceSimulation(nowMs);
