@@ -21,6 +21,7 @@ import {
   createCardViewToggleControl,
   type CardViewToggleHandle,
 } from '../cards/preferences.ts';
+import { gameVersionLabel } from './game-version.ts';
 import type { ScreenHandle } from './ui-helpers.ts';
 import type { WizardScreenHandle } from './wizard-screen.ts';
 import './interface/campaign.css';
@@ -209,6 +210,7 @@ export function mountTitleScreen(props: TitleScreenProps): ScreenHandle {
       <section class="s97-stone-window s97-settings-window" data-testid="title-settings-panel" role="dialog" aria-label="Settings">
         <div class="s97-window-bar">
           <span>Settings</span>
+          ${gameVersionLabel}
           <button type="button" class="s97-btn s97-btn--sm s97-btn--quiet" id="settings-close-btn">Close</button>
         </div>
         <div class="s97-settings-body">
