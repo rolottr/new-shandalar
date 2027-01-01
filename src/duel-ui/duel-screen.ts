@@ -91,6 +91,7 @@ import {
   type LandStackGroup,
 } from './card-view';
 import { createMusicControl, type MusicVolume } from '../audio/music-control';
+import { gameVersionLabel } from '../screens/game-version';
 import { SpellPreview } from './spell-preview';
 import { DUEL_SPEEDS, savedSpeed, saveSpeed, type DuelSpeedMode } from './pacing';
 import { duelTools, zoneButtons, zoneInspector, type ZonePanel } from './zones';
@@ -3348,7 +3349,10 @@ export class DuelScreen {
     return `
       <div class="sh-modal-backdrop" data-action="close-menu-backdrop">
         <div class="sh-modal sh-modal--narrow stone-frame" role="dialog" aria-modal="true" aria-labelledby="duel-menu-title">
-          <h2 id="duel-menu-title" class="sh-modal-title">Duel Options</h2>
+          <div class="sh-menu-heading">
+            <h2 id="duel-menu-title" class="sh-modal-title">Duel Options</h2>
+            ${gameVersionLabel}
+          </div>
           <label class="sh-bevel-btn sh-game-speed">Game Speed
             <select data-duel-speed>
               ${Object.entries(DUEL_SPEEDS).map(([mode, { label }]) => `<option value="${mode}" ${mode === this.speedMode ? 'selected' : ''}>${label}</option>`).join('')}

@@ -75,6 +75,7 @@ import {
 import { layoutDungeon } from '../content/dungeon-layout.ts';
 import { activeSieges, completeQuest, reconcileQuests } from '../state/quests.ts';
 import { createMusicControl } from '../audio/music-control';
+import { gameVersionLabel } from '../screens/game-version.ts';
 import { loadSessionPack0, type SessionPack0Data } from './session-data.ts';
 
 interface ActiveView {
@@ -1753,7 +1754,10 @@ export class CampaignRouter {
 
     overlay.innerHTML = `
       <div class="stone-frame shandalar-pause-dialog" role="dialog" aria-label="Game Menu">
-        <h2 class="shandalar-pause-title">Game Menu</h2>
+        <div class="sh-menu-heading shandalar-pause-title">
+          <h2>Game Menu</h2>
+          ${gameVersionLabel}
+        </div>
         ${
           state
             ? `<p class="stone-inset shandalar-pause-meta">
