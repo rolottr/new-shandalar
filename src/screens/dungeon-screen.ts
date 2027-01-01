@@ -741,7 +741,8 @@ export function mountDungeonScreen(props: DungeonScreenProps): ScreenHandle {
         const row = Math.min(wizardDir, 8 - wizardDir);
         let strip = strips.get(row);
         if (!strip) {
-          strip = poseStrip(egoImg, egoSheetName, row);
+          // A corridor advances 32 pixels across and 16 down per tile.
+          strip = poseStrip(egoImg, egoSheetName, row, Math.atan2(32, 16));
           strips.set(row, strip);
         }
         const pose = footing.frame(sceneTime, motion.matches);
