@@ -62,6 +62,8 @@ import {
 } from './worldgen.ts';
 
 const TOUCH_DRAG_START = 14;
+const TAP_SLOP = 24;
+const TOUCH_TAP_MS = 200;
 const TOUCH_DEAD_ZONE = 8;
 const TOUCH_FULL_SPEED = 28;
 
@@ -242,7 +244,7 @@ export class OverworldScreen {
   private activePointers = new Map<number, { x: number; y: number }>();
   private pinchStartDist = 0;
   private pinchStartZoom = 1;
-  private pointerDownPos: { x: number; y: number } | null = null;
+  private pointerDownPos: { x: number; y: number; time: number; fineDrag: boolean } | null = null;
   private isTouchDragMoving = false;
 
   private boundKeyDown: (e: KeyboardEvent) => void;
@@ -772,6 +774,27 @@ export class OverworldScreen {
     this.lastFrameMs = Math.max(this.lastFrameMs, performance.now() - 1000 / 60);
   }
 
+  private updateTouchDrag(x: number, y: number, now: number): void {
+    const origin = this.pointerDownPos;
+    if (!origin || this.renderer?.getTargetingMode()) return;
+    const dx = x - origin.x;
+    const dy = y - origin.y;
+    const distance = Math.hypot(dx, dy);
+    if (!this.isTouchDragMoving) {
+      if (distance <= TOUCH_DRAG_START) return;
+      // Small intentional drags and drifting taps overlap. Wait only in that band.
+      origin.fineDrag = true;
+      if (distance <= TAP_SLOP && now - origin.time < TOUCH_TAP_MS) return;
+      this.isTouchDragMoving = true;
+      this.sim.cancelWalkPath();
+      this.sim.setPaused(false);
+      this.startTravel();
+    }
+    const gain = Math.max(0, distance - TOUCH_DEAD_ZONE) / (TOUCH_FULL_SPEED - TOUCH_DEAD_ZONE);
+    const scale = Math.min(1, gain) / Math.max(1, distance);
+    this.sim.setTouchAnalog(dx * scale, dy * scale);
+  }
+
   private bindDomEvents(): void {
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
@@ -831,7 +854,7 @@ export class OverworldScreen {
       }
 
       if (e.button === 0) {
-        this.pointerDownPos = { x: e.clientX, y: e.clientY };
+        this.pointerDownPos = { x: e.clientX, y: e.clientY, time: e.timeStamp, fineDrag: false };
         this.isTouchDragMoving = false;
       }
     });
@@ -850,22 +873,8 @@ export class OverworldScreen {
         return;
       }
 
-      if (e.pointerType === 'touch' && this.pointerDownPos && this.activePointers.size === 1 &&
-          this.activePointers.has(e.pointerId) && !this.renderer?.getTargetingMode()) {
-        const dx = e.clientX - this.pointerDownPos.x;
-        const dy = e.clientY - this.pointerDownPos.y;
-        const distance = Math.hypot(dx, dy);
-        if (!this.isTouchDragMoving && distance > TOUCH_DRAG_START) {
-          this.isTouchDragMoving = true;
-          this.sim.cancelWalkPath();
-          this.sim.setPaused(false);
-          this.startTravel();
-        }
-        if (this.isTouchDragMoving) {
-          const gain = Math.max(0, distance - TOUCH_DEAD_ZONE) / (TOUCH_FULL_SPEED - TOUCH_DEAD_ZONE);
-          const scale = Math.min(1, gain) / Math.max(1, distance);
-          this.sim.setTouchAnalog(dx * scale, dy * scale);
-        }
+      if (e.pointerType === 'touch' && this.activePointers.size === 1 && this.activePointers.has(e.pointerId)) {
+        this.updateTouchDrag(e.clientX, e.clientY, e.timeStamp);
         return;
       }
 
@@ -896,7 +905,9 @@ export class OverworldScreen {
 
       if (wasSingle && this.pointerDownPos && !this.activeEncounter) {
         const moveDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-        if (moveDist <= (e.pointerType === 'touch' ? TOUCH_DRAG_START : 24) && this.renderer) {
+        const heldOrRecentered = this.pointerDownPos.fineDrag &&
+          (moveDist <= TOUCH_DRAG_START || e.timeStamp - this.pointerDownPos.time >= TOUCH_TAP_MS);
+        if (!heldOrRecentered && moveDist <= TAP_SLOP && this.renderer) {
           const worldPt = this.renderer.screenToWorld(e.clientX, e.clientY);
           if (worldPt) {
             this.startTravel();
@@ -1020,7 +1031,8 @@ export class OverworldScreen {
   private handleKeyUp(e: KeyboardEvent): void {
     if (this.sim.isKeyDown(e.code) && !document.hidden && !this.sim.paused) {
       // Account for a short press that ended between animation frames.
-      this.advanceSimulation(e.timeStamp);
+      const now = performance.now();
+      this.advanceSimulation(e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now);
     }
     this.sim.setKeyState(e.code, false);
   }
@@ -1757,6 +1769,11 @@ export class OverworldScreen {
 
   private tick(nowMs: number): void {
     if (this.destroyed) return;
+    if (this.pointerDownPos?.fineDrag && !this.isTouchDragMoving &&
+        nowMs - this.pointerDownPos.time >= TOUCH_TAP_MS) {
+      const [pointer] = this.activePointers.values();
+      if (pointer) this.updateTouchDrag(pointer.x, pointer.y, nowMs);
+    }
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.advanceSimulation(nowMs);
     this.renderer?.renderFrame(dtSec);
