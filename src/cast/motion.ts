@@ -68,6 +68,8 @@ const depthArc = [9, -3, -15, -27, -28, -26, -23, -19, -15, -12, -11, -9, -7, -4
 function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number, diagonal: number) {
   const idle = frame >= travelFrames && frame < travelFrames + idleFrames;
   const stopping = frame >= travelFrames + idleFrames;
+  const walking = !idle && !stopping;
+  const headOn = row === 0 || row === 4;
   const strength = idle ? 0 : stopping ? (frame % 2 ? 0.18 : 0.48) : 1;
   const phase = stopping ? (frame < travelFrames + idleFrames + 2 ? 0.12 : 0.62) : frame / travelFrames;
   const breath = idle ? Math.sin((frame - travelFrames) * TAU / idleFrames) : 0;
@@ -89,17 +91,20 @@ function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number, dia
     const flight = Math.max(0, (t - toeOff) / (1 - toeOff));
     const lift = strength * Math.sin(Math.PI * flight);
     const extension = heroStride * 3 * toeOff / 2;
-    const reach = strength * (t <= toeOff ? extension - heroStride * 3 * t
-      : -extension * Math.cos(Math.PI * flight) - 5 * Math.sin(TAU * flight));
-    // Narrow the standing stance into two tracks beneath the hips. Only
-    // the free foot moves inward on the pass, leaving the support foot fixed.
-    const track = Math.abs(depth) * (7.5 - 2 * lift);
-    const rootX = hipX + sign * (9 - 7 * side * strength);
-    const footX = 66 + sign * (17 + (track - 17) * strength) - side * reach;
+    const reach = t <= toeOff ? extension - heroStride * 3 * t
+      : -extension * Math.cos(Math.PI * flight) - 5 * Math.sin(TAU * flight);
+    // Keep the planted boot on the same track through recovery and breathing.
+    // In profile the boots stagger fore and aft at rest.
+    const stance = 9.5;
+    const track = headOn ? stance - lift : Math.abs(depth) * (7.5 - 2 * lift);
+    const rootX = hipX + sign * (9 - 7 * side);
+    const footX = walking ? 66 + sign * track - side * reach
+      : 66 + sign * (row === 2 ? -stance : stance);
     const key = Math.round(t * travelFrames) % travelFrames;
     const depthY = depthArc[depth < 0 ? (travelFrames + 3 - key) % travelFrames : key];
-    const footY = 153 + strength * Math.abs(depth) * depthY
-      - lift * (10 + 5 * Math.cos(Math.PI * flight)) * side;
+    const footY = walking
+      ? 153 + Math.abs(depth) * depthY - lift * (10 + 5 * Math.cos(Math.PI * flight)) * side
+      : 153 - (sign === nearLeg ? 0 : 3) - 12 * lift;
     const ankleY = footY - 11;
     const ankleX = footX + side * 2;
 
@@ -108,17 +113,17 @@ function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number, dia
     const dx = ankleX - rootX;
     const dy = ankleY - hipY;
     const length = Math.hypot(dx, dy);
-    const bend = side * strength * 0.68 * Math.sqrt(Math.max(0, 30 ** 2 - (length / 2) ** 2));
+    const bend = side * (0.18 + 0.5 * strength) * Math.sqrt(Math.max(0, 30 ** 2 - (length / 2) ** 2));
     const kneeX = rootX + dx / 2 - bend * dy / length;
-    const kneeY = hipY + dy / 2 + bend * dx / length;
+    const kneeY = hipY + dy / 2 + bend * dx / length - (headOn ? 5 * lift : 0);
     const sx = sign === 1 ? 78 : 54;
     bone(c, img, row, sx, 104, sx, 125, 21, 0, rootX, hipY - 1, kneeX, kneeY + 3);
     bone(c, img, row, sx + sign * 2, 123, sx + sign * 4, 144, 26, 3,
       kneeX, kneeY, ankleX, ankleY + 3);
     // Both toes point down the path. The standing key splays them apart.
-    if (!stopping && row === 0) {
+    if (row === 0) {
       c.drawImage(img, 132 + 62, y + 142, 17, 12, footX - 8, ankleY, 17, 12);
-    } else if (stopping || row === 4) {
+    } else if (row === 4) {
       c.drawImage(img, sx + sign * 5 - 13, y + 142, 26, 12, footX - 13, ankleY, 26, 12);
     } else {
       c.save();
@@ -129,30 +134,15 @@ function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number, dia
     }
   }
 
-  if (!idle) {
-    const front = row === 0 || row === 4 ? (swing > 0 ? 1 : -1) : nearLeg;
-    leg(-front);
-    c.save();
-    c.globalCompositeOperation = 'source-atop';
-    c.fillStyle = `rgba(14, 8, 24, ${0.42 * side * strength})`;
-    c.fillRect(0, 0, 132, heroHeight * 3);
-    c.restore();
-    leg(front);
-  } else {
-    // Shift weight through the breeches and knees. The boots stay planted.
-    const knee = 1.8 * breath - 2 * look;
-    c.save();
-    c.translate(3 * breath, 100);
-    c.transform(1, 0, (knee - 3 * breath) / 24, 1, 0, 0);
-    c.drawImage(img, 0, y + 100, 132, 25, 0, 0, 132, 25);
-    c.restore();
-    c.save();
-    c.translate(knee, 124);
-    c.transform(1, 0, -knee / 18, 1, 0, 0);
-    c.drawImage(img, 0, y + 124, 132, 19, 0, 0, 132, 19);
-    c.restore();
-    c.drawImage(img, 0, y + 142, 132, 12, 0, 142, 132, 12);
-  }
+  const front = headOn && !idle ? (swing > 0 ? 1 : -1) : nearLeg;
+  leg(-front);
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+  const shade = headOn ? 0.32 * Math.abs(swing) : 0.42 * side;
+  c.fillStyle = `rgba(14, 8, 24, ${shade})`;
+  c.fillRect(0, 0, 132, heroHeight * 3);
+  c.restore();
+  leg(front);
 
   // Retain the directional sleeve, hand, braid and sash silhouettes as a
   // single painted key. Drive the opposing arm forward at heel strike.
@@ -162,7 +152,7 @@ function heroPose(c: Pen, img: HTMLImageElement, row: number, frame: number, dia
   c.translate(hipX, hipY);
   c.transform(1, 0, -lean / 58, 1 + breath * 0.079, 0, 0);
   c.translate(-66, -91);
-  const upper = key === 0 && !idle ? 56 : key === 3 && row === 2 ? 49 : 53;
+  const upper = key === 0 ? 56 : key === 3 && row === 2 ? 49 : 53;
   c.drawImage(img, x, y + 51, 132, upper, 0, 51, 132, upper);
   c.translate(65, 53);
   c.rotate(0.16 * look);
